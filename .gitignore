@@ -1,0 +1,11 @@
+.next
+node_modules
+out
+dist
+.DS_Store
+*.log
+
+# Environment variables - never commit secrets
+.env
+.env.local
+.env.*.local

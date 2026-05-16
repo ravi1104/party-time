@@ -1,0 +1,70 @@
+import { z } from "zod";
+
+export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio"]);
+
+export const roomMessageSchema = z.object({
+  id: z.string().min(1),
+  authorName: z.string().min(1),
+  authorEmail: z.string().nullable(),
+  text: z.string().min(1).max(500),
+  createdAt: z.string().datetime(),
+});
+
+export const roomDetailsSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(2).max(44),
+  theme: roomThemeSchema,
+  youtubeUrl: z.string(),
+  youtubeVideoId: z.string(),
+  isPlaying: z.boolean(),
+  positionSeconds: z.number().finite().nonnegative(),
+  volume: z.number().finite().min(0).max(100),
+  revision: z.number().int().nonnegative(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  updatedByName: z.string().nullable(),
+  updatedByEmail: z.string().nullable(),
+  messages: z.array(roomMessageSchema).default([]),
+});
+
+export const updateRoomDetailsSchema = z
+  .object({
+    name: z.string().trim().min(2, "Room name needs at least 2 characters.").max(44).optional(),
+    theme: roomThemeSchema.optional(),
+    youtubeUrl: z.string().trim().max(500).optional(),
+    isPlaying: z.boolean().optional(),
+    positionSeconds: z.number().finite().min(0).max(86400).optional(),
+    volume: z.number().finite().min(0).max(100).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one room setting is required.",
+  });
+
+export const createRoomMessageSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, "Message cannot be empty.")
+    .max(500, "Message must be 500 characters or fewer."),
+});
+
+export const createRoomSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Room name needs at least 2 characters.")
+    .max(44, "Room name must be 44 characters or fewer."),
+  id: z
+    .string()
+    .trim()
+    .max(48, "Room id must be 48 characters or fewer.")
+    .optional()
+    .transform((value) => value || ""),
+});
+
+export type RoomTheme = z.infer<typeof roomThemeSchema>;
+export type RoomMessage = z.infer<typeof roomMessageSchema>;
+export type RoomDetails = z.infer<typeof roomDetailsSchema>;
+export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
+export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;
+export type CreateRoomInput = z.infer<typeof createRoomSchema>;

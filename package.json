@@ -1,0 +1,35 @@
+{
+  "name": "party-time",
+  "description": "Party-time — a private movie night for two.",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server.mjs --dev",
+    "build": "next build",
+    "start": "node server.mjs",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.0",
+    "bcryptjs": "^3.0.3",
+    "lucide-react": "^1.7.0",
+    "mongodb": "^7.1.1",
+    "next": "^15.5.6",
+    "next-auth": "^5.0.0-beta.30",
+    "postcss": "^8.5.14",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "socket.io": "^4.8.3",
+    "socket.io-client": "^4.8.3",
+    "tailwindcss": "^4.3.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "22.14.0",
+    "@types/react": "19.1.2",
+    "@types/react-dom": "19.1.2",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.2",
+    "typescript": "5.8.3"
+  }
+}
