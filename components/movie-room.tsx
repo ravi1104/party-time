@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
 import {
-  Activity,
-  Brush,
+  ChevronDown,
+  ChevronRight,
   Check,
   Copy,
   Link as LinkIcon,
@@ -16,24 +17,40 @@ import {
   Music,
   Pause,
   Play,
+  Plus,
+  Smile,
+  Sparkles,
   Radio,
   RefreshCw,
   Save,
   Send,
-  Settings,
   SkipBack,
   SkipForward,
+  Trash2,
   Users,
   Volume2,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { io, type Socket } from "socket.io-client";
-import type { RoomDetails, RoomTheme } from "@/lib/room-schema";
+import type { RoomDetails, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTheme } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getYouTubeWatchUrl } from "@/lib/youtube";
 
+const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
+
 type RoomPatch = Partial<
-  Pick<RoomDetails, "name" | "theme" | "youtubeUrl" | "isPlaying" | "positionSeconds" | "volume">
+  Pick<
+    RoomDetails,
+    | "name"
+    | "theme"
+    | "youtubeUrl"
+    | "isPlaying"
+    | "positionSeconds"
+    | "volume"
+    | "playlists"
+    | "activePlaylistId"
+    | "activeTrackIndex"
+  >
 >;
 
 type PlayerVideoOptions = string | { videoId: string; startSeconds?: number };
@@ -208,6 +225,34 @@ function safePlayerTime(player: YouTubePlayer | null, fallback: number) {
   }
 }
 
+function getLivePositionSeconds(room: Pick<RoomDetails, "isPlaying" | "positionSeconds" | "updatedAt">) {
+  if (!room.isPlaying) {
+    return room.positionSeconds;
+  }
+
+  const updatedAtMs = Date.parse(room.updatedAt);
+
+  if (!Number.isFinite(updatedAtMs)) {
+    return room.positionSeconds;
+  }
+
+  return Math.max(0, room.positionSeconds + (Date.now() - updatedAtMs) / 1000);
+}
+
+function makeLocalId(prefix: string) {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage[]) {
+  const messagesById = new Map<string, RoomMessage>();
+
+  for (const message of [...currentMessages, ...nextMessages]) {
+    messagesById.set(message.id, message);
+  }
+
+  return Array.from(messagesById.values()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [room, setRoom] = useState(initialRoom);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
@@ -223,14 +268,29 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
+  const [expandedPlaylistId, setExpandedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
+  const [playlistTrackInput, setPlaylistTrackInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages);
+  const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length >= 40);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string }>>([]);
   const socketRef = useRef<Socket | null>(null);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const loadedVideoIdRef = useRef("");
   const suppressPlayerEventsRef = useRef(false);
   const roomRef = useRef(initialRoom);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const clientIdRef = useRef("");
+  const autoAdvanceRef = useRef("");
+  const onlineCountRef = useRef(1);
+  const lastViewerPauseSentRef = useRef(false);
+  const chatShouldStickRef = useRef(true);
+  const initialChatScrollRef = useRef(false);
 
   if (!clientIdRef.current) {
     clientIdRef.current = `client-${Math.random().toString(36).slice(2)}`;
@@ -249,16 +309,28 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.focus
   );
   const iconButtonClass = cn(
-    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11",
     theme.softButton
   );
 
-  const visibleMessages = room.messages.slice(-80);
-  const currentVideoUrl = room.youtubeVideoId ? getYouTubeWatchUrl(room.youtubeVideoId) : "";
+  const visibleMessages = chatMessages;
+  const selectedPlaylist = useMemo(
+    () => room.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? room.playlists[0] ?? null,
+    [room.playlists, selectedPlaylistId]
+  );
+  const expandedPlaylist = useMemo(
+    () => room.playlists.find((playlist) => playlist.id === expandedPlaylistId) ?? null,
+    [expandedPlaylistId, room.playlists]
+  );
+  const currentPlayableUrl = room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId);
 
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
+
+  useEffect(() => {
+    onlineCountRef.current = onlineCount;
+  }, [onlineCount]);
 
   useEffect(() => {
     setRoomNameDraft(room.name);
@@ -269,14 +341,41 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, [room.youtubeUrl, room.youtubeVideoId]);
 
   useEffect(() => {
+    setPlaylistTrackInput((currentValue) => (currentValue.trim() || !currentPlayableUrl ? currentValue : currentPlayableUrl));
+  }, [currentPlayableUrl]);
+
+  useEffect(() => {
     setLocalVolume(room.volume);
   }, [room.volume]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ block: "end" });
-  }, [room.messages.length]);
+    if (!initialChatScrollRef.current || chatShouldStickRef.current) {
+      chatEndRef.current?.scrollIntoView({ block: "end" });
+      initialChatScrollRef.current = true;
+    }
+  }, [chatMessages.length]);
+
+  useEffect(() => {
+    if (!room.playlists.length) {
+      setSelectedPlaylistId("");
+      setExpandedPlaylistId("");
+      return;
+    }
+
+    if (!room.playlists.some((playlist) => playlist.id === selectedPlaylistId)) {
+      setSelectedPlaylistId(room.playlists[0].id);
+    }
+
+    if (!room.playlists.some((playlist) => playlist.id === expandedPlaylistId)) {
+      setExpandedPlaylistId(room.playlists[0].id);
+    }
+  }, [expandedPlaylistId, room.playlists, selectedPlaylistId]);
 
   const acceptRoom = useCallback((nextRoom: RoomDetails) => {
+    if (nextRoom.messages.length) {
+      setChatMessages((currentMessages) => mergeMessages(currentMessages, nextRoom.messages));
+    }
+
     setRoom((currentRoom) => (nextRoom.revision >= currentRoom.revision ? nextRoom : currentRoom));
   }, []);
 
@@ -318,6 +417,88 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [roomId]
   );
 
+  const pauseIfLastViewerIsLeaving = useCallback(() => {
+    const latestRoom = roomRef.current;
+
+    if (!latestRoom.isPlaying || !latestRoom.youtubeVideoId || onlineCountRef.current > 1 || lastViewerPauseSentRef.current) {
+      return;
+    }
+
+    lastViewerPauseSentRef.current = true;
+
+    const positionSeconds = safePlayerTime(playerRef.current, latestRoom.positionSeconds);
+    const body = JSON.stringify({ isPlaying: false, positionSeconds });
+
+    void fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body,
+      credentials: "include",
+      keepalive: true,
+    }).catch(() => {
+      lastViewerPauseSentRef.current = false;
+    });
+  }, [roomId]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const firstMessage = chatMessages[0];
+
+    if (!firstMessage || !hasMoreMessages || loadingOlderMessages) {
+      return;
+    }
+
+    const scrollElement = chatScrollRef.current;
+    const previousScrollHeight = scrollElement?.scrollHeight ?? 0;
+
+    setLoadingOlderMessages(true);
+
+    try {
+      const params = new URLSearchParams({
+        limit: "40",
+        before: firstMessage.createdAt,
+      });
+      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`);
+      const data = (await response.json().catch(() => ({}))) as {
+        messages?: RoomMessage[];
+        hasMore?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !data.messages) {
+        throw new Error(data.error ?? "Older messages failed to load.");
+      }
+
+      chatShouldStickRef.current = false;
+      setHasMoreMessages(Boolean(data.hasMore));
+      setChatMessages((currentMessages) => mergeMessages(data.messages ?? [], currentMessages));
+
+      window.requestAnimationFrame(() => {
+        if (scrollElement) {
+          scrollElement.scrollTop += scrollElement.scrollHeight - previousScrollHeight;
+        }
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Older messages failed to load.");
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [chatMessages, hasMoreMessages, loadingOlderMessages, roomId]);
+
+  const handleChatScroll = useCallback(() => {
+    const scrollElement = chatScrollRef.current;
+
+    if (!scrollElement) {
+      return;
+    }
+
+    const distanceFromBottom = scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight;
+    chatShouldStickRef.current = distanceFromBottom < 96;
+
+    if (scrollElement.scrollTop < 72) {
+      void loadOlderMessages();
+    }
+  }, [loadOlderMessages]);
+
   const applyRoomToPlayer = useCallback((nextRoom: RoomDetails) => {
     const player = playerRef.current;
 
@@ -328,7 +509,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     suppressPlayerEventsRef.current = true;
 
     try {
-      const startSeconds = Math.max(0, Math.floor(nextRoom.positionSeconds));
+      const startSeconds = Math.max(0, Math.floor(getLivePositionSeconds(nextRoom)));
 
       if (loadedVideoIdRef.current !== nextRoom.youtubeVideoId) {
         loadedVideoIdRef.current = nextRoom.youtubeVideoId;
@@ -341,7 +522,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       } else {
         const currentSeconds = safePlayerTime(player, startSeconds);
 
-        if (Math.abs(currentSeconds - startSeconds) > 2) {
+        if (Math.abs(currentSeconds - startSeconds) > 3.5) {
           player.seekTo(startSeconds, true);
         }
 
@@ -386,6 +567,65 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [patchRoom]
   );
 
+  const playPlaylistTrack = useCallback(
+    (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
+      void patchRoom(
+        {
+          youtubeUrl: track.url,
+          isPlaying: true,
+          positionSeconds: 0,
+          activePlaylistId: playlist.id,
+          activeTrackIndex: trackIndex,
+        },
+        "playlist-play"
+      );
+    },
+    [patchRoom]
+  );
+
+  const playPlaylistFromStart = useCallback(
+    (playlist: RoomPlaylist) => {
+      const firstTrack = playlist.tracks[0];
+
+      if (!firstTrack) {
+        setError("Add a song before playing this playlist.");
+        return;
+      }
+
+      setSelectedPlaylistId(playlist.id);
+      setExpandedPlaylistId(playlist.id);
+      playPlaylistTrack(playlist, firstTrack, 0);
+    },
+    [playPlaylistTrack]
+  );
+
+  const playNextPlaylistTrack = useCallback(
+    (latestRoom: RoomDetails) => {
+      if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) {
+        return false;
+      }
+
+      const playlist = latestRoom.playlists.find((item) => item.id === latestRoom.activePlaylistId);
+      const nextTrackIndex = latestRoom.activeTrackIndex + 1;
+      const nextTrack = playlist?.tracks[nextTrackIndex];
+
+      if (!playlist || !nextTrack) {
+        return false;
+      }
+
+      const advanceKey = `${playlist.id}:${nextTrackIndex}:${nextTrack.videoId}:${latestRoom.revision}`;
+
+      if (autoAdvanceRef.current === advanceKey) {
+        return true;
+      }
+
+      autoAdvanceRef.current = advanceKey;
+      playPlaylistTrack(playlist, nextTrack, nextTrackIndex);
+      return true;
+    },
+    [playPlaylistTrack]
+  );
+
   const handlePlayerStateChange = useCallback(
     (event: YouTubePlayerEvent) => {
       if (suppressPlayerEventsRef.current) {
@@ -400,14 +640,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         void patchRoom({ isPlaying: true, positionSeconds }, "play");
       }
 
-      if (
-        (event.data === playerState?.PAUSED || event.data === playerState?.ENDED) &&
-        latestRoom.isPlaying
-      ) {
-        void patchRoom({ isPlaying: false, positionSeconds }, event.data === playerState?.ENDED ? "ended" : "pause");
+      if (event.data === playerState?.ENDED && latestRoom.isPlaying) {
+        if (!playNextPlaylistTrack(latestRoom)) {
+          void patchRoom({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
+        }
+      }
+
+      if (event.data === playerState?.PAUSED && latestRoom.isPlaying) {
+        void patchRoom({ isPlaying: false, positionSeconds }, "pause");
       }
     },
-    [patchRoom]
+    [patchRoom, playNextPlaylistTrack]
   );
 
   useEffect(() => {
@@ -456,10 +699,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     });
 
     return () => {
+      pauseIfLastViewerIsLeaving();
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [acceptRoom, roomId, viewer?.name]);
+  }, [acceptRoom, pauseIfLastViewerIsLeaving, roomId, viewer?.name]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", pauseIfLastViewerIsLeaving);
+    window.addEventListener("beforeunload", pauseIfLastViewerIsLeaving);
+
+    return () => {
+      window.removeEventListener("pagehide", pauseIfLastViewerIsLeaving);
+      window.removeEventListener("beforeunload", pauseIfLastViewerIsLeaving);
+    };
+  }, [pauseIfLastViewerIsLeaving]);
 
   useEffect(() => {
     let cancelled = false;
@@ -617,9 +871,110 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         youtubeUrl: linkInput.trim(),
         isPlaying: false,
         positionSeconds: 0,
+        activePlaylistId: null,
+        activeTrackIndex: null,
       },
       "load"
     );
+  }
+
+  async function handleCreatePlaylist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newPlaylistName.trim();
+
+    if (!name) {
+      return;
+    }
+
+    const nextPlaylist = { id: makeLocalId("playlist"), name, tracks: [] };
+    const nextRoom = await patchRoom({ playlists: [...room.playlists, nextPlaylist] }, "playlist-create");
+
+    if (nextRoom) {
+      setSelectedPlaylistId(nextPlaylist.id);
+      setExpandedPlaylistId(nextPlaylist.id);
+      setNewPlaylistName("");
+    }
+  }
+
+  async function handleAddPlaylistTrack(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const targetPlaylist = expandedPlaylist ?? selectedPlaylist;
+
+    if (!targetPlaylist) {
+      setError("Create a playlist first.");
+      return;
+    }
+
+    const url = playlistTrackInput.trim() || currentPlayableUrl;
+    const videoId = extractYouTubeVideoId(url);
+
+    if (!videoId) {
+      setError("Please paste a valid YouTube link for the playlist.");
+      return;
+    }
+
+    const trackNumber = targetPlaylist.tracks.length + 1;
+    const nextTrack: RoomPlaylistTrack = {
+      id: makeLocalId("track"),
+      title: `Song ${trackNumber}`,
+      url,
+      videoId,
+    };
+    const playlists = room.playlists.map((playlist) =>
+      playlist.id === targetPlaylist.id
+        ? { ...playlist, tracks: [...playlist.tracks, nextTrack] }
+        : playlist
+    );
+    const nextRoom = await patchRoom({ playlists }, "playlist-track-add");
+
+    if (nextRoom) {
+      setPlaylistTrackInput(currentPlayableUrl);
+    }
+  }
+
+  function deletePlaylist(playlistId: string) {
+    const playlists = room.playlists.filter((playlist) => playlist.id !== playlistId);
+    const isActivePlaylist = room.activePlaylistId === playlistId;
+    const fallbackPlaylistId = playlists[0]?.id ?? "";
+
+    if (selectedPlaylistId === playlistId) {
+      setSelectedPlaylistId(fallbackPlaylistId);
+    }
+
+    if (expandedPlaylistId === playlistId) {
+      setExpandedPlaylistId(fallbackPlaylistId);
+    }
+
+    void patchRoom(
+      {
+        playlists,
+        activePlaylistId: isActivePlaylist ? null : room.activePlaylistId,
+        activeTrackIndex: isActivePlaylist ? null : room.activeTrackIndex,
+      },
+      "playlist-delete"
+    );
+  }
+
+  function deletePlaylistTrack(playlistId: string, trackId: string) {
+    const playlists = room.playlists.map((playlist) =>
+      playlist.id === playlistId
+        ? { ...playlist, tracks: playlist.tracks.filter((track) => track.id !== trackId) }
+        : playlist
+    );
+    void patchRoom({ playlists }, "playlist-track-delete");
+  }
+
+  function addEmojiToMessage(emoji: string, animated = false) {
+    setChatInput((currentValue) => `${currentValue}${currentValue ? " " : ""}${emoji}`);
+
+    if (animated) {
+      const burst = { id: makeLocalId("emoji"), emoji };
+      setEmojiBursts((currentBursts) => [...currentBursts.slice(-5), burst]);
+      window.setTimeout(() => {
+        setEmojiBursts((currentBursts) => currentBursts.filter((item) => item.id !== burst.id));
+      }, 1100);
+    }
   }
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
@@ -649,6 +1004,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
 
       setChatInput("");
+      setEmojiOpen(false);
+      chatShouldStickRef.current = true;
+      setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
       setRoom(data.room);
       socketRef.current?.emit("room:message", {
         roomId,
@@ -679,10 +1037,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   return (
     <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:px-6", theme.page)}>
       <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1520px] flex-col gap-3">
-        <header className={cn("sticky top-3 z-30 grid gap-3 p-3 lg:grid-cols-[auto_minmax(280px,1fr)_auto] lg:items-center", strongPanelClass)}>
+        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[auto_minmax(280px,1fr)_auto] lg:items-center", strongPanelClass)}>
           <div className="flex min-w-0 items-center gap-3">
-            <div className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-md", theme.button)}>
-              <Music size={22} />
+            <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-md sm:h-11 sm:w-11", theme.button)}>
+              <Music size={20} />
             </div>
             <div className="min-w-0">
               <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
@@ -698,16 +1056,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               maxLength={44}
               aria-label="Room name"
             />
-            <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition", theme.button)} type="submit" disabled={saving}>
+            <button className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition sm:min-h-11 sm:px-4", theme.button)} type="submit" disabled={saving}>
               {saving ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />}
               Save
             </button>
           </form>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            <span className={cn("inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-semibold", theme.chip)}>
+            <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
               {connection === "live" ? <Wifi size={16} /> : <WifiOff size={16} />}
               {connection === "live" ? "Live" : connection === "connecting" ? "Connecting" : "Offline"}
+            </span>
+            <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
+              <Users size={16} />
+              {onlineCount}
             </span>
             <button className={iconButtonClass} title="Copy room link" type="button" onClick={copyRoomLink}>
               {copied ? <Check size={18} /> : <Copy size={18} />}
@@ -728,79 +1090,144 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ) : null}
 
         <div className="grid flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className={cn("grid content-start gap-3 p-3", panelClass)}>
+          <aside className={cn("order-2 grid content-start gap-3 p-3 lg:order-1", panelClass)}>
             <section className="grid gap-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room</p>
-                  <h2 className="text-lg font-bold">Controls</h2>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
+                  <h2 className="text-lg font-bold">Playlists</h2>
                 </div>
-                <Settings size={20} />
+                <ListMusic size={20} />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className={cn("rounded-lg border p-3", theme.chip)}>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Signed in</p>
-                  <p className="mt-1 truncate text-sm font-bold">{viewer?.name ?? "Guest"}</p>
-                </div>
-                <div className={cn("rounded-lg border p-3", theme.chip)}>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Revision</p>
-                  <p className="mt-1 text-sm font-bold">#{room.revision}</p>
-                </div>
-              </div>
+              <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-1" onSubmit={handleCreatePlaylist}>
+                <input
+                  className={inputClass}
+                  value={newPlaylistName}
+                  onChange={(event) => setNewPlaylistName(event.target.value)}
+                  placeholder="Love, Party, Old songs"
+                  maxLength={40}
+                  aria-label="New playlist name"
+                />
+                <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition", theme.button)} type="submit" disabled={saving}>
+                  <Plus size={17} />
+                  Add
+                </button>
+              </form>
 
-              <div>
-                <div className="mb-2 flex items-center gap-2">
-                  <Brush size={17} />
-                  <h3 className="font-bold">Background</h3>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {roomThemes.map((item) => (
-                    <button
-                      key={item.id}
-                      className={cn(
-                        "grid min-h-16 place-items-center rounded-md border p-2 text-xs font-bold transition",
-                        room.theme === item.id ? "ring-2 ring-white/70" : "",
-                        theme.softButton
-                      )}
-                      type="button"
-                      onClick={() => void patchRoom({ theme: item.id }, "theme")}
-                      title={item.label}
-                    >
-                      <span className={cn("mb-1 h-5 w-8 rounded-sm", item.swatch)} />
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <div className="grid gap-2">
+                {room.playlists.length ? (
+                  room.playlists.map((playlist) => {
+                    const expanded = expandedPlaylistId === playlist.id;
+                    const activePlaylist = room.activePlaylistId === playlist.id;
 
-              <div className={cn("rounded-lg border p-3", theme.chip)}>
-                <div className="flex items-center gap-2">
-                  <Activity size={17} />
-                  <h3 className="font-bold">Now</h3>
-                </div>
-                <dl className="mt-3 grid gap-2 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <dt className={theme.textMuted}>Track</dt>
-                    <dd className="truncate font-semibold">{currentVideoUrl ? "YouTube" : "Empty"}</dd>
+                    return (
+                      <div key={playlist.id} className="overflow-hidden rounded-lg border border-white/10">
+                        <div className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 p-2", expanded ? theme.chip : "")}>
+                          <button
+                            className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPlaylistId(playlist.id);
+                              setExpandedPlaylistId(expanded ? "" : playlist.id);
+                            }}
+                            title={expanded ? "Collapse playlist" : "Expand playlist"}
+                            aria-expanded={expanded}
+                          >
+                            {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                          </button>
+
+                          <button
+                            className="min-w-0 text-left"
+                            type="button"
+                            onClick={() => {
+                              setSelectedPlaylistId(playlist.id);
+                              setExpandedPlaylistId(expanded ? "" : playlist.id);
+                            }}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate text-sm font-bold">{playlist.name}</span>
+                              {activePlaylist ? <span className={cn("rounded-sm border px-1.5 py-0.5 text-[10px] font-bold uppercase", theme.chip)}>Live</span> : null}
+                            </span>
+                            <span className={cn("mt-0.5 block text-xs font-semibold", theme.textMuted)}>
+                              {playlist.tracks.length} {playlist.tracks.length === 1 ? "song" : "songs"}
+                            </span>
+                          </button>
+
+                          <button
+                            className={cn("inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
+                            type="button"
+                            onClick={() => playPlaylistFromStart(playlist)}
+                            disabled={!playlist.tracks.length}
+                            title="Play playlist"
+                          >
+                            <Play size={15} />
+                            Play
+                          </button>
+
+                          <button className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)} title="Delete playlist" type="button" onClick={() => deletePlaylist(playlist.id)}>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+
+                        {expanded ? (
+                          <div className="grid gap-2 border-t border-white/10 p-2">
+                            <form className="grid gap-2" onSubmit={handleAddPlaylistTrack}>
+                              <input
+                                className={inputClass}
+                                value={playlistTrackInput}
+                                onChange={(event) => setPlaylistTrackInput(event.target.value)}
+                                placeholder={currentPlayableUrl || `Add YouTube link to ${playlist.name}`}
+                                aria-label="Playlist YouTube link"
+                              />
+                              <button className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition", theme.softButton)} type="submit" disabled={saving}>
+                                <Plus size={17} />
+                                Add song
+                              </button>
+                            </form>
+
+                            <div className="max-h-64 overflow-y-auto rounded-md border border-white/10">
+                              {playlist.tracks.length ? (
+                                playlist.tracks.map((track, trackIndex) => {
+                                  const active = activePlaylist && room.activeTrackIndex === trackIndex;
+
+                                  return (
+                                    <div key={track.id} className="grid grid-cols-[36px_minmax(0,1fr)_36px] items-center gap-2 border-t border-white/10 px-2 py-2 first:border-t-0">
+                                      <button
+                                        className={cn("grid h-8 w-8 place-items-center rounded-md border text-xs font-bold transition", active ? theme.button : theme.softButton)}
+                                        type="button"
+                                        onClick={() => playPlaylistTrack(playlist, track, trackIndex)}
+                                        title="Play from here"
+                                      >
+                                        {active ? <Play size={14} /> : trackIndex + 1}
+                                      </button>
+                                      <button className="min-w-0 text-left" type="button" onClick={() => playPlaylistTrack(playlist, track, trackIndex)}>
+                                        <span className="block truncate text-sm font-bold">{track.title}</span>
+                                        <span className={cn("block truncate text-xs", theme.textMuted)}>{track.videoId}</span>
+                                      </button>
+                                      <button className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)} title="Remove song" type="button" onClick={() => deletePlaylistTrack(playlist.id, track.id)}>
+                                        <Trash2 size={14} />
+                                      </button>
+                                    </div>
+                                  );
+                                })
+                              ) : (
+                                <div className={cn("px-3 py-6 text-center text-sm font-semibold", theme.textMuted)}>
+                                  Add songs, then Play starts this playlist automatically.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className={cn("rounded-lg border border-dashed px-3 py-6 text-center text-sm font-semibold", theme.chip)}>
+                    Create a playlist to start a queue.
                   </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className={theme.textMuted}>State</dt>
-                    <dd className="font-semibold">{room.isPlaying ? "Playing" : "Paused"}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className={theme.textMuted}>Updated</dt>
-                    <dd className="font-semibold">
-                      {new Date(room.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </dd>
-                  </div>
-                </dl>
+                )}
               </div>
-
-              <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-bold transition", theme.softButton)} type="button" onClick={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")} disabled={!room.youtubeVideoId}>
-                <RefreshCw size={17} />
-                Sync
-              </button>
             </section>
           </aside>
           <section className="order-1 grid gap-3 lg:order-2 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -827,7 +1254,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               </form>
 
               <div className="mt-3 grid gap-3">
-                <div className="relative flex min-h-[50vh] overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40">
+                <div className="relative flex h-[50svh] min-h-[280px] overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-[50vh]">
                   {room.youtubeVideoId ? (
                     <div ref={playerMountRef} className="absolute inset-0 h-full w-full [&>iframe]:h-full [&>iframe]:w-full" />
                   ) : (
@@ -859,6 +1286,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                     </button>
                     <button className={iconButtonClass} title="Forward 10 seconds" type="button" onClick={() => handleSeek(10)} disabled={!room.youtubeVideoId}>
                       <SkipForward size={18} />
+                    </button>
+                    <button
+                      className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
+                      title="Sync everyone to this position"
+                      type="button"
+                      onClick={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")}
+                      disabled={!room.youtubeVideoId}
+                    >
+                      <RefreshCw size={17} />
+                      Sync
                     </button>
                   </div>
 
@@ -901,18 +1338,34 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 </div>
               </div>
             </div>
-            <aside className={cn("order-2 flex min-h-[520px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-112px)]", panelClass)}>
+            <aside className={cn("order-2 flex min-h-[360px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-112px)] lg:min-h-[520px]", panelClass)}>
               <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                 <div>
                   <h2 className="text-lg font-bold">Chat</h2>
+                  <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
+                    {visibleMessages.length ? `${visibleMessages.length} recent messages` : "Say hello"}
+                  </p>
                 </div>
-                {/* <span className={cn("inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold", theme.chip)}>
-                <Users size={16} />
-                {onlineCount}
-              </span> */}
+                <button className={iconButtonClass} title="Emoji" type="button" onClick={() => setEmojiOpen((isOpen) => !isOpen)}>
+                  <Smile size={18} />
+                </button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1">
+              <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1" onScroll={handleChatScroll}>
+                {hasMoreMessages ? (
+                  <button
+                    className={cn("mx-auto flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
+                    type="button"
+                    onClick={() => void loadOlderMessages()}
+                    disabled={loadingOlderMessages}
+                  >
+                    {loadingOlderMessages ? <Loader2 className="animate-spin" size={15} /> : <MessageCircle size={15} />}
+                    Older messages
+                  </button>
+                ) : visibleMessages.length ? (
+                  <div className={cn("text-center text-xs font-semibold", theme.textMuted)}>Beginning of chat</div>
+                ) : null}
+
                 {visibleMessages.length ? (
                   visibleMessages.map((message) => {
                     const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
@@ -940,23 +1393,85 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 <div ref={chatEndRef} />
               </div>
 
-              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-white/10 pt-3" onSubmit={handleSendMessage}>
-                <input
-                  className={inputClass}
-                  value={chatInput}
-                  onChange={(event) => setChatInput(event.target.value)}
-                  placeholder="Message"
-                  maxLength={500}
-                  aria-label="Chat message"
-                />
-                <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
-                  {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-                </button>
-              </form>
+              <div className="relative border-t border-white/10 pt-3">
+                {emojiOpen ? (
+                  <div className="absolute bottom-[calc(100%+0.75rem)] left-0 z-20 max-w-full overflow-hidden rounded-lg shadow-2xl">
+                    <EmojiPicker
+                      height={360}
+                      width={320}
+                      lazyLoadEmojis
+                      previewConfig={{ showPreview: false }}
+                      onEmojiClick={(emojiData: { emoji: string }) => addEmojiToMessage(emojiData.emoji)}
+                    />
+                  </div>
+                ) : null}
+
+                {emojiBursts.length ? (
+                  <div className="pointer-events-none absolute bottom-16 left-0 right-0 z-10 flex justify-center gap-2">
+                    {emojiBursts.map((burst) => (
+                      <span key={burst.id} className="emoji-burst text-4xl">
+                        {burst.emoji}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
+                  {["💃", "🕺", "✨", "❤️", "😂", "🔥", "🎉", "🥳"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md border text-lg transition hover:scale-105", theme.softButton)}
+                      type="button"
+                      onClick={() => addEmojiToMessage(emoji, emoji === "💃" || emoji === "🕺" || emoji === "🎉")}
+                      title={`Add ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+
+                <form className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2" onSubmit={handleSendMessage}>
+                  <button className={iconButtonClass} title="Emoji picker" type="button" onClick={() => setEmojiOpen((isOpen) => !isOpen)}>
+                    <Sparkles size={18} />
+                  </button>
+                  <input
+                    className={inputClass}
+                    value={chatInput}
+                    onChange={(event) => setChatInput(event.target.value)}
+                    placeholder="Message"
+                    maxLength={500}
+                    aria-label="Chat message"
+                  />
+                  <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
+                    {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
+                  </button>
+                </form>
+              </div>
             </aside>
           </section>
         </div>
       </div>
+      <style jsx>{`
+        .emoji-burst {
+          animation: emoji-pop 1.1s ease-out forwards;
+          filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.35));
+        }
+
+        @keyframes emoji-pop {
+          0% {
+            opacity: 0;
+            transform: translateY(18px) scale(0.7) rotate(-10deg);
+          }
+          25% {
+            opacity: 1;
+            transform: translateY(-12px) scale(1.25) rotate(8deg);
+          }
+          100% {
+            opacity: 0;
+            transform: translateY(-58px) scale(0.9) rotate(0deg);
+          }
+        }
+      `}</style>
     </main>
   );
 }

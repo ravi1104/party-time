@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { addRoomMessage, getReadableRoomError } from "@/lib/room-store";
+import { addRoomMessage, getReadableRoomError, listRoomMessages } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,25 @@ type RoomMessagesRouteContext = {
 async function readRoomId(context: RoomMessagesRouteContext) {
   const params = await context.params;
   return params.id;
+}
+
+export async function GET(request: Request, context: RoomMessagesRouteContext) {
+  const session = await auth();
+
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  try {
+    const url = new URL(request.url);
+    const before = url.searchParams.get("before");
+    const limit = Number(url.searchParams.get("limit") ?? 40);
+    const data = await listRoomMessages(await readRoomId(context), { before, limit });
+
+    return NextResponse.json(data);
+  } catch (error) {
+    return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });
+  }
 }
 
 export async function POST(request: Request, context: RoomMessagesRouteContext) {

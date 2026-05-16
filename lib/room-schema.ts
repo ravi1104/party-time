@@ -10,6 +10,19 @@ export const roomMessageSchema = z.object({
   createdAt: z.string().datetime(),
 });
 
+export const roomPlaylistTrackSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(80),
+  url: z.string().min(1).max(500),
+  videoId: z.string().min(1),
+});
+
+export const roomPlaylistSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(40),
+  tracks: z.array(roomPlaylistTrackSchema).max(80).default([]),
+});
+
 export const roomDetailsSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(2).max(44),
@@ -19,6 +32,9 @@ export const roomDetailsSchema = z.object({
   isPlaying: z.boolean(),
   positionSeconds: z.number().finite().nonnegative(),
   volume: z.number().finite().min(0).max(100),
+  playlists: z.array(roomPlaylistSchema).max(24).default([]),
+  activePlaylistId: z.string().nullable().default(null),
+  activeTrackIndex: z.number().int().nonnegative().nullable().default(null),
   revision: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -35,6 +51,9 @@ export const updateRoomDetailsSchema = z
     isPlaying: z.boolean().optional(),
     positionSeconds: z.number().finite().min(0).max(86400).optional(),
     volume: z.number().finite().min(0).max(100).optional(),
+    playlists: z.array(roomPlaylistSchema).max(24).optional(),
+    activePlaylistId: z.string().nullable().optional(),
+    activeTrackIndex: z.number().int().nonnegative().nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one room setting is required.",
@@ -64,6 +83,8 @@ export const createRoomSchema = z.object({
 
 export type RoomTheme = z.infer<typeof roomThemeSchema>;
 export type RoomMessage = z.infer<typeof roomMessageSchema>;
+export type RoomPlaylist = z.infer<typeof roomPlaylistSchema>;
+export type RoomPlaylistTrack = z.infer<typeof roomPlaylistTrackSchema>;
 export type RoomDetails = z.infer<typeof roomDetailsSchema>;
 export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
 export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;

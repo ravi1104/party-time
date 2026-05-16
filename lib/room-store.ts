@@ -15,16 +15,20 @@ import {
 import { extractYouTubeVideoId } from "@/lib/youtube";
 
 const roomCollectionName = "rooms";
+const roomMessagesCollectionName = "room_messages";
 const inMemoryRooms = new Map<string, RoomDetails>();
+const inMemoryRoomMessages = new Map<string, RoomMessage[]>();
 
 type RoomStore =
-  | { mode: "mongo"; collection: Collection<RoomDetails> }
-  | { mode: "memory"; rooms: Map<string, RoomDetails> };
+  | { mode: "mongo"; collection: Collection<RoomDocument>; messagesCollection: Collection<RoomMessage & { roomId: string }> }
+  | { mode: "memory"; rooms: Map<string, RoomDetails>; messages: Map<string, RoomMessage[]> };
 
 interface RoomActor {
   name?: string | null;
   email?: string | null;
 }
+
+type RoomDocument = Omit<RoomDetails, "messages"> & { messages?: RoomMessage[] };
 
 let roomStorePromise: Promise<RoomStore> | null = null;
 
@@ -55,6 +59,16 @@ function cloneRoom(room: RoomDetails) {
   return roomDetailsSchema.parse(JSON.parse(JSON.stringify(room)));
 }
 
+function withoutEmbeddedMessages(room: RoomDetails) {
+  return roomDetailsSchema.parse({ ...room, messages: [] });
+}
+
+function toRoomDocument(room: RoomDetails): RoomDocument {
+  const { messages, ...roomDocument } = room;
+  void messages;
+  return roomDocument;
+}
+
 function createDefaultRoom(roomId: string): RoomDetails {
   const id = normalizeRoomId(roomId);
   const now = new Date().toISOString();
@@ -68,6 +82,12 @@ function createDefaultRoom(roomId: string): RoomDetails {
     isPlaying: false,
     positionSeconds: 0,
     volume: 78,
+    playlists: [
+      { id: "love", name: "Love", tracks: [] },
+      { id: "party", name: "Party", tracks: [] },
+    ],
+    activePlaylistId: null,
+    activeTrackIndex: null,
     revision: 1,
     createdAt: now,
     updatedAt: now,
@@ -77,23 +97,89 @@ function createDefaultRoom(roomId: string): RoomDetails {
   };
 }
 
+function getLivePositionSeconds(room: RoomDetails, now = Date.now()) {
+  if (!room.isPlaying) {
+    return room.positionSeconds;
+  }
+
+  const updatedAtMs = Date.parse(room.updatedAt);
+
+  if (!Number.isFinite(updatedAtMs)) {
+    return room.positionSeconds;
+  }
+
+  return Math.max(0, room.positionSeconds + (now - updatedAtMs) / 1000);
+}
+
 async function getRoomStore() {
   if (!roomStorePromise) {
     roomStorePromise = (async () => {
       try {
         const db = await getMongoDb();
-        const collection = db.collection<RoomDetails>(roomCollectionName);
+        const collection = db.collection<RoomDocument>(roomCollectionName);
+        const messagesCollection = db.collection<RoomMessage & { roomId: string }>(roomMessagesCollectionName);
         await collection.createIndex({ id: 1 }, { unique: true, name: "unique_room_id" });
         await collection.createIndex({ updatedAt: -1 }, { name: "room_updated_desc" });
-        return { mode: "mongo", collection } as const;
+        await messagesCollection.createIndex({ roomId: 1, createdAt: -1 }, { name: "room_messages_recent" });
+        await messagesCollection.createIndex({ id: 1 }, { unique: true, name: "unique_room_message_id" });
+        return { mode: "mongo", collection, messagesCollection } as const;
       } catch (error) {
         console.warn("MongoDB is unavailable, using in-memory room store for local development.", error);
-        return { mode: "memory", rooms: inMemoryRooms } as const;
+        return { mode: "memory", rooms: inMemoryRooms, messages: inMemoryRoomMessages } as const;
       }
     })();
   }
 
   return roomStorePromise;
+}
+
+async function getRoomMessages(store: RoomStore, roomId: string, options: { before?: string; limit?: number } = {}) {
+  const id = normalizeRoomId(roomId);
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? 40), 1), 80);
+
+  if (store.mode === "memory") {
+    const room = store.rooms.get(id);
+    const messages = store.messages.get(id) ?? room?.messages ?? [];
+    const filteredMessages = options.before
+      ? messages.filter((message) => message.createdAt < options.before!)
+      : messages;
+
+    return filteredMessages.slice(-limit);
+  }
+
+  const query = options.before ? { roomId: id, createdAt: { $lt: options.before } } : { roomId: id };
+  const messages = await store.messagesCollection
+    .find(query, { projection: { _id: 0, roomId: 0 } })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray();
+
+  return messages.reverse();
+}
+
+async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
+  const messages = await getRoomMessages(store, room.id, { limit: 40 });
+  return roomDetailsSchema.parse({ ...room, messages });
+}
+
+async function migrateEmbeddedMessages(store: RoomStore, room: RoomDetails) {
+  if (store.mode !== "mongo" || !room.messages.length) {
+    return;
+  }
+
+  const existingMessage = await store.messagesCollection.findOne(
+    { roomId: room.id },
+    { projection: { _id: 1 } }
+  );
+
+  if (!existingMessage) {
+    await store.messagesCollection.insertMany(
+      room.messages.map((message) => ({ ...message, roomId: room.id })),
+      { ordered: false }
+    );
+  }
+
+  await store.collection.updateOne({ id: room.id }, { $unset: { messages: "" } });
 }
 
 async function ensureRoom(roomId: string) {
@@ -103,15 +189,18 @@ async function ensureRoom(roomId: string) {
 
   if (store.mode === "memory") {
     if (!store.rooms.has(id)) {
-      store.rooms.set(id, defaultRoom);
+      store.rooms.set(id, withoutEmbeddedMessages(defaultRoom));
     }
 
-    return cloneRoom(store.rooms.get(id) ?? defaultRoom);
+    const room = roomDetailsSchema.parse(store.rooms.get(id) ?? defaultRoom);
+    return attachRoomMessages(store, room);
   }
 
-  await store.collection.updateOne({ id }, { $setOnInsert: defaultRoom }, { upsert: true });
+  await store.collection.updateOne({ id }, { $setOnInsert: toRoomDocument(defaultRoom) }, { upsert: true });
   const room = await store.collection.findOne({ id }, { projection: { _id: 0 } });
-  return roomDetailsSchema.parse(room ?? defaultRoom);
+  const parsedRoom = roomDetailsSchema.parse(room ?? defaultRoom);
+  await migrateEmbeddedMessages(store, parsedRoom);
+  return attachRoomMessages(store, withoutEmbeddedMessages(parsedRoom));
 }
 
 function makeRoomSlug(value: string) {
@@ -144,23 +233,45 @@ export async function getRoomDetails(roomId: string) {
   return ensureRoom(roomId);
 }
 
+export async function listRoomMessages(
+  roomId: string,
+  options: { before?: string | null; limit?: number | null } = {}
+) {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  await ensureRoom(id);
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? 40), 1), 80);
+  const messages = await getRoomMessages(store, id, {
+    before: options.before ?? undefined,
+    limit: limit + 1,
+  });
+  const hasMore = messages.length > limit;
+
+  return {
+    messages: hasMore ? messages.slice(1) : messages,
+    hasMore,
+  };
+}
+
 export async function listRooms() {
   const store = await getRoomStore();
   await ensureRoom("private");
 
   if (store.mode === "memory") {
-    return Array.from(store.rooms.values())
-      .map((room) => cloneRoom(room))
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    const rooms = await Promise.all(
+      Array.from(store.rooms.values()).map((room) => attachRoomMessages(store, roomDetailsSchema.parse(room)))
+    );
+
+    return rooms.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   }
 
   const rooms = await store.collection
-    .find({}, { projection: { _id: 0 } })
+    .find({}, { projection: { _id: 0, messages: 0 } })
     .sort({ updatedAt: -1 })
     .limit(60)
     .toArray();
 
-  return rooms.map((room) => roomDetailsSchema.parse(room));
+  return Promise.all(rooms.map((room) => attachRoomMessages(store, roomDetailsSchema.parse(room))));
 }
 
 export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
@@ -178,11 +289,11 @@ export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
   });
 
   if (store.mode === "memory") {
-    store.rooms.set(id, room);
+    store.rooms.set(id, withoutEmbeddedMessages(room));
     return cloneRoom(room);
   }
 
-  await store.collection.insertOne(room);
+  await store.collection.insertOne(toRoomDocument(room));
   return cloneRoom(room);
 }
 
@@ -195,6 +306,7 @@ export async function updateRoomDetails(
   const payload = updateRoomDetailsSchema.parse(input);
   const store = await getRoomStore();
   const now = new Date().toISOString();
+  const current = await ensureRoom(id);
   const set: Partial<RoomDetails> = {
     updatedAt: now,
     updatedByName: actor.name ?? "Someone",
@@ -220,24 +332,37 @@ export async function updateRoomDetails(
 
   if ("positionSeconds" in payload) {
     set.positionSeconds = payload.positionSeconds;
+  } else if (current.isPlaying) {
+    set.positionSeconds = getLivePositionSeconds(current, Date.parse(now));
   }
 
   if ("volume" in payload) {
     set.volume = payload.volume;
   }
 
+  if ("playlists" in payload) {
+    set.playlists = payload.playlists;
+  }
+
+  if ("activePlaylistId" in payload) {
+    set.activePlaylistId = payload.activePlaylistId;
+  }
+
+  if ("activeTrackIndex" in payload) {
+    set.activeTrackIndex = payload.activeTrackIndex;
+  }
+
   if (store.mode === "memory") {
-    const current = await ensureRoom(id);
     const nextRoom = roomDetailsSchema.parse({
       ...current,
       ...set,
+      messages: [],
       revision: current.revision + 1,
     });
-    store.rooms.set(id, nextRoom);
-    return cloneRoom(nextRoom);
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    return attachRoomMessages(store, nextRoom);
   }
 
-  await ensureRoom(id);
   const room = await store.collection.findOneAndUpdate(
     { id },
     {
@@ -247,7 +372,7 @@ export async function updateRoomDetails(
     { returnDocument: "after", projection: { _id: 0 } }
   );
 
-  return roomDetailsSchema.parse(room);
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 export async function addRoomMessage(
@@ -269,25 +394,30 @@ export async function addRoomMessage(
 
   if (store.mode === "memory") {
     const current = await ensureRoom(id);
+    const livePositionSeconds = getLivePositionSeconds(current, Date.parse(now));
+    const messages = [...(store.messages.get(id) ?? current.messages), message].slice(-100);
     const nextRoom = roomDetailsSchema.parse({
       ...current,
-      messages: [...current.messages, message].slice(-100),
+      messages: [],
+      positionSeconds: livePositionSeconds,
       revision: current.revision + 1,
       updatedAt: now,
       updatedByName: actor.name ?? "Someone",
       updatedByEmail: actor.email ?? null,
     });
-    store.rooms.set(id, nextRoom);
-    return cloneRoom(nextRoom);
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    store.messages.set(id, messages);
+    return attachRoomMessages(store, nextRoom);
   }
 
-  await ensureRoom(id);
+  const current = await ensureRoom(id);
+  await store.messagesCollection.insertOne({ ...message, roomId: id });
   const room = await store.collection.findOneAndUpdate(
     { id },
     {
-      $push: { messages: { $each: [message], $slice: -100 } },
       $inc: { revision: 1 },
       $set: {
+        positionSeconds: getLivePositionSeconds(current, Date.parse(now)),
         updatedAt: now,
         updatedByName: actor.name ?? "Someone",
         updatedByEmail: actor.email ?? null,
@@ -296,7 +426,7 @@ export async function addRoomMessage(
     { returnDocument: "after", projection: { _id: 0 } }
   );
 
-  return roomDetailsSchema.parse(room);
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 export function getReadableRoomError(error: unknown) {
