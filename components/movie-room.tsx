@@ -103,91 +103,91 @@ const roomThemes: Array<{
   swatch: string;
   focus: string;
 }> = [
-  {
-    id: "midnight",
-    label: "Midnight",
-    page: "bg-gradient-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white",
-    panel: "border-white/10 bg-white/10 shadow-black/30",
-    panelStrong: "border-white/15 bg-white/15 shadow-black/40",
-    input: "border-white/10 bg-black/25 text-white placeholder:text-white/50",
-    chip: "border-white/10 bg-white/10 text-white/80",
-    button: "bg-cyan-300 text-slate-950 hover:bg-cyan-200",
-    softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/60",
-    swatch: "bg-cyan-300",
-    focus: "focus:ring-cyan-300/45",
-  },
-  {
-    id: "aurora",
-    label: "Aurora",
-    page: "bg-gradient-to-br from-fuchsia-950 via-slate-950 to-teal-950 text-white",
-    panel: "border-fuchsia-100/10 bg-fuchsia-50/10 shadow-fuchsia-950/30",
-    panelStrong: "border-teal-100/15 bg-white/14 shadow-fuchsia-950/35",
-    input: "border-white/10 bg-black/20 text-white placeholder:text-white/50",
-    chip: "border-teal-100/15 bg-teal-50/10 text-white/80",
-    button: "bg-teal-200 text-slate-950 hover:bg-teal-100",
-    softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/60",
-    swatch: "bg-teal-300",
-    focus: "focus:ring-teal-200/45",
-  },
-  {
-    id: "sunset",
-    label: "Sunset",
-    page: "bg-gradient-to-br from-rose-950 via-orange-950 to-slate-950 text-white",
-    panel: "border-orange-100/15 bg-orange-50/10 shadow-rose-950/30",
-    panelStrong: "border-orange-100/15 bg-white/15 shadow-rose-950/40",
-    input: "border-orange-100/15 bg-black/20 text-white placeholder:text-white/50",
-    chip: "border-orange-100/15 bg-orange-50/10 text-white/80",
-    button: "bg-amber-200 text-slate-950 hover:bg-amber-100",
-    softButton: "border-orange-100/15 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/60",
-    swatch: "bg-amber-300",
-    focus: "focus:ring-amber-200/45",
-  },
-  {
-    id: "ocean",
-    label: "Ocean",
-    page: "bg-gradient-to-br from-cyan-950 via-blue-950 to-slate-950 text-white",
-    panel: "border-sky-100/15 bg-sky-50/10 shadow-blue-950/30",
-    panelStrong: "border-sky-100/15 bg-white/15 shadow-blue-950/40",
-    input: "border-sky-100/15 bg-black/20 text-white placeholder:text-white/50",
-    chip: "border-sky-100/15 bg-sky-50/10 text-white/80",
-    button: "bg-sky-200 text-slate-950 hover:bg-sky-100",
-    softButton: "border-sky-100/15 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/60",
-    swatch: "bg-sky-300",
-    focus: "focus:ring-sky-200/45",
-  },
-  {
-    id: "forest",
-    label: "Forest",
-    page: "bg-gradient-to-br from-emerald-950 via-lime-950 to-stone-950 text-white",
-    panel: "border-lime-100/15 bg-lime-50/10 shadow-emerald-950/30",
-    panelStrong: "border-lime-100/15 bg-white/15 shadow-emerald-950/40",
-    input: "border-lime-100/15 bg-black/20 text-white placeholder:text-white/50",
-    chip: "border-lime-100/15 bg-lime-50/10 text-white/80",
-    button: "bg-lime-200 text-slate-950 hover:bg-lime-100",
-    softButton: "border-lime-100/15 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/60",
-    swatch: "bg-lime-300",
-    focus: "focus:ring-lime-200/45",
-  },
-  {
-    id: "studio",
-    label: "Studio",
-    page: "bg-gradient-to-br from-slate-100 via-sky-100 to-amber-100 text-slate-950",
-    panel: "border-slate-900/10 bg-white/70 shadow-slate-900/10",
-    panelStrong: "border-slate-900/10 bg-white/85 shadow-slate-900/10",
-    input: "border-slate-900/10 bg-white/80 text-slate-950 placeholder:text-slate-500",
-    chip: "border-slate-900/10 bg-white/70 text-slate-700",
-    button: "bg-slate-950 text-white hover:bg-slate-800",
-    softButton: "border-slate-900/10 bg-white/70 text-slate-900 hover:bg-white",
-    textMuted: "text-slate-600",
-    swatch: "bg-slate-900",
-    focus: "focus:ring-slate-900/20",
-  },
-];
+    {
+      id: "midnight",
+      label: "Midnight",
+      page: "bg-gradient-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white",
+      panel: "border-white/10 bg-white/10 shadow-black/30",
+      panelStrong: "border-white/15 bg-white/15 shadow-black/40",
+      input: "border-white/10 bg-black/25 text-white placeholder:text-white/50",
+      chip: "border-white/10 bg-white/10 text-white/80",
+      button: "bg-cyan-300 text-slate-950 hover:bg-cyan-200",
+      softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
+      textMuted: "text-white/60",
+      swatch: "bg-cyan-300",
+      focus: "focus:ring-cyan-300/45",
+    },
+    {
+      id: "aurora",
+      label: "Aurora",
+      page: "bg-gradient-to-br from-fuchsia-950 via-slate-950 to-teal-950 text-white",
+      panel: "border-fuchsia-100/10 bg-fuchsia-50/10 shadow-fuchsia-950/30",
+      panelStrong: "border-teal-100/15 bg-white/14 shadow-fuchsia-950/35",
+      input: "border-white/10 bg-black/20 text-white placeholder:text-white/50",
+      chip: "border-teal-100/15 bg-teal-50/10 text-white/80",
+      button: "bg-teal-200 text-slate-950 hover:bg-teal-100",
+      softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
+      textMuted: "text-white/60",
+      swatch: "bg-teal-300",
+      focus: "focus:ring-teal-200/45",
+    },
+    {
+      id: "sunset",
+      label: "Sunset",
+      page: "bg-gradient-to-br from-rose-950 via-orange-950 to-slate-950 text-white",
+      panel: "border-orange-100/15 bg-orange-50/10 shadow-rose-950/30",
+      panelStrong: "border-orange-100/15 bg-white/15 shadow-rose-950/40",
+      input: "border-orange-100/15 bg-black/20 text-white placeholder:text-white/50",
+      chip: "border-orange-100/15 bg-orange-50/10 text-white/80",
+      button: "bg-amber-200 text-slate-950 hover:bg-amber-100",
+      softButton: "border-orange-100/15 bg-white/10 text-white hover:bg-white/15",
+      textMuted: "text-white/60",
+      swatch: "bg-amber-300",
+      focus: "focus:ring-amber-200/45",
+    },
+    {
+      id: "ocean",
+      label: "Ocean",
+      page: "bg-gradient-to-br from-cyan-950 via-blue-950 to-slate-950 text-white",
+      panel: "border-sky-100/15 bg-sky-50/10 shadow-blue-950/30",
+      panelStrong: "border-sky-100/15 bg-white/15 shadow-blue-950/40",
+      input: "border-sky-100/15 bg-black/20 text-white placeholder:text-white/50",
+      chip: "border-sky-100/15 bg-sky-50/10 text-white/80",
+      button: "bg-sky-200 text-slate-950 hover:bg-sky-100",
+      softButton: "border-sky-100/15 bg-white/10 text-white hover:bg-white/15",
+      textMuted: "text-white/60",
+      swatch: "bg-sky-300",
+      focus: "focus:ring-sky-200/45",
+    },
+    {
+      id: "forest",
+      label: "Forest",
+      page: "bg-gradient-to-br from-emerald-950 via-lime-950 to-stone-950 text-white",
+      panel: "border-lime-100/15 bg-lime-50/10 shadow-emerald-950/30",
+      panelStrong: "border-lime-100/15 bg-white/15 shadow-emerald-950/40",
+      input: "border-lime-100/15 bg-black/20 text-white placeholder:text-white/50",
+      chip: "border-lime-100/15 bg-lime-50/10 text-white/80",
+      button: "bg-lime-200 text-slate-950 hover:bg-lime-100",
+      softButton: "border-lime-100/15 bg-white/10 text-white hover:bg-white/15",
+      textMuted: "text-white/60",
+      swatch: "bg-lime-300",
+      focus: "focus:ring-lime-200/45",
+    },
+    {
+      id: "studio",
+      label: "Studio",
+      page: "bg-gradient-to-br from-slate-100 via-sky-100 to-amber-100 text-slate-950",
+      panel: "border-slate-900/10 bg-white/70 shadow-slate-900/10",
+      panelStrong: "border-slate-900/10 bg-white/85 shadow-slate-900/10",
+      input: "border-slate-900/10 bg-white/80 text-slate-950 placeholder:text-slate-500",
+      chip: "border-slate-900/10 bg-white/70 text-slate-700",
+      button: "bg-slate-950 text-white hover:bg-slate-800",
+      softButton: "border-slate-900/10 bg-white/70 text-slate-900 hover:bg-white",
+      textMuted: "text-slate-600",
+      swatch: "bg-slate-900",
+      focus: "focus:ring-slate-900/20",
+    },
+  ];
 
 function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -728,61 +728,81 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ) : null}
 
         <div className="grid flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className={cn("order-2 flex min-h-[520px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-112px)]", panelClass)}>
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Sidebar</p>
-                <h2 className="text-lg font-bold">Chat</h2>
-              </div>
-              <span className={cn("inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold", theme.chip)}>
-                <Users size={16} />
-                {onlineCount}
-              </span>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1">
-              {visibleMessages.length ? (
-                visibleMessages.map((message) => {
-                  const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
-
-                  return (
-                    <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                      <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
-                        <div className="mb-1 flex items-center justify-between gap-3">
-                          <span className="truncate text-xs font-bold">{message.authorName}</span>
-                          <span className={cn("text-[11px]", theme.textMuted)}>
-                            {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </span>
-                        </div>
-                        <p className="break-words text-sm leading-6">{message.text}</p>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
-                  <MessageCircle size={28} />
-                  <p className="mt-3 text-sm font-semibold">Start the room chat</p>
+          <aside className={cn("grid content-start gap-3 p-3", panelClass)}>
+            <section className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room</p>
+                  <h2 className="text-lg font-bold">Controls</h2>
                 </div>
-              )}
-              <div ref={chatEndRef} />
-            </div>
+                <Settings size={20} />
+              </div>
 
-            <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-white/10 pt-3" onSubmit={handleSendMessage}>
-              <input
-                className={inputClass}
-                value={chatInput}
-                onChange={(event) => setChatInput(event.target.value)}
-                placeholder="Message"
-                maxLength={500}
-                aria-label="Chat message"
-              />
-              <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
-                {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
+              <div className="grid grid-cols-2 gap-2">
+                <div className={cn("rounded-lg border p-3", theme.chip)}>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Signed in</p>
+                  <p className="mt-1 truncate text-sm font-bold">{viewer?.name ?? "Guest"}</p>
+                </div>
+                <div className={cn("rounded-lg border p-3", theme.chip)}>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Revision</p>
+                  <p className="mt-1 text-sm font-bold">#{room.revision}</p>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center gap-2">
+                  <Brush size={17} />
+                  <h3 className="font-bold">Background</h3>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {roomThemes.map((item) => (
+                    <button
+                      key={item.id}
+                      className={cn(
+                        "grid min-h-16 place-items-center rounded-md border p-2 text-xs font-bold transition",
+                        room.theme === item.id ? "ring-2 ring-white/70" : "",
+                        theme.softButton
+                      )}
+                      type="button"
+                      onClick={() => void patchRoom({ theme: item.id }, "theme")}
+                      title={item.label}
+                    >
+                      <span className={cn("mb-1 h-5 w-8 rounded-sm", item.swatch)} />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={cn("rounded-lg border p-3", theme.chip)}>
+                <div className="flex items-center gap-2">
+                  <Activity size={17} />
+                  <h3 className="font-bold">Now</h3>
+                </div>
+                <dl className="mt-3 grid gap-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className={theme.textMuted}>Track</dt>
+                    <dd className="truncate font-semibold">{currentVideoUrl ? "YouTube" : "Empty"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className={theme.textMuted}>State</dt>
+                    <dd className="font-semibold">{room.isPlaying ? "Playing" : "Paused"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className={theme.textMuted}>Updated</dt>
+                    <dd className="font-semibold">
+                      {new Date(room.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-bold transition", theme.softButton)} type="button" onClick={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")} disabled={!room.youtubeVideoId}>
+                <RefreshCw size={17} />
+                Sync
               </button>
-            </form>
+            </section>
           </aside>
-
           <section className="order-1 grid gap-3 lg:order-2 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className={cn("flex min-w-0 flex-col p-3", strongPanelClass)}>
               <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={handleLoadLink}>
@@ -881,81 +901,58 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 </div>
               </div>
             </div>
-
-            <aside className={cn("grid content-start gap-3 p-3", panelClass)}>
-              <section className="grid gap-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room</p>
-                    <h2 className="text-lg font-bold">Controls</h2>
-                  </div>
-                  <Settings size={20} />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className={cn("rounded-lg border p-3", theme.chip)}>
-                    <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Signed in</p>
-                    <p className="mt-1 truncate text-sm font-bold">{viewer?.name ?? "Guest"}</p>
-                  </div>
-                  <div className={cn("rounded-lg border p-3", theme.chip)}>
-                    <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Revision</p>
-                    <p className="mt-1 text-sm font-bold">#{room.revision}</p>
-                  </div>
-                </div>
-
+            <aside className={cn("order-2 flex min-h-[520px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-112px)]", panelClass)}>
+              <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                 <div>
-                  <div className="mb-2 flex items-center gap-2">
-                    <Brush size={17} />
-                    <h3 className="font-bold">Background</h3>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {roomThemes.map((item) => (
-                      <button
-                        key={item.id}
-                        className={cn(
-                          "grid min-h-16 place-items-center rounded-md border p-2 text-xs font-bold transition",
-                          room.theme === item.id ? "ring-2 ring-white/70" : "",
-                          theme.softButton
-                        )}
-                        type="button"
-                        onClick={() => void patchRoom({ theme: item.id }, "theme")}
-                        title={item.label}
-                      >
-                        <span className={cn("mb-1 h-5 w-8 rounded-sm", item.swatch)} />
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
+                  <h2 className="text-lg font-bold">Chat</h2>
                 </div>
+                {/* <span className={cn("inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold", theme.chip)}>
+                <Users size={16} />
+                {onlineCount}
+              </span> */}
+              </div>
 
-                <div className={cn("rounded-lg border p-3", theme.chip)}>
-                  <div className="flex items-center gap-2">
-                    <Activity size={17} />
-                    <h3 className="font-bold">Now</h3>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1">
+                {visibleMessages.length ? (
+                  visibleMessages.map((message) => {
+                    const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
+
+                    return (
+                      <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                        <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
+                          <div className="mb-1 flex items-center justify-between gap-3">
+                            <span className="truncate text-xs font-bold">{message.authorName}</span>
+                            <span className={cn("text-[11px]", theme.textMuted)}>
+                              {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                          </div>
+                          <p className="break-words text-sm leading-6">{message.text}</p>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
+                    <MessageCircle size={28} />
+                    <p className="mt-3 text-sm font-semibold">Start the room chat</p>
                   </div>
-                  <dl className="mt-3 grid gap-2 text-sm">
-                    <div className="flex justify-between gap-3">
-                      <dt className={theme.textMuted}>Track</dt>
-                      <dd className="truncate font-semibold">{currentVideoUrl ? "YouTube" : "Empty"}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className={theme.textMuted}>State</dt>
-                      <dd className="font-semibold">{room.isPlaying ? "Playing" : "Paused"}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className={theme.textMuted}>Updated</dt>
-                      <dd className="font-semibold">
-                        {new Date(room.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
 
-                <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-bold transition", theme.softButton)} type="button" onClick={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")} disabled={!room.youtubeVideoId}>
-                  <RefreshCw size={17} />
-                  Sync
+              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-white/10 pt-3" onSubmit={handleSendMessage}>
+                <input
+                  className={inputClass}
+                  value={chatInput}
+                  onChange={(event) => setChatInput(event.target.value)}
+                  placeholder="Message"
+                  maxLength={500}
+                  aria-label="Chat message"
+                />
+                <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
+                  {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
                 </button>
-              </section>
+              </form>
             </aside>
           </section>
         </div>
