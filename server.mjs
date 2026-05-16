@@ -47,7 +47,12 @@ app.prepare().then(() => {
 
   async function emitPresence(roomId) {
     const sockets = await io.in(`room:${roomId}`).fetchSockets();
-    io.in(`room:${roomId}`).emit("presence:count", { roomId, count: sockets.length });
+    const users = sockets.map((roomSocket) => ({
+      id: roomSocket.id,
+      name: String(roomSocket.data.userName ?? "Guest").slice(0, 80),
+    }));
+
+    io.in(`room:${roomId}`).emit("presence:count", { roomId, count: sockets.length, users });
   }
 
   io.on("connection", (socket) => {
@@ -62,10 +67,11 @@ app.prepare().then(() => {
       }
 
       activeRoomId = roomId;
+      socket.data.userName = String(payload.userName ?? "Guest").slice(0, 80);
       socket.join(`room:${roomId}`);
       socket.to(`room:${roomId}`).emit("presence:joined", {
         roomId,
-        userName: String(payload.userName ?? "Someone").slice(0, 80),
+        userName: socket.data.userName,
       });
       await emitPresence(roomId);
     });
@@ -93,6 +99,20 @@ app.prepare().then(() => {
 
       socket.to(`room:${roomId}`).emit("room:message", {
         room: payload.room,
+        sourceId: payload.sourceId ?? socket.id,
+      });
+    });
+
+    socket.on("room:emoji", (payload = {}) => {
+      const roomId = normalizeRoomId(payload.roomId ?? activeRoomId);
+      const emoji = String(payload.emoji ?? "").slice(0, 16);
+
+      if (!roomId || !emoji) {
+        return;
+      }
+
+      socket.to(`room:${roomId}`).emit("room:emoji", {
+        emoji,
         sourceId: payload.sourceId ?? socket.id,
       });
     });

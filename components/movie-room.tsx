@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
 import {
   ChevronDown,
@@ -18,7 +18,6 @@ import {
   Pause,
   Play,
   Plus,
-  Smile,
   Sparkles,
   Radio,
   RefreshCw,
@@ -33,7 +32,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { io, type Socket } from "socket.io-client";
-import type { RoomDetails, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTheme } from "@/lib/room-schema";
+import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTheme } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getYouTubeWatchUrl } from "@/lib/youtube";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
@@ -48,6 +47,7 @@ type RoomPatch = Partial<
     | "positionSeconds"
     | "volume"
     | "playlists"
+    | "youtubeHistory"
     | "activePlaylistId"
     | "activeTrackIndex"
   >
@@ -253,6 +253,74 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
   return Array.from(messagesById.values()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
+const quickEmojiPack = ["💃", "🕺", "💋", "😘", "✨", "❤️", "🔥", "🎉", "🥳"];
+const emojiCompanionPacks: Record<string, string[]> = {
+  "💃": ["🪩", "🎶", "✨", "🎉", "🕺", "💫"],
+  "🕺": ["🪩", "🎵", "🔥", "✨", "💃", "🎉"],
+  "💋": ["😘", "❤️", "✨", "💕", "💫", "🎉"],
+  "😘": ["💋", "❤️", "💕", "✨", "💫", "🥳"],
+  "✨": ["💫", "🌟", "🎉", "🥳", "🔥", "🎊"],
+  "❤️": ["💋", "😘", "💕", "✨", "💫", "🎉"],
+  "🔥": ["✨", "🎉", "🥳", "💫", "🎊", "🪩"],
+  "🎉": ["🎊", "🥳", "✨", "💫", "🔥", "🪩"],
+  "🥳": ["🎉", "🎊", "✨", "💫", "🔥", "🪩"],
+};
+
+type ScreenEmoji = {
+  id: string;
+  emoji: string;
+  left: number;
+  top: number;
+  delay: number;
+  duration: number;
+  size: number;
+  drift: number;
+  spin: number;
+};
+
+type PresenceUser = {
+  id: string;
+  name: string;
+};
+
+function isQuickEmoji(text: string) {
+  return quickEmojiPack.includes(text.trim());
+}
+
+function getEmojiCompanions(emoji: string) {
+  return emojiCompanionPacks[emoji] ?? ["🎉", "✨", "💫", "🎊", "🥳", "🔥"];
+}
+
+function buildYoutubeHistory(currentHistory: RoomHistoryItem[], item: Omit<RoomHistoryItem, "id" | "playedAt">) {
+  const nextItem: RoomHistoryItem = {
+    ...item,
+    id: makeLocalId("history"),
+    playedAt: new Date().toISOString(),
+  };
+
+  return [
+    nextItem,
+    ...currentHistory.filter((historyItem) => historyItem.videoId !== item.videoId),
+  ].slice(0, 40);
+}
+
+async function fetchYouTubeTitle(url: string, videoId: string) {
+  try {
+    const params = new URLSearchParams({ url, videoId });
+    const response = await fetch(`/api/youtube-title?${params.toString()}`);
+    const data = (await response.json().catch(() => ({}))) as { title?: string };
+    const title = data.title?.trim();
+
+    if (response.ok && title) {
+      return title.slice(0, 120);
+    }
+  } catch {
+    // Title lookup is a visual upgrade; loading the video should still work.
+  }
+
+  return `YouTube ${videoId}`;
+}
+
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [room, setRoom] = useState(initialRoom);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
@@ -262,6 +330,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [chatInput, setChatInput] = useState("");
   const [connection, setConnection] = useState<"connecting" | "live" | "offline">("connecting");
   const [onlineCount, setOnlineCount] = useState(1);
+  const [onlineUsers, setOnlineUsers] = useState<PresenceUser[]>([
+    { id: "self", name: viewer?.name || "You" },
+  ]);
   const [saving, setSaving] = useState(false);
   const [chatSaving, setChatSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
@@ -277,6 +348,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string }>>([]);
+  const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
+  const [chatSavesToDb, setChatSavesToDb] = useState(true);
   const socketRef = useRef<Socket | null>(null);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
@@ -574,6 +647,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           youtubeUrl: track.url,
           isPlaying: true,
           positionSeconds: 0,
+          youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, {
+            title: track.title,
+            url: track.url,
+            videoId: track.videoId,
+          }),
           activePlaylistId: playlist.id,
           activeTrackIndex: trackIndex,
         },
@@ -682,8 +760,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setConnection("offline");
     });
 
-    socket.on("presence:count", (payload: { count?: number }) => {
-      setOnlineCount(Math.max(1, payload.count ?? 1));
+    socket.on("presence:count", (payload: { count?: number; users?: PresenceUser[] }) => {
+      const users = payload.users?.length ? payload.users : [{ id: "self", name: viewer?.name || "You" }];
+
+      setOnlineCount(Math.max(1, payload.count ?? users.length));
+      setOnlineUsers(users);
     });
 
     socket.on("room:state", (payload: { room?: RoomDetails }) => {
@@ -695,6 +776,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     socket.on("room:message", (payload: { room?: RoomDetails }) => {
       if (payload.room) {
         acceptRoom(payload.room);
+      }
+    });
+
+    socket.on("room:emoji", (payload: { emoji?: string; sourceId?: string }) => {
+      const emoji = payload.emoji ?? "";
+
+      if (payload.sourceId !== clientIdRef.current && isQuickEmoji(emoji)) {
+        launchEmojiParty(emoji);
       }
     });
 
@@ -866,11 +955,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
+    const url = linkInput.trim();
+    const title = await fetchYouTubeTitle(url, videoId);
+
     await patchRoom(
       {
-        youtubeUrl: linkInput.trim(),
+        youtubeUrl: url,
         isPlaying: false,
         positionSeconds: 0,
+        youtubeHistory: buildYoutubeHistory(room.youtubeHistory, {
+          title,
+          url,
+          videoId,
+        }),
         activePlaylistId: null,
         activeTrackIndex: null,
       },
@@ -915,9 +1012,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     const trackNumber = targetPlaylist.tracks.length + 1;
+    const title = await fetchYouTubeTitle(url, videoId);
     const nextTrack: RoomPlaylistTrack = {
       id: makeLocalId("track"),
-      title: `Song ${trackNumber}`,
+      title: title || `Song ${trackNumber}`,
       url,
       videoId,
     };
@@ -965,10 +1063,56 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     void patchRoom({ playlists }, "playlist-track-delete");
   }
 
+  function playHistoryItem(item: RoomHistoryItem) {
+    void patchRoom(
+      {
+        youtubeUrl: item.url,
+        isPlaying: true,
+        positionSeconds: 0,
+        youtubeHistory: buildYoutubeHistory(room.youtubeHistory, {
+          title: item.title,
+          url: item.url,
+          videoId: item.videoId,
+        }),
+        activePlaylistId: null,
+        activeTrackIndex: null,
+      },
+      "history-play"
+    );
+  }
+
+  function launchEmojiParty(emoji: string) {
+    const partyId = makeLocalId("party");
+    const companionEmojis = getEmojiCompanions(emoji);
+    const icons = Array.from({ length: 29 }, (_, index) => {
+      const isCenterHero = index === 0;
+      const isHero = isCenterHero || index % 5 === 0;
+      const companion = companionEmojis[index % companionEmojis.length];
+
+      return {
+        id: `${partyId}-${index}`,
+        emoji: isHero ? emoji : companion,
+        left: isCenterHero ? 50 : 4 + Math.random() * 92,
+        top: isCenterHero ? 48 : 8 + Math.random() * 78,
+        delay: isCenterHero ? 0 : Math.random() * 0.42,
+        duration: isCenterHero ? 2.6 : 1.8 + Math.random() * 1.1,
+        size: isCenterHero ? 82 : isHero ? 32 + Math.random() * 22 : 18 + Math.random() * 18,
+        drift: isCenterHero ? 0 : -70 + Math.random() * 140,
+        spin: isCenterHero ? 0 : -28 + Math.random() * 56,
+      };
+    });
+
+    setScreenEmojis((currentIcons) => [...currentIcons.slice(-60), ...icons]);
+    window.setTimeout(() => {
+      setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
+    }, 3400);
+  }
+
   function addEmojiToMessage(emoji: string, animated = false) {
     setChatInput((currentValue) => `${currentValue}${currentValue ? " " : ""}${emoji}`);
 
     if (animated) {
+      launchEmojiParty(emoji);
       const burst = { id: makeLocalId("emoji"), emoji };
       setEmojiBursts((currentBursts) => [...currentBursts.slice(-5), burst]);
       window.setTimeout(() => {
@@ -977,18 +1121,52 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }
 
-  async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = chatInput.trim();
+  function broadcastEmojiParty(emoji: string) {
+    socketRef.current?.emit("room:emoji", {
+      roomId,
+      emoji,
+      sourceId: clientIdRef.current,
+    });
+  }
+
+  async function sendChatText(
+    nextText: string,
+    options: { animateEmoji?: string; broadcastEmoji?: boolean } = {}
+  ) {
+    const text = nextText.trim();
 
     if (!text) {
       return;
+    }
+
+    if (options.animateEmoji) {
+      launchEmojiParty(options.animateEmoji);
+    }
+
+    if (options.broadcastEmoji && options.animateEmoji) {
+      broadcastEmojiParty(options.animateEmoji);
     }
 
     setChatSaving(true);
     setError("");
 
     try {
+      if (!chatSavesToDb) {
+        const localMessage: RoomMessage = {
+          id: makeLocalId("local-chat"),
+          authorName: viewer?.name || "You",
+          authorEmail: viewer?.email ?? null,
+          text,
+          createdAt: new Date().toISOString(),
+        };
+
+        setChatInput("");
+        setEmojiOpen(false);
+        chatShouldStickRef.current = true;
+        setChatMessages((currentMessages) => mergeMessages(currentMessages, [localMessage]));
+        return;
+      }
+
       const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1020,6 +1198,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }
 
+  async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = chatInput.trim();
+
+    await sendChatText(
+      text,
+      isQuickEmoji(text) ? { animateEmoji: text, broadcastEmoji: true } : {}
+    );
+  }
+
+  function handleQuickEmojiClick(emoji: string) {
+    void sendChatText(emoji, { animateEmoji: emoji, broadcastEmoji: true });
+  }
+
   async function copyRoomLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -1036,8 +1228,32 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   return (
     <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:px-6", theme.page)}>
+      {screenEmojis.length ? (
+        <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="true">
+          {screenEmojis.map((item) => (
+            <span
+              key={item.id}
+              className="screen-party-emoji"
+              style={
+                {
+                  left: `${item.left}%`,
+                  top: `${item.top}%`,
+                  fontSize: `${item.size}px`,
+                  animationDelay: `${item.delay}s`,
+                  animationDuration: `${item.duration}s`,
+                  "--emoji-drift": `${item.drift}px`,
+                  "--emoji-spin": `${item.spin}deg`,
+                } as CSSProperties
+              }
+            >
+              {item.emoji}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1520px] flex-col gap-3">
-        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[auto_minmax(280px,1fr)_auto] lg:items-center", strongPanelClass)}>
+        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[auto_minmax(220px,360px)_auto] lg:items-center", strongPanelClass)}>
           <div className="flex min-w-0 items-center gap-3">
             <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-md sm:h-11 sm:w-11", theme.button)}>
               <Music size={20} />
@@ -1048,16 +1264,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             </div>
           </div>
 
-          <form className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={handleRoomNameSubmit}>
+          <form className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1.5 lg:max-w-[360px]" onSubmit={handleRoomNameSubmit}>
             <input
-              className={inputClass}
+              className={cn(inputClass, "min-h-9 px-2.5 py-1.5 text-xs sm:min-h-10")}
               value={roomNameDraft}
               onChange={(event) => setRoomNameDraft(event.target.value)}
               maxLength={44}
               aria-label="Room name"
             />
-            <button className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition sm:min-h-11 sm:px-4", theme.button)} type="submit" disabled={saving}>
-              {saving ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />}
+            <button className={cn("inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:px-3", theme.button)} type="submit" disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
               Save
             </button>
           </form>
@@ -1067,9 +1283,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               {connection === "live" ? <Wifi size={16} /> : <WifiOff size={16} />}
               {connection === "live" ? "Live" : connection === "connecting" ? "Connecting" : "Offline"}
             </span>
-            <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
-              <Users size={16} />
-              {onlineCount}
+            <span className={cn("inline-flex h-9 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
+              <Users className="shrink-0" size={16} />
+              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+                {onlineUsers.slice(0, 3).map((user) => (
+                  <span key={user.id} className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_10px_rgb(110_231_183_/_0.8)]" />
+                    <span className="max-w-20 truncate">{user.name}</span>
+                  </span>
+                ))}
+                {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
+              </span>
             </span>
             <button className={iconButtonClass} title="Copy room link" type="button" onClick={copyRoomLink}>
               {copied ? <Check size={18} /> : <Copy size={18} />}
@@ -1100,7 +1324,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 <ListMusic size={20} />
               </div>
 
-              <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-1" onSubmit={handleCreatePlaylist}>
+              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleCreatePlaylist}>
                 <input
                   className={inputClass}
                   value={newPlaylistName}
@@ -1109,7 +1333,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                   maxLength={40}
                   aria-label="New playlist name"
                 />
-                <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition", theme.button)} type="submit" disabled={saving}>
+                <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
                   <Plus size={17} />
                   Add
                 </button>
@@ -1172,7 +1396,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
                         {expanded ? (
                           <div className="grid gap-2 border-t border-white/10 p-2">
-                            <form className="grid gap-2" onSubmit={handleAddPlaylistTrack}>
+                            <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleAddPlaylistTrack}>
                               <input
                                 className={inputClass}
                                 value={playlistTrackInput}
@@ -1180,9 +1404,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                                 placeholder={currentPlayableUrl || `Add YouTube link to ${playlist.name}`}
                                 aria-label="Playlist YouTube link"
                               />
-                              <button className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition", theme.softButton)} type="submit" disabled={saving}>
+                              <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)} type="submit" disabled={saving}>
                                 <Plus size={17} />
-                                Add song
+                                Add
                               </button>
                             </form>
 
@@ -1229,10 +1453,47 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 )}
               </div>
             </section>
+
+            <section className="grid gap-3 border-t border-white/10 pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Played</p>
+                  <h2 className="text-lg font-bold">History</h2>
+                </div>
+                <Radio size={20} />
+              </div>
+
+              <div className="grid max-h-72 gap-2 overflow-y-auto pr-1">
+                {room.youtubeHistory.length ? (
+                  room.youtubeHistory.map((item) => (
+                    <div key={item.id} className={cn("grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 rounded-md border p-2", theme.chip)}>
+                      <button
+                        className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)}
+                        type="button"
+                        onClick={() => playHistoryItem(item)}
+                        title="Play from history"
+                      >
+                        <Play size={14} />
+                      </button>
+                      <button className="min-w-0 text-left" type="button" onClick={() => playHistoryItem(item)}>
+                        <span className="block truncate text-sm font-bold">{item.title}</span>
+                        <span className={cn("block truncate text-xs", theme.textMuted)}>
+                          {new Date(item.playedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {item.videoId}
+                        </span>
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <div className={cn("rounded-lg border border-dashed px-3 py-6 text-center text-sm font-semibold", theme.chip)}>
+                    Loaded songs will land here with names.
+                  </div>
+                )}
+              </div>
+            </section>
           </aside>
           <section className="order-1 grid gap-3 lg:order-2 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className={cn("flex min-w-0 flex-col p-3", strongPanelClass)}>
-              <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={handleLoadLink}>
+              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleLoadLink}>
                 <label className="sr-only" htmlFor="youtube-url">
                   YouTube link
                 </label>
@@ -1247,7 +1508,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                     aria-label="YouTube link"
                   />
                 </div>
-                <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition", theme.button)} type="submit" disabled={saving}>
+                <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
                   {saving ? <Loader2 className="animate-spin" size={17} /> : <Radio size={17} />}
                   Load
                 </button>
@@ -1338,7 +1599,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 </div>
               </div>
             </div>
-            <aside className={cn("order-2 flex min-h-[360px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-112px)] lg:min-h-[520px]", panelClass)}>
+            <aside className={cn("order-2 flex min-h-[520px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-88px)] lg:min-h-[660px]", panelClass)}>
               <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                 <div>
                   <h2 className="text-lg font-bold">Chat</h2>
@@ -1346,9 +1607,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                     {visibleMessages.length ? `${visibleMessages.length} recent messages` : "Say hello"}
                   </p>
                 </div>
-                <button className={iconButtonClass} title="Emoji" type="button" onClick={() => setEmojiOpen((isOpen) => !isOpen)}>
-                  <Smile size={18} />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    className={cn(
+                      "inline-flex h-10 items-center justify-center gap-2 rounded-md border px-2.5 text-xs font-black uppercase tracking-wide transition sm:h-11",
+                      chatSavesToDb ? "border-emerald-300/35 bg-emerald-300/15 text-emerald-100" : "border-rose-300/35 bg-rose-400/15 text-rose-100"
+                    )}
+                    title={chatSavesToDb ? "Chats save to database" : "Chats stay local"}
+                    type="button"
+                    onClick={() => setChatSavesToDb((isSaving) => !isSaving)}
+                    aria-pressed={chatSavesToDb}
+                  >
+                    <span className={cn("h-2.5 w-2.5 rounded-full shadow-lg", chatSavesToDb ? "bg-emerald-300 shadow-emerald-300/60" : "bg-rose-400 shadow-rose-400/60")} />
+                    {chatSavesToDb ? "Vault" : "Local"}
+                  </button>
+                </div>
               </div>
 
               <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1" onScroll={handleChatScroll}>
@@ -1417,13 +1690,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 ) : null}
 
                 <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
-                  {["💃", "🕺", "✨", "❤️", "😂", "🔥", "🎉", "🥳"].map((emoji) => (
+                  {quickEmojiPack.map((emoji) => (
                     <button
                       key={emoji}
                       className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md border text-lg transition hover:scale-105", theme.softButton)}
                       type="button"
-                      onClick={() => addEmojiToMessage(emoji, emoji === "💃" || emoji === "🕺" || emoji === "🎉")}
-                      title={`Add ${emoji}`}
+                      onClick={() => handleQuickEmojiClick(emoji)}
+                      disabled={chatSaving}
+                      title={`Send ${emoji}`}
                     >
                       {emoji}
                     </button>
@@ -1452,9 +1726,46 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         </div>
       </div>
       <style jsx>{`
+        .screen-party-emoji {
+          position: absolute;
+          display: inline-grid;
+          place-items: center;
+          line-height: 1;
+          opacity: 0;
+          transform: translate(-50%, -50%) scale(0.35);
+          animation-name: emoji-ziggle;
+          animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+          animation-fill-mode: forwards;
+          filter: drop-shadow(0 14px 18px rgb(0 0 0 / 0.38));
+          will-change: transform, opacity;
+        }
+
         .emoji-burst {
           animation: emoji-pop 1.1s ease-out forwards;
           filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.35));
+        }
+
+        @keyframes emoji-ziggle {
+          0% {
+            opacity: 0;
+            transform: translate(-50%, -50%) translateX(0) translateY(24px) scale(0.35) rotate(-12deg);
+          }
+          16% {
+            opacity: 1;
+            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.18)) translateY(-10px) scale(1.12) rotate(14deg);
+          }
+          36% {
+            opacity: 1;
+            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * 0.28)) translateY(6px) scale(0.94) rotate(-10deg);
+          }
+          58% {
+            opacity: 0.95;
+            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.46)) translateY(-24px) scale(1.06) rotate(var(--emoji-spin));
+          }
+          100% {
+            opacity: 0;
+            transform: translate(-50%, -50%) translateX(var(--emoji-drift)) translateY(-96px) scale(0.72) rotate(calc(var(--emoji-spin) * 1.8));
+          }
         }
 
         @keyframes emoji-pop {

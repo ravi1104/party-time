@@ -86,6 +86,7 @@ function createDefaultRoom(roomId: string): RoomDetails {
       { id: "love", name: "Love", tracks: [] },
       { id: "party", name: "Party", tracks: [] },
     ],
+    youtubeHistory: [],
     activePlaylistId: null,
     activeTrackIndex: null,
     revision: 1,
@@ -342,6 +343,10 @@ export async function updateRoomDetails(
 
   if ("playlists" in payload) {
     set.playlists = payload.playlists;
+  }
+
+  if ("youtubeHistory" in payload) {
+    set.youtubeHistory = payload.youtubeHistory;
   }
 
   if ("activePlaylistId" in payload) {

@@ -23,6 +23,14 @@ export const roomPlaylistSchema = z.object({
   tracks: z.array(roomPlaylistTrackSchema).max(80).default([]),
 });
 
+export const roomHistoryItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(120),
+  url: z.string().min(1).max(500),
+  videoId: z.string().min(1),
+  playedAt: z.string().datetime(),
+});
+
 export const roomDetailsSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(2).max(44),
@@ -33,6 +41,7 @@ export const roomDetailsSchema = z.object({
   positionSeconds: z.number().finite().nonnegative(),
   volume: z.number().finite().min(0).max(100),
   playlists: z.array(roomPlaylistSchema).max(24).default([]),
+  youtubeHistory: z.array(roomHistoryItemSchema).max(60).default([]),
   activePlaylistId: z.string().nullable().default(null),
   activeTrackIndex: z.number().int().nonnegative().nullable().default(null),
   revision: z.number().int().nonnegative(),
@@ -52,6 +61,7 @@ export const updateRoomDetailsSchema = z
     positionSeconds: z.number().finite().min(0).max(86400).optional(),
     volume: z.number().finite().min(0).max(100).optional(),
     playlists: z.array(roomPlaylistSchema).max(24).optional(),
+    youtubeHistory: z.array(roomHistoryItemSchema).max(60).optional(),
     activePlaylistId: z.string().nullable().optional(),
     activeTrackIndex: z.number().int().nonnegative().nullable().optional(),
   })
@@ -85,6 +95,7 @@ export type RoomTheme = z.infer<typeof roomThemeSchema>;
 export type RoomMessage = z.infer<typeof roomMessageSchema>;
 export type RoomPlaylist = z.infer<typeof roomPlaylistSchema>;
 export type RoomPlaylistTrack = z.infer<typeof roomPlaylistTrackSchema>;
+export type RoomHistoryItem = z.infer<typeof roomHistoryItemSchema>;
 export type RoomDetails = z.infer<typeof roomDetailsSchema>;
 export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
 export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;
