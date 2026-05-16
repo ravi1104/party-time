@@ -100,6 +100,7 @@ app.prepare().then(() => {
       socket.to(`room:${roomId}`).emit("room:message", {
         room: payload.room,
         sourceId: payload.sourceId ?? socket.id,
+        action: payload.action ?? "message",
       });
     });
 

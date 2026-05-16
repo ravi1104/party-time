@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Settings,
   SkipBack,
   SkipForward,
   Trash2,
@@ -254,18 +255,6 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 }
 
 const quickEmojiPack = ["💃", "🕺", "💋", "😘", "✨", "❤️", "🔥", "🎉", "🥳"];
-const emojiCompanionPacks: Record<string, string[]> = {
-  "💃": ["🪩", "🎶", "✨", "🎉", "🕺", "💫"],
-  "🕺": ["🪩", "🎵", "🔥", "✨", "💃", "🎉"],
-  "💋": ["😘", "❤️", "✨", "💕", "💫", "🎉"],
-  "😘": ["💋", "❤️", "💕", "✨", "💫", "🥳"],
-  "✨": ["💫", "🌟", "🎉", "🥳", "🔥", "🎊"],
-  "❤️": ["💋", "😘", "💕", "✨", "💫", "🎉"],
-  "🔥": ["✨", "🎉", "🥳", "💫", "🎊", "🪩"],
-  "🎉": ["🎊", "🥳", "✨", "💫", "🔥", "🪩"],
-  "🥳": ["🎉", "🎊", "✨", "💫", "🔥", "🪩"],
-};
-
 type ScreenEmoji = {
   id: string;
   emoji: string;
@@ -285,10 +274,6 @@ type PresenceUser = {
 
 function isQuickEmoji(text: string) {
   return quickEmojiPack.includes(text.trim());
-}
-
-function getEmojiCompanions(emoji: string) {
-  return emojiCompanionPacks[emoji] ?? ["🎉", "✨", "💫", "🎊", "🥳", "🔥"];
 }
 
 function buildYoutubeHistory(currentHistory: RoomHistoryItem[], item: Omit<RoomHistoryItem, "id" | "playedAt">) {
@@ -339,6 +324,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [expandedPlaylistId, setExpandedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
@@ -422,8 +408,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, [room.volume]);
 
   useEffect(() => {
-    if (!initialChatScrollRef.current || chatShouldStickRef.current) {
-      chatEndRef.current?.scrollIntoView({ block: "end" });
+    if (!initialChatScrollRef.current) {
+      const scrollElement = chatScrollRef.current;
+
+      if (scrollElement) {
+        scrollElement.scrollTop = scrollElement.scrollHeight;
+      }
+
       initialChatScrollRef.current = true;
     }
   }, [chatMessages.length]);
@@ -773,8 +764,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
     });
 
-    socket.on("room:message", (payload: { room?: RoomDetails }) => {
+    socket.on("room:message", (payload: { room?: RoomDetails; action?: string }) => {
       if (payload.room) {
+        if (payload.action === "clear-chat") {
+          setChatMessages([]);
+          setHasMoreMessages(false);
+        }
+
         acceptRoom(payload.room);
       }
     });
@@ -942,8 +938,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const nextName = roomNameDraft.trim();
 
     if (nextName && nextName !== room.name) {
-      await patchRoom({ name: nextName }, "rename");
+      const nextRoom = await patchRoom({ name: nextName }, "rename");
+
+      if (nextRoom) {
+        setSettingsOpen(false);
+      }
+      return;
     }
+
+    setSettingsOpen(false);
   }
 
   async function handleLoadLink(event: FormEvent<HTMLFormElement>) {
@@ -1083,15 +1086,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   function launchEmojiParty(emoji: string) {
     const partyId = makeLocalId("party");
-    const companionEmojis = getEmojiCompanions(emoji);
     const icons = Array.from({ length: 29 }, (_, index) => {
       const isCenterHero = index === 0;
       const isHero = isCenterHero || index % 5 === 0;
-      const companion = companionEmojis[index % companionEmojis.length];
 
       return {
         id: `${partyId}-${index}`,
-        emoji: isHero ? emoji : companion,
+        emoji,
         left: isCenterHero ? 50 : 4 + Math.random() * 92,
         top: isCenterHero ? 48 : 8 + Math.random() * 78,
         delay: isCenterHero ? 0 : Math.random() * 0.42,
@@ -1162,7 +1163,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
         setChatInput("");
         setEmojiOpen(false);
-        chatShouldStickRef.current = true;
         setChatMessages((currentMessages) => mergeMessages(currentMessages, [localMessage]));
         return;
       }
@@ -1183,7 +1183,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
       setChatInput("");
       setEmojiOpen(false);
-      chatShouldStickRef.current = true;
       setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
       setRoom(data.room);
       socketRef.current?.emit("room:message", {
@@ -1210,6 +1209,40 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   function handleQuickEmojiClick(emoji: string) {
     void sendChatText(emoji, { animateEmoji: emoji, broadcastEmoji: true });
+  }
+
+  async function clearChatMessages() {
+    setChatSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: "DELETE",
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        room?: RoomDetails;
+        error?: string;
+      };
+
+      if (!response.ok || !data.room) {
+        throw new Error(data.error ?? "Chat clear failed.");
+      }
+
+      chatShouldStickRef.current = true;
+      setChatMessages([]);
+      setHasMoreMessages(false);
+      setRoom(data.room);
+      socketRef.current?.emit("room:message", {
+        roomId,
+        room: data.room,
+        sourceId: clientIdRef.current,
+        action: "clear-chat",
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Chat clear failed.");
+    } finally {
+      setChatSaving(false);
+    }
   }
 
   async function copyRoomLink() {
@@ -1253,7 +1286,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       ) : null}
 
       <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1520px] flex-col gap-3">
-        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[auto_minmax(220px,360px)_auto] lg:items-center", strongPanelClass)}>
+        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
           <div className="flex min-w-0 items-center gap-3">
             <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-md sm:h-11 sm:w-11", theme.button)}>
               <Music size={20} />
@@ -1264,21 +1297,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             </div>
           </div>
 
-          <form className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1.5 lg:max-w-[360px]" onSubmit={handleRoomNameSubmit}>
-            <input
-              className={cn(inputClass, "min-h-9 px-2.5 py-1.5 text-xs sm:min-h-10")}
-              value={roomNameDraft}
-              onChange={(event) => setRoomNameDraft(event.target.value)}
-              maxLength={44}
-              aria-label="Room name"
-            />
-            <button className={cn("inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:px-3", theme.button)} type="submit" disabled={saving}>
-              {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
-              Save
-            </button>
-          </form>
-
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <div className="relative flex flex-wrap items-center gap-2 lg:justify-end">
             <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
               {connection === "live" ? <Wifi size={16} /> : <WifiOff size={16} />}
               {connection === "live" ? "Live" : connection === "connecting" ? "Connecting" : "Offline"}
@@ -1295,6 +1314,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
               </span>
             </span>
+            <button className={iconButtonClass} title="Room settings" type="button" onClick={() => setSettingsOpen((isOpen) => !isOpen)} aria-expanded={settingsOpen}>
+              <Settings size={18} />
+            </button>
             <button className={iconButtonClass} title="Copy room link" type="button" onClick={copyRoomLink}>
               {copied ? <Check size={18} /> : <Copy size={18} />}
             </button>
@@ -1304,8 +1326,102 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             <button className={iconButtonClass} title="Sign out" type="button" onClick={() => void signOut({ callbackUrl: "/" })}>
               <LogOut size={18} />
             </button>
+
+            {settingsOpen ? (
+              <form className={cn("absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid", room.theme === "studio" && "border-slate-900/15 bg-white/85 text-slate-950 shadow-slate-900/20")} onSubmit={handleRoomNameSubmit}>
+                <div>
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room settings</p>
+                  <h2 className="mt-0.5 truncate text-sm font-bold">{room.name}</h2>
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                  <input
+                    className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
+                    value={roomNameDraft}
+                    onChange={(event) => setRoomNameDraft(event.target.value)}
+                    maxLength={44}
+                    aria-label="Room name"
+                  />
+                  <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
+                    {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
+                    Save
+                  </button>
+                </div>
+                <div className="grid gap-2 border-t border-white/10 pt-3">
+                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {roomThemes.map((roomTheme) => {
+                      const active = room.theme === roomTheme.id;
+
+                      return (
+                        <button
+                          key={roomTheme.id}
+                          className={cn(
+                            "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
+                            active ? theme.button : theme.softButton
+                          )}
+                          type="button"
+                          onClick={() => void patchRoom({ theme: roomTheme.id }, "theme")}
+                          aria-pressed={active}
+                          title={`Use ${roomTheme.label} theme`}
+                        >
+                          <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", roomTheme.swatch)} />
+                          <span className="truncate">{roomTheme.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </form>
+            ) : null}
           </div>
         </header>
+
+        {settingsOpen ? (
+          <form className={cn("grid gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden", room.theme === "studio" && "border-slate-900/15 bg-white/85 text-slate-950 shadow-slate-900/20")} onSubmit={handleRoomNameSubmit}>
+            <div>
+              <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room settings</p>
+              <h2 className="mt-0.5 truncate text-sm font-bold">{room.name}</h2>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <input
+                className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
+                value={roomNameDraft}
+                onChange={(event) => setRoomNameDraft(event.target.value)}
+                maxLength={44}
+                aria-label="Room name"
+              />
+              <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
+                {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
+                Save
+              </button>
+            </div>
+            <div className="grid gap-2 border-t border-white/10 pt-3">
+              <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
+              <div className="grid grid-cols-2 gap-2">
+                {roomThemes.map((roomTheme) => {
+                  const active = room.theme === roomTheme.id;
+
+                  return (
+                    <button
+                      key={roomTheme.id}
+                      className={cn(
+                        "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
+                        active ? theme.button : theme.softButton
+                      )}
+                      type="button"
+                      onClick={() => void patchRoom({ theme: roomTheme.id }, "theme")}
+                      aria-pressed={active}
+                      title={`Use ${roomTheme.label} theme`}
+                    >
+                      <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", roomTheme.swatch)} />
+                      <span className="truncate">{roomTheme.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </form>
+        ) : null}
 
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50">
@@ -1599,7 +1715,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 </div>
               </div>
             </div>
-            <aside className={cn("order-2 flex min-h-[520px] flex-col overflow-hidden p-3 lg:order-1 lg:h-[calc(100vh-88px)] lg:min-h-[660px]", panelClass)}>
+            <aside className={cn("order-2 flex h-[430px] min-h-0 flex-col overflow-hidden p-3 sm:h-[460px] lg:order-1 lg:h-[520px] xl:h-[calc(100vh-160px)]", panelClass)}>
               <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                 <div>
                   <h2 className="text-lg font-bold">Chat</h2>
@@ -1620,6 +1736,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                   >
                     <span className={cn("h-2.5 w-2.5 rounded-full shadow-lg", chatSavesToDb ? "bg-emerald-300 shadow-emerald-300/60" : "bg-rose-400 shadow-rose-400/60")} />
                     {chatSavesToDb ? "Vault" : "Local"}
+                  </button>
+                  <button className={iconButtonClass} title="Clear chat" type="button" onClick={() => void clearChatMessages()} disabled={chatSaving || !visibleMessages.length}>
+                    {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
                   </button>
                 </div>
               </div>
@@ -1695,6 +1814,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                       key={emoji}
                       className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md border text-lg transition hover:scale-105", theme.softButton)}
                       type="button"
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => handleQuickEmojiClick(emoji)}
                       disabled={chatSaving}
                       title={`Send ${emoji}`}

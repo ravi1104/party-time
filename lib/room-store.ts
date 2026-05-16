@@ -434,6 +434,46 @@ export async function addRoomMessage(
   return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
+export async function clearRoomMessages(roomId: string, actor: RoomActor) {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const now = new Date().toISOString();
+  const current = await ensureRoom(id);
+  const livePositionSeconds = getLivePositionSeconds(current, Date.parse(now));
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      positionSeconds: livePositionSeconds,
+      revision: current.revision + 1,
+      updatedAt: now,
+      updatedByName: actor.name ?? "Someone",
+      updatedByEmail: actor.email ?? null,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    store.messages.set(id, []);
+    return attachRoomMessages(store, nextRoom);
+  }
+
+  await store.messagesCollection.deleteMany({ roomId: id });
+  const room = await store.collection.findOneAndUpdate(
+    { id },
+    {
+      $inc: { revision: 1 },
+      $set: {
+        positionSeconds: livePositionSeconds,
+        updatedAt: now,
+        updatedByName: actor.name ?? "Someone",
+        updatedByEmail: actor.email ?? null,
+      },
+    },
+    { returnDocument: "after", projection: { _id: 0 } }
+  );
+
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+}
+
 export function getReadableRoomError(error: unknown) {
   if (error instanceof ZodError) {
     return error.issues[0]?.message ?? "Please review the room details and try again.";
