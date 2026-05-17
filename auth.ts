@@ -51,30 +51,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        const parsed = signInSchema.safeParse({
-          username: credentials?.username,
-          password: credentials?.password,
-        });
+        try {
+          const parsed = signInSchema.safeParse({
+            username: credentials?.username,
+            password: credentials?.password,
+          });
 
-        if (!parsed.success) {
+          if (!parsed.success) {
+            return null;
+          }
+
+          const user = await verifyUserCredentials(parsed.data.username, parsed.data.password);
+
+          if (!user) {
+            return null;
+          }
+
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            ageGroup: user.ageGroup,
+            role: user.role,
+            city: user.city,
+            guardianEmail: user.guardianEmail,
+          };
+        } catch (error) {
+          console.error("[auth] authorize error:", error);
           return null;
         }
-
-        const user = await verifyUserCredentials(parsed.data.username, parsed.data.password);
-
-        if (!user) {
-          return null;
-        }
-
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          ageGroup: user.ageGroup,
-          role: user.role,
-          city: user.city,
-          guardianEmail: user.guardianEmail,
-        };
       },
     }),
   ],

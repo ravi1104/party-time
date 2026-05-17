@@ -25,7 +25,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${headingFont.variable} ${bodyFont.variable}`}>
+      <body className={`${headingFont.variable} ${bodyFont.variable} bg-gradient-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
         {children}
       </body>
     </html>

@@ -10,11 +10,13 @@ export const signInSchema = z.object({
     .max(32, "Username must be 32 characters or fewer."),
   password: z
     .string()
-    .min(1, "Password must be entered.")
+    .trim()
+    .min(6, "Password must be at least 6 characters.")
     .max(72, "Password must be 72 characters or fewer."),
 });
 
 export const registerSchema = signInSchema.extend({
+    email: z.string().trim().email("Email must be valid.").max(120),
     name: z
       .string()
       .trim()
@@ -23,14 +25,17 @@ export const registerSchema = signInSchema.extend({
     city: z
       .string()
       .trim()
-      .min(2, "City must be at least 2 characters.")
-      .max(60, "City must be 60 characters or fewer."),
-    ageGroup: ageGroupSchema,
+      .max(60)
+      .optional()
+      .default(""),
+    ageGroup: ageGroupSchema.optional().default("young-adult"),
     guardianEmail: z
       .string()
       .trim()
+      .email("Guardian email must be valid.")
+      .nullable()
       .optional()
-      .transform((value) => (value ? value.toLowerCase() : "")),
+      .default(null),
   })
   .superRefine((value, ctx) => {
     if (value.ageGroup === "kids" && !value.guardianEmail) {
@@ -57,11 +62,12 @@ export const storedUserSchema = z.object({
   username: z.string().trim().min(2).max(32),
   name: z.string().min(2),
   email: z.email(),
-  city: z.string().min(2),
-  ageGroup: ageGroupSchema,
-  role: z.enum(["student", "member", "guardian"]),
-  guardianEmail: z.string().email().nullable(),
-  passwordHash: z.string().min(20),
+  city: z.string().max(60).optional().default(""),
+  ageGroup: ageGroupSchema.optional().default("young-adult"),
+  role: z.enum(["student", "member", "guardian"]).default("member"),
+  guardianEmail: z.string().email().nullable().optional().default(null),
+  // Only present in the in-memory dev fallback; Firebase Auth handles passwords in production.
+  passwordHash: z.string().min(20).optional(),
   createdAt: z.string().datetime(),
 });
 

@@ -1,7 +1,6 @@
-import { type Collection } from "mongodb";
 import { ZodError } from "zod";
 import { inferFamilyName } from "@/lib/family-name";
-import { getMongoDb } from "@/lib/mongodb";
+import { getFirestoreDb } from "@/lib/firebase";
 import {
   createSocialPostSchema,
   knownFamilySchema,
@@ -13,11 +12,8 @@ import {
   type SocialSnapshot,
 } from "@/lib/social-schema";
 
-const knownFamiliesCollectionName = "known_families";
-const socialPostsCollectionName = "social_posts";
-
-let knownFamiliesPromise: Promise<Collection<KnownFamily>> | null = null;
-let socialPostsPromise: Promise<Collection<SocialPost>> | null = null;
+const knownFamiliesCollection = "known_families";
+const socialPostsCollection = "social_posts";
 
 const seedFamilies: KnownFamily[] = [
   {
@@ -122,85 +118,75 @@ const seedPosts: SocialPost[] = [
   },
 ];
 
-async function getKnownFamiliesCollection() {
-  if (!knownFamiliesPromise) {
-    knownFamiliesPromise = (async () => {
-      const db = await getMongoDb();
-      const collection = db.collection<KnownFamily>(knownFamiliesCollectionName);
-      await collection.createIndex({ familyName: 1 }, { unique: true, name: "unique_family_name" });
+let seedDone = false;
 
-      if ((await collection.countDocuments()) === 0) {
-        await collection.insertMany(seedFamilies);
+async function ensureSeedData() {
+  if (seedDone) return;
+  const db = getFirestoreDb();
+  const [familiesSnap, postsSnap] = await Promise.all([
+    db.collection(knownFamiliesCollection).limit(1).get(),
+    db.collection(socialPostsCollection).limit(1).get(),
+  ]);
+
+  if (familiesSnap.empty || postsSnap.empty) {
+    const batch = db.batch();
+    if (familiesSnap.empty) {
+      for (const family of seedFamilies) {
+        batch.set(db.collection(knownFamiliesCollection).doc(family.id), family);
       }
-
-      return collection;
-    })();
+    }
+    if (postsSnap.empty) {
+      for (const post of seedPosts) {
+        batch.set(db.collection(socialPostsCollection).doc(post.id), post);
+      }
+    }
+    await batch.commit();
   }
 
-  return knownFamiliesPromise;
-}
-
-async function getSocialPostsCollection() {
-  if (!socialPostsPromise) {
-    socialPostsPromise = (async () => {
-      const db = await getMongoDb();
-      const collection = db.collection<SocialPost>(socialPostsCollectionName);
-      await collection.createIndex({ createdAt: -1 }, { name: "social_created_desc" });
-
-      if ((await collection.countDocuments()) === 0) {
-        await collection.insertMany(seedPosts);
-      }
-
-      return collection;
-    })();
-  }
-
-  return socialPostsPromise;
+  seedDone = true;
 }
 
 export async function ensureKnownFamilyForUser(name: string, city: string) {
-  const collection = await getKnownFamiliesCollection();
+  const db = getFirestoreDb();
   const familyName = inferFamilyName(name);
+  const familyId = `family-${familyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const ref = db.collection(knownFamiliesCollection).doc(familyId);
 
-  await collection.updateOne(
-    { familyName },
-    {
-      $setOnInsert: {
-        id: `family-${familyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+  await db.runTransaction(async (t) => {
+    const doc = await t.get(ref);
+    if (!doc.exists) {
+      t.set(ref, {
+        id: familyId,
         familyName,
         city,
         memberCount: 1,
         vibe: "Freshly joined party-time circle",
         sharedMoment: "New social connection",
         connectedSince: new Date().getFullYear().toString(),
-      },
-    },
-    { upsert: true }
-  );
+      });
+    }
+  });
 
   return familyName;
 }
 
 export async function getSocialSnapshot(): Promise<SocialSnapshot> {
-  const [familiesCollection, postsCollection] = await Promise.all([
-    getKnownFamiliesCollection(),
-    getSocialPostsCollection(),
-  ]);
-
-  const [familiesRaw, postsRaw] = await Promise.all([
-    familiesCollection.find({}).sort({ familyName: 1 }).toArray(),
-    postsCollection.find({}).sort({ createdAt: -1 }).limit(24).toArray(),
+  await ensureSeedData();
+  const db = getFirestoreDb();
+  const [familiesSnap, postsSnap] = await Promise.all([
+    db.collection(knownFamiliesCollection).orderBy("familyName", "asc").get(),
+    db.collection(socialPostsCollection).orderBy("createdAt", "desc").limit(24).get(),
   ]);
 
   return {
-    families: familiesRaw.map((family) => knownFamilySchema.parse(family)),
-    posts: postsRaw.map((post) => socialPostSchema.parse(post)),
+    families: familiesSnap.docs.map((d) => knownFamilySchema.parse(d.data())),
+    posts: postsSnap.docs.map((d) => socialPostSchema.parse(d.data())),
   };
 }
 
 export async function createSocialPost(input: CreateSocialPostInput) {
   const payload = createSocialPostSchema.parse(input);
-  const collection = await getSocialPostsCollection();
+  const db = getFirestoreDb();
 
   const accentMap: Record<SocialKind, string> = {
     memory: "#f97316",
@@ -222,35 +208,32 @@ export async function createSocialPost(input: CreateSocialPostInput) {
     createdAt: new Date().toISOString(),
   };
 
-  await collection.insertOne(nextPost);
+  await db.collection(socialPostsCollection).doc(nextPost.id).set(nextPost);
   await ensureKnownFamilyForUser(payload.authorName, payload.city);
 
   return socialPostSchema.parse(nextPost);
 }
 
 export async function addReactionToPost(postId: string) {
-  const collection = await getSocialPostsCollection();
-  const result = await collection.findOneAndUpdate(
-    { id: postId },
-    { $inc: { reactions: 1 } },
-    { returnDocument: "after" }
-  );
+  const db = getFirestoreDb();
+  const ref = db.collection(socialPostsCollection).doc(postId);
 
-  if (!result) {
-    throw new Error("Post not found.");
-  }
+  const updatedPost = await db.runTransaction(async (t) => {
+    const doc = await t.get(ref);
+    if (!doc.exists) throw new Error("Post not found.");
+    const data = doc.data()!;
+    const updated = { ...data, reactions: (data.reactions as number) + 1 };
+    t.set(ref, updated);
+    return updated;
+  });
 
-  return socialPostSchema.parse(result);
+  return socialPostSchema.parse(updatedPost);
 }
 
 export function getReadableSocialError(error: unknown) {
   if (error instanceof ZodError) {
     return error.issues[0]?.message ?? "Please review the social post fields and try again.";
   }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
+  if (error instanceof Error) return error.message;
   return "Something went wrong while updating the social feed.";
 }

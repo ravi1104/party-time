@@ -129,7 +129,42 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
   return Array.from(messagesById.values()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
-const quickEmojiPack = ["💙", "💃", "🕺", "💋", "😘", "✨", "🔥", "🎉", "🥳", "😂", "😍", "🤩", "🙌", "🫶", "😎"];
+const quickEmojiPack = [
+  "🩵",
+  "❤️",
+  "💖",
+  "💘",
+  "💞",
+  "💓",
+  "💗",
+  "💝",
+  "💟",
+  "💕",
+  "😍",
+  "🥰",
+  "😘",
+  "😊",
+  "😄",
+  "😁",
+  "😂",
+  "🤩",
+  "🫶",
+  "✨",
+  "🎉",
+  "🥳",
+  "💫",
+  "🌟",
+  "😎",
+  "😋",
+  "😌",
+  "🤗",
+  "🤯",
+  "😢",
+  "😭",
+  "😔",
+  "🥲",
+  "💃",
+];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
 const maxEphemeralMediaBytes = 3 * 1024 * 1024;
 
@@ -230,6 +265,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [saving, setSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
+  const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
@@ -273,12 +309,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const panelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panel);
   const strongPanelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panelStrong);
   const inputClass = cn(
-    "min-h-11 rounded-md border px-3 py-2 text-sm outline-none transition focus:ring-2",
+    "min-h-9 rounded-md border px-3 py-1.5 text-sm outline-none transition focus:ring-2",
     theme.input,
     theme.focus
   );
   const iconButtonClass = cn(
-    "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11",
+    "inline-flex h-9 w-9 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:w-10",
     theme.softButton
   );
 
@@ -344,14 +380,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, []);
 
   useEffect(() => {
+    const scrollElement = chatScrollRef.current;
+
+    if (!scrollElement) {
+      return;
+    }
+
     if (!initialChatScrollRef.current) {
-      const scrollElement = chatScrollRef.current;
-
-      if (scrollElement) {
-        scrollElement.scrollTop = scrollElement.scrollHeight;
-      }
-
+      scrollElement.scrollTop = scrollElement.scrollHeight;
       initialChatScrollRef.current = true;
+    } else if (chatShouldStickRef.current) {
+      scrollElement.scrollTop = scrollElement.scrollHeight;
     }
   }, [chatMessages.length]);
 
@@ -366,7 +405,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setSelectedPlaylistId(room.playlists[0].id);
     }
 
-    if (!room.playlists.some((playlist) => playlist.id === expandedPlaylistId)) {
+    if (expandedPlaylistId && !room.playlists.some((playlist) => playlist.id === expandedPlaylistId)) {
       setExpandedPlaylistId(room.playlists[0].id);
     }
   }, [expandedPlaylistId, room.playlists, selectedPlaylistId]);
@@ -1008,6 +1047,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     const url = playlistTrackInput.trim() || currentPlayableUrl;
+
+    if (url.length > 500) {
+      setError("Please use a shorter YouTube link for the playlist (500 characters max).");
+      return;
+    }
+
     const videoId = extractYouTubeVideoId(url);
 
     if (!videoId) {
@@ -1016,10 +1061,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     const trackNumber = targetPlaylist.tracks.length + 1;
-    const title = await fetchYouTubeTitle(url, videoId);
+    const fetchedTitle = await fetchYouTubeTitle(url, videoId);
+    const title = fetchedTitle ? fetchedTitle.slice(0, 80) : `Song ${trackNumber}`;
     const nextTrack: RoomPlaylistTrack = {
       id: makeLocalId("track"),
-      title: title || `Song ${trackNumber}`,
+      title,
       url,
       videoId,
     };
@@ -1413,6 +1459,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   async function handleClearTemporaryItems() {
+    if (!window.confirm("Delete all stored media from this chat? This will free database space but keep your text chat history.")) {
+      return;
+    }
+
     try {
       const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, { method: "DELETE" });
       const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
@@ -1443,7 +1493,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:px-6", theme.page)}>
       <ScreenEmojiLayer emojis={screenEmojis} />
 
-      <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1520px] flex-col gap-3">
+      <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-380 flex-col gap-3">
         <RoomHeader
           room={room}
           theme={theme}
@@ -1467,7 +1517,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               <div>
                 <p className="font-semibold text-slate-100">Enable room notifications</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Allow browser alerts for people joining, leaving, or sending messages while you’re away.
+                  Allow browser alerts for people joining, leaving, or sending messages while you're away.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1502,6 +1552,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             theme={theme}
             panelClass={panelClass}
             inputClass={inputClass}
+            iconButtonClass={iconButtonClass}
             saving={saving}
             newPlaylistName={newPlaylistName}
             expandedPlaylistId={expandedPlaylistId}
@@ -1550,6 +1601,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                 }
               }}
               onCommitVolume={() => commitVolume()}
+              activeMediaItem={activeMediaItem}
+              onClearActiveMedia={() => setActiveMediaItem(null)}
             />
 
             <ChatPanel
@@ -1577,13 +1630,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onSendMedia={handleSendMedia}
               onCancelMedia={handleCancelMedia}
               onClearTemporaryItems={handleClearTemporaryItems}
+              onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
             />
           </section>
         </div>
       </div>
-      
     </main>
   );
 }

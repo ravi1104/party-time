@@ -11,6 +11,7 @@ interface PlaylistSidebarProps {
   theme: MovieRoomTheme;
   panelClass: string;
   inputClass: string;
+  iconButtonClass: string;
   saving: boolean;
   newPlaylistName: string;
   expandedPlaylistId: string;
@@ -34,6 +35,7 @@ export function PlaylistSidebar({
   theme,
   panelClass,
   inputClass,
+  iconButtonClass,
   saving,
   newPlaylistName,
   expandedPlaylistId,
@@ -67,7 +69,7 @@ export function PlaylistSidebar({
           onClick={() => setActiveTab("playlists")}
           aria-pressed={activeTab === "playlists"}
         >
-          <ListMusic size={17} />
+          <ListMusic size={16} />
           Playlist
           <span className="rounded-sm border border-current/20 px-1.5 py-0.5 text-[10px]">{playlistCount}</span>
         </button>
@@ -80,7 +82,7 @@ export function PlaylistSidebar({
           onClick={() => setActiveTab("history")}
           aria-pressed={activeTab === "history"}
         >
-          <Radio size={17} />
+          <Radio size={16} />
           History
           <span className="rounded-sm border border-current/20 px-1.5 py-0.5 text-[10px]">{historyCount}</span>
         </button>
@@ -103,7 +105,7 @@ export function PlaylistSidebar({
             aria-label="New playlist name"
           />
           <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
-            <Plus size={17} />
+            <Plus size={16} />
             Add
           </button>
         </form>
@@ -118,7 +120,7 @@ export function PlaylistSidebar({
                 <div key={playlist.id} className="overflow-hidden rounded-lg border border-white/10">
                   <div className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 p-2", expanded ? theme.chip : "")}>
                     <button
-                      className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)}
+                      className={iconButtonClass}
                       type="button"
                       onClick={() => {
                         onSelectedPlaylistIdChange(playlist.id);
@@ -127,7 +129,7 @@ export function PlaylistSidebar({
                       title={expanded ? "Collapse playlist" : "Expand playlist"}
                       aria-expanded={expanded}
                     >
-                      {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                      {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                     </button>
 
                     <button
@@ -154,12 +156,12 @@ export function PlaylistSidebar({
                       disabled={!playlist.tracks.length}
                       title="Play playlist"
                     >
-                      <Play size={15} />
+                      <Play size={16} />
                       Play
                     </button>
 
-                    <button className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)} title="Delete playlist" type="button" onClick={() => onDeletePlaylist(playlist.id)}>
-                      <Trash2 size={15} />
+                    <button className={iconButtonClass} title="Delete playlist" type="button" onClick={() => onDeletePlaylist(playlist.id)}>
+                      <Trash2 size={16} />
                     </button>
                   </div>
 
@@ -174,32 +176,32 @@ export function PlaylistSidebar({
                           aria-label="Playlist YouTube link"
                         />
                         <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)} type="submit" disabled={saving}>
-                          <Plus size={17} />
+                          <Plus size={16} />
                           Add
                         </button>
                       </form>
 
-                      <div className="max-h-64 overflow-y-auto rounded-md border border-white/10">
+                      <div className="max-h-64 overflow-y-auto rounded-md border border-white/10 no-scrollbar">
                         {playlist.tracks.length ? (
                           playlist.tracks.map((track, trackIndex) => {
                             const active = activePlaylist && room.activeTrackIndex === trackIndex;
 
                             return (
-                              <div key={track.id} className="grid grid-cols-[36px_minmax(0,1fr)_36px] items-center gap-2 border-t border-white/10 px-2 py-2 first:border-t-0">
+                              <div key={track.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-white/10 px-2 py-1 first:border-t-0">
                                 <button
-                                  className={cn("grid h-8 w-8 place-items-center rounded-md border text-xs font-bold transition", active ? theme.button : theme.softButton)}
+                                  className={cn(iconButtonClass, "text-xs font-bold", active ? theme.button : "")}
                                   type="button"
                                   onClick={() => onPlayPlaylistTrack(playlist, track, trackIndex)}
                                   title="Play from here"
                                 >
-                                  {active ? <Play size={14} /> : trackIndex + 1}
+                                  {active ? <Play size={16} /> : trackIndex + 1}
                                 </button>
                                 <button className="min-w-0 text-left" type="button" onClick={() => onPlayPlaylistTrack(playlist, track, trackIndex)}>
                                   <span className="block truncate text-sm font-bold">{track.title}</span>
                                   <span className={cn("block truncate text-xs", theme.textMuted)}>{track.videoId}</span>
                                 </button>
-                                <button className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)} title="Remove song" type="button" onClick={() => onDeletePlaylistTrack(playlist.id, track.id)}>
-                                  <Trash2 size={14} />
+                                <button className={iconButtonClass} title="Remove song" type="button" onClick={() => onDeletePlaylistTrack(playlist.id, track.id)}>
+                                  <Trash2 size={16} />
                                 </button>
                               </div>
                             );
@@ -234,17 +236,17 @@ export function PlaylistSidebar({
           <Radio size={20} />
         </div>
 
-        <div className="grid max-h-72 gap-2 overflow-y-auto pr-1">
+        <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 no-scrollbar">
           {room.youtubeHistory.length ? (
             room.youtubeHistory.map((item) => (
-              <div key={item.id} className={cn("grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 rounded-md border p-2", theme.chip)}>
+              <div key={item.id} className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-md border p-2", theme.chip)}>
                 <button
-                  className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)}
+                  className={iconButtonClass}
                   type="button"
                   onClick={() => onPlayHistoryItem(item)}
                   title="Play from history"
                 >
-                  <Play size={14} />
+                  <Play size={16} />
                 </button>
                 <button className="min-w-0 text-left" type="button" onClick={() => onPlayHistoryItem(item)}>
                   <span className="block truncate text-sm font-bold">{item.title}</span>

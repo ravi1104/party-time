@@ -75,7 +75,7 @@ function RoomSettingsForm({
           type="submit"
           disabled={saving}
         >
-          {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
+          {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
           Save
         </button>
       </div>
@@ -139,19 +139,19 @@ export function RoomHeader({
 
   return (
     <>
-      <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
-        <div className="flex min-w-0 items-center gap-3">
-          <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-md sm:h-11 sm:w-11", theme.button)}>
-            <Music size={20} />
+      <header className={cn("mb-1 grid gap-1.5 p-1.5 sm:gap-2 sm:p-2 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md sm:h-9 sm:w-9", theme.button)}>
+            <Music size={16} className="animate-[musicPulse_1.8s_ease-in-out_infinite]" />
           </div>
           <div className="min-w-0">
-            <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
-            <h1 className="truncate text-lg font-bold sm:text-xl">{room.name}</h1>
+            <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
+            <h1 className="truncate text-base font-bold sm:text-lg">{room.name}</h1>
           </div>
         </div>
 
-        <div className="relative flex flex-wrap items-center gap-2 lg:justify-end">
-          <span className={cn("inline-flex h-9 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
+        <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
+          <span className={cn("inline-flex h-7 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-8 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
             <Users className="shrink-0" size={16} />
             <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
               {onlineUsers.slice(0, 3).map((user) => (
@@ -164,16 +164,26 @@ export function RoomHeader({
             </span>
           </span>
           <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
-            <Settings size={18} />
+            <Settings size={16} />
           </button>
           <Link className={iconButtonClass} href="/rooms" title="Rooms">
-            <ListMusic size={18} />
+            <ListMusic size={16} />
           </Link>
           <button className={iconButtonClass} title="Sign out" type="button" onClick={() => void signOut({ callbackUrl: "/" })}>
-            <LogOut size={18} />
+            <LogOut size={16} />
           </button>
 
-          {settingsOpen ? settingsForm : null}
+          {settingsOpen ? (
+            <>
+              <button
+                className="fixed inset-0 z-[99] cursor-default bg-transparent"
+                type="button"
+                aria-label="Close settings"
+                onClick={() => onSettingsOpenChange(false)}
+              />
+              {settingsForm}
+            </>
+          ) : null}
         </div>
       </header>
 

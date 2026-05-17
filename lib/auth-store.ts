@@ -1,16 +1,22 @@
 import { compare, hash } from "bcryptjs";
-import { type Collection } from "mongodb";
 import { ZodError } from "zod";
-import { getMongoDb } from "@/lib/mongodb";
-import { registerSchema, type AppAgeGroup, type AppRole, type RegisterInput, type StoredUser, userStoreSchema } from "@/lib/auth-schema";
+import { getFirebaseAuth, getFirestoreDb, verifyFirebasePassword } from "@/lib/firebase";
+import {
+  registerSchema,
+  type AppAgeGroup,
+  type AppRole,
+  type RegisterInput,
+  type StoredUser,
+  userStoreSchema,
+} from "@/lib/auth-schema";
 
-const authUsersCollectionName = "auth_users";
+const usersCollection = "users";
 
 const inMemoryAuthUsers = new Map<string, StoredUser>();
 const inMemoryAuthUsersByEmail = new Map<string, StoredUser>();
 
 type AuthUserStore =
-  | { mode: "mongo"; collection: Collection<StoredUser> }
+  | { mode: "firebase" }
   | { mode: "memory"; users: Map<string, StoredUser>; usersByEmail: Map<string, StoredUser> };
 
 let authUsersStorePromise: Promise<AuthUserStore> | null = null;
@@ -27,14 +33,8 @@ export interface SafeUser {
 }
 
 function roleFromAgeGroup(ageGroup: AppAgeGroup): AppRole {
-  if (ageGroup === "kids") {
-    return "student";
-  }
-
-  if (ageGroup === "guardian") {
-    return "guardian";
-  }
-
+  if (ageGroup === "kids") return "student";
+  if (ageGroup === "guardian") return "guardian";
   return "member";
 }
 
@@ -59,21 +59,15 @@ async function getAuthUsersStore() {
   if (!authUsersStorePromise) {
     authUsersStorePromise = (async () => {
       try {
-        const db = await getMongoDb();
-        const collection = db.collection<StoredUser>(authUsersCollectionName);
-
-        await collection.createIndex({ username: 1 }, { unique: true, name: "unique_auth_username" });
-        await collection.createIndex({ email: 1 }, { unique: true, name: "unique_auth_email" });
-        await collection.createIndex({ guardianEmail: 1 }, { name: "guardian_lookup" });
-
-        return { mode: "mongo", collection } as const;
+        getFirestoreDb();
+        getFirebaseAuth();
+        return { mode: "firebase" } as const;
       } catch (error) {
-        console.warn("MongoDB auth unavailable, using in-memory auth store for local development.", error);
+        console.warn("Firebase unavailable, using in-memory auth store for local development.", error);
         return { mode: "memory", users: inMemoryAuthUsers, usersByEmail: inMemoryAuthUsersByEmail } as const;
       }
     })();
   }
-
   return authUsersStorePromise;
 }
 
@@ -84,8 +78,8 @@ export async function listUsers() {
     return userStoreSchema.parse({ users: Array.from(store.users.values()) }).users;
   }
 
-  const users = await store.collection.find({}, { projection: { _id: 0 } }).toArray();
-  return userStoreSchema.parse({ users }).users;
+  const snapshot = await getFirestoreDb().collection(usersCollection).get();
+  return userStoreSchema.parse({ users: snapshot.docs.map((d) => d.data()) }).users;
 }
 
 export async function findUserByUsername(username: string) {
@@ -97,99 +91,131 @@ export async function findUserByUsername(username: string) {
     return user ? userStoreSchema.parse({ users: [user] }).users[0] : null;
   }
 
-  const user = await store.collection.findOne(
-    { username: normalizedUsername },
-    { projection: { _id: 0 } }
-  );
-
-  if (!user) {
-    return null;
-  }
-
-  return userStoreSchema.parse({ users: [user] }).users[0];
+  const doc = await getFirestoreDb().collection(usersCollection).doc(normalizedUsername).get();
+  if (!doc.exists) return null;
+  return userStoreSchema.parse({ users: [doc.data()] }).users[0];
 }
 
 export async function verifyUserCredentials(username: string, password: string) {
-  const user = await findUserByUsername(username);
+  try {
+    const user = await findUserByUsername(username);
+    if (!user) return null;
 
-  if (!user) {
+    const store = await getAuthUsersStore();
+
+    if (store.mode === "memory") {
+      if (!user.passwordHash) return null;
+      const valid = await compare(password, user.passwordHash);
+      return valid ? sanitizeUser(user) : null;
+    }
+
+    // Firebase Auth verifies the password via REST API
+    const uid = await verifyFirebasePassword(user.email, password);
+    return uid ? sanitizeUser(user) : null;
+  } catch (error) {
+    console.error("[auth-store] verifyUserCredentials error:", error);
     return null;
   }
-
-  const validPassword = await compare(password, user.passwordHash);
-  return validPassword ? sanitizeUser(user) : null;
 }
 
 export async function createUser(payload: RegisterInput) {
   const parsed = registerSchema.parse(payload);
   const normalizedUsername = normalizeUsername(parsed.username);
   const store = await getAuthUsersStore();
-
-  const existingUser =
-    store.mode === "memory"
-      ? store.users.get(normalizedUsername)
-      : await store.collection.findOne({ username: normalizedUsername }, { projection: { _id: 0 } });
-
-  if (existingUser) {
-    throw new Error("An account already exists for that username.");
-  }
-
-  const guardianEmail = parsed.guardianEmail || null;
+  const email = parsed.email;
+  const guardianEmail = parsed.guardianEmail ?? null;
 
   if (guardianEmail) {
-    const guardianUser =
-      store.mode === "memory"
-        ? store.usersByEmail.get(guardianEmail)
-        : await store.collection.findOne({ email: guardianEmail }, { projection: { _id: 0 } });
-
-    if (!guardianUser) {
+    let guardianExists: boolean;
+    if (store.mode === "memory") {
+      guardianExists = store.usersByEmail.has(guardianEmail);
+    } else {
+      const snap = await getFirestoreDb()
+        .collection(usersCollection)
+        .where("email", "==", guardianEmail)
+        .limit(1)
+        .get();
+      guardianExists = !snap.empty;
+    }
+    if (!guardianExists) {
       throw new Error("Guardian email must belong to an existing party-time account.");
     }
   }
 
-  const syntheticEmail = `${normalizedUsername}@example.com`;
-
-  const nextUser: StoredUser = {
-    id: crypto.randomUUID(),
-    username: normalizedUsername,
-    name: parsed.name,
-    email: syntheticEmail,
-    city: parsed.city,
-    ageGroup: parsed.ageGroup,
-    role: roleFromAgeGroup(parsed.ageGroup),
-    guardianEmail,
-    passwordHash: await hash(parsed.password, 10),
-    createdAt: new Date().toISOString(),
-  };
-
   if (store.mode === "memory") {
+    if (store.users.has(normalizedUsername)) {
+      throw new Error("An account already exists for that username.");
+    }
+    const nextPassword = parsed.password;
+    const nextUser: StoredUser = {
+      id: crypto.randomUUID(),
+      username: normalizedUsername,
+      name: parsed.name,
+      email,
+      city: parsed.city,
+      ageGroup: parsed.ageGroup,
+      role: roleFromAgeGroup(parsed.ageGroup),
+      guardianEmail,
+      passwordHash: await hash(nextPassword, 10),
+      createdAt: new Date().toISOString(),
+    };
     store.users.set(normalizedUsername, nextUser);
     store.usersByEmail.set(nextUser.email, nextUser);
     return sanitizeUser(nextUser);
   }
 
-  await store.collection.insertOne(nextUser);
+  // Create Firebase Auth user first (this is the authoritative uniqueness check)
+  let firebaseUid: string;
+  try {
+    const userRecord = await getFirebaseAuth().createUser({
+      email,
+      password: parsed.password,
+      displayName: parsed.name,
+    });
+    firebaseUid = userRecord.uid;
+  } catch (err: unknown) {
+    const code = (err as { code?: string }).code;
+    if (code === "auth/email-already-exists") {
+      throw new Error("An account already exists for that username.");
+    }
+    throw err;
+  }
+
+  // Store the user profile in Firestore (no passwordHash — Firebase Auth owns it)
+  const nextUser: StoredUser = {
+    id: firebaseUid,
+    username: normalizedUsername,
+    name: parsed.name,
+    email,
+    city: parsed.city,
+    ageGroup: parsed.ageGroup,
+    role: roleFromAgeGroup(parsed.ageGroup),
+    guardianEmail,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await getFirestoreDb().collection(usersCollection).doc(normalizedUsername).set(nextUser);
+  } catch (err) {
+    // Rollback the Firebase Auth user if Firestore write fails
+    await getFirebaseAuth().deleteUser(firebaseUid).catch(() => null);
+    throw err;
+  }
+
   return sanitizeUser(nextUser);
 }
 
 export async function getAuthUsersCount() {
   const store = await getAuthUsersStore();
-
-  if (store.mode === "memory") {
-    return store.users.size;
-  }
-
-  return store.collection.countDocuments();
+  if (store.mode === "memory") return store.users.size;
+  const snap = await getFirestoreDb().collection(usersCollection).count().get();
+  return snap.data().count;
 }
 
 export function getReadableAuthError(error: unknown) {
   if (error instanceof ZodError) {
     return error.issues[0]?.message ?? "Please review the form fields and try again.";
   }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
+  if (error instanceof Error) return error.message;
   return "Something went wrong while processing your request.";
 }

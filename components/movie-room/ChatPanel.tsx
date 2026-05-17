@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { FormEvent, PointerEvent, RefObject } from "react";
-import { Check, FileText, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
+import { Check, FileText, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Trash2, X } from "lucide-react";
 import type { RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -41,6 +41,7 @@ interface ChatPanelProps {
   onSendMedia: (file: File) => void;
   onCancelMedia: (mediaId: string) => void;
   onClearTemporaryItems: () => void;
+  onPlayInPlayer: (dataUrl: string, mimeType: string) => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
 }
@@ -70,6 +71,7 @@ export function ChatPanel({
   onSendMedia,
   onCancelMedia,
   onClearTemporaryItems,
+  onPlayInPlayer,
   onLoadOlderMessages,
   onChatScroll,
 }: ChatPanelProps) {
@@ -120,7 +122,7 @@ export function ChatPanel({
   }
 
   return (
-    <aside className={cn("relative order-2 flex h-[80vh] max-h-[80vh] min-h-0 flex-col overflow-hidden p-3 sm:h-[460px] lg:order-1 lg:h-[520px] xl:h-[calc(100vh-160px)]", panelClass)}>
+    <aside className={cn("relative order-2 flex h-[80vh] max-h-[80vh] min-h-0 flex-col overflow-hidden p-3 sm:h-115 lg:order-1 lg:h-130 xl:h-[calc(100vh-160px)]", panelClass)}>
       <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div>
           <h2 className="text-lg font-bold">Chat</h2>
@@ -129,7 +131,7 @@ export function ChatPanel({
           </p>
         </div>
         <button className={iconButtonClass} title="Clear temporary items" type="button" onClick={onClearTemporaryItems}>
-          <Trash2 size={17} />
+          <Trash2 size={16} />
         </button>
       </div>
 
@@ -153,12 +155,12 @@ export function ChatPanel({
       >
         {hasMoreMessages ? (
           <button
-            className={cn("mx-auto flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
+            className={cn("mx-auto flex min-h-8 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
             type="button"
             onClick={onLoadOlderMessages}
             disabled={loadingOlderMessages}
           >
-            {loadingOlderMessages ? <Loader2 className="animate-spin" size={15} /> : <MessageCircle size={15} />}
+            {loadingOlderMessages ? <Loader2 className="animate-spin" size={16} /> : <MessageCircle size={16} />}
             Older messages
           </button>
         ) : chatItems.length ? (
@@ -175,8 +177,19 @@ export function ChatPanel({
               const isAudio = message.mimeType.startsWith("audio/");
 
               return (
-                <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                  <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
+                <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
+                  <div
+                    className={cn("relative max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}
+                    onPointerDown={(event) => startLongPress(message.id, event)}
+                    onPointerUp={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      openReactionMenu(message.id);
+                    }}
+                    style={{ touchAction: "manipulation" }}
+                  >
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <span className="truncate text-xs font-bold">{message.authorName}</span>
                       <span className={cn("text-[11px]", theme.textMuted)}>
@@ -189,11 +202,34 @@ export function ChatPanel({
                         Preparing {message.fileName}
                       </div>
                     ) : isImage ? (
-                      // Data URLs are temporary local payloads, so Next Image optimization does not help here.
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img className="max-h-64 w-auto max-w-full rounded-md object-contain" src={message.dataUrl} alt={message.fileName} />
+                      <div className="relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img className="max-h-64 w-auto max-w-full rounded-md object-contain" src={message.dataUrl} alt={message.fileName} />
+                        <button
+                          className="absolute inset-0 flex items-center justify-center rounded-md bg-black/30 transition hover:bg-black/50"
+                          type="button"
+                          title="Play in main player"
+                          onClick={() => message.dataUrl && onPlayInPlayer(message.dataUrl, message.mimeType)}
+                        >
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white">
+                            <Play size={18} />
+                          </span>
+                        </button>
+                      </div>
                     ) : isVideo ? (
-                      <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} controls preload="metadata" />
+                      <div className="relative">
+                        <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" />
+                        <button
+                          className="absolute inset-0 flex items-center justify-center rounded-md bg-black/30 transition hover:bg-black/50"
+                          type="button"
+                          title="Play in main player"
+                          onClick={() => message.dataUrl && onPlayInPlayer(message.dataUrl, message.mimeType)}
+                        >
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white">
+                            <Play size={18} />
+                          </span>
+                        </button>
+                      </div>
                     ) : isAudio ? (
                       <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" />
                     ) : (
@@ -210,22 +246,69 @@ export function ChatPanel({
                       ) : (
                         <span className="truncate text-xs font-semibold">{message.fileName}</span>
                       )}
-                      {mine ? (
-                        message.deliveryStatus === "sent" ? (
-                          <Check size={14} />
-                        ) : (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {mine && message.deliveryStatus !== "sent" ? (
                           <button
-                            className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/10 bg-black/15"
+                            className="flex h-6 w-6 min-h-0 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/15 p-0"
                             type="button"
                             title="Cancel media send"
                             onClick={() => onCancelMedia(message.id)}
                           >
-                            <X size={13} />
+                            <X size={12} />
                           </button>
-                        )
-                      ) : null}
+                        ) : null}
+                      </div>
                     </div>
+
+                    {activeReactionMessageId === message.id ? (
+                      <div
+                        className={cn(
+                          "absolute top-[calc(100%+0.35rem)] z-30 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl",
+                          mine ? "right-0" : "left-0"
+                        )}
+                        onPointerDown={(event) => event.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
+                          <button
+                            className="flex h-6 w-6 min-h-0 items-center justify-center rounded-md p-0 text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+                            type="button"
+                            onClick={closeReactionMenu}
+                            title="Close reactions"
+                          >
+                            x
+                          </button>
+                        </div>
+                        <div className="flex gap-1.5">
+                          {[
+                            { label: "Happy", emoji: "😊" },
+                            { label: "Fire", emoji: "🔥" },
+                            { label: "Thumbs Up", emoji: "👍" },
+                            { label: "Cry", emoji: "😢" },
+                            { label: "Shocked", emoji: "😲" },
+                          ].map((item) => (
+                            <button
+                              key={item.emoji}
+                              className={cn("flex h-8 w-8 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
+                              type="button"
+                              onClick={() => {
+                                onReactEmoji(message.id, item.emoji);
+                                closeReactionMenu();
+                              }}
+                              title={item.label}
+                            >
+                              <span className="leading-none">{item.emoji}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
+                  {mine ? (
+                    <div className={cn("flex items-center gap-1 text-[11px]", theme.textMuted)}>
+                      <Check size={12} />
+                    </div>
+                  ) : null}
                 </div>
               );
             }
@@ -246,7 +329,7 @@ export function ChatPanel({
             }
 
             return (
-              <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+              <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                 <div
                   className={cn(
                     "relative max-w-[88%] rounded-lg border px-3 py-2 transition hover:shadow-xl hover:shadow-black/10",
@@ -269,25 +352,9 @@ export function ChatPanel({
                     </span>
                   </div>
                   <p className="wrap-break-word text-sm leading-6">{message.text}</p>
-                  {mine && "deliveryStatus" in message ? (
-                    <div className={cn("mt-1 flex items-center justify-end gap-1 text-[11px]", theme.textMuted)}>
-                      {message.deliveryStatus === "sending" ? (
-                        <>
-                          <Loader2 className="animate-spin" size={12} />
-                          Sending
-                        </>
-                      ) : (
-                        "Not sent"
-                      )}
-                    </div>
-                  ) : mine ? (
-                    <div className={cn("mt-1 flex justify-end", theme.textMuted)}>
-                      <Check size={13} />
-                    </div>
-                  ) : null}
 
                   {reactionSummary.length ? (
-                    <div className={cn("mt-2 flex flex-wrap gap-1.5", mine ? "justify-end" : "justify-start")}>
+                    <div className={cn("mt-2 flex flex-wrap gap-1", mine ? "justify-end" : "justify-start")}>
                       {reactionSummary.map(([emoji, count]) => (
                         <button
                           key={emoji}
@@ -319,7 +386,7 @@ export function ChatPanel({
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
                         <button
-                          className="grid h-6 w-6 place-items-center rounded-md text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+                          className="flex h-6 w-6 min-h-0 items-center justify-center rounded-md p-0 text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
                           type="button"
                           onClick={closeReactionMenu}
                           title="Close reactions"
@@ -337,7 +404,7 @@ export function ChatPanel({
                         ].map((item) => (
                           <button
                             key={item.emoji}
-                            className={cn("grid h-9 w-9 place-items-center rounded-md border text-lg transition hover:-translate-y-0.5", theme.softButton)}
+                            className={cn("flex h-8 w-8 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
                             type="button"
                             onClick={() => {
                               onReactEmoji(message.id, item.emoji);
@@ -345,13 +412,29 @@ export function ChatPanel({
                             }}
                             title={item.label}
                           >
-                            {item.emoji}
+                            <span className="leading-none">{item.emoji}</span>
                           </button>
                         ))}
                       </div>
                     </div>
                   ) : null}
                 </div>
+                {mine && "deliveryStatus" in message ? (
+                  <div className={cn("flex items-center gap-1 text-[11px]", theme.textMuted)}>
+                    {message.deliveryStatus === "sending" ? (
+                      <>
+                        <Loader2 className="animate-spin" size={12} />
+                        Sending
+                      </>
+                    ) : (
+                      "Not sent"
+                    )}
+                  </div>
+                ) : mine ? (
+                  <div className={cn("flex", theme.textMuted)}>
+                    <Check size={13} />
+                  </div>
+                ) : null}
               </div>
             );
           })
@@ -366,6 +449,13 @@ export function ChatPanel({
 
       <div className="relative border-t border-white/10 pt-3">
         {emojiOpen ? (
+          <>
+          <button
+            className="fixed inset-0 z-[19] cursor-default bg-transparent"
+            type="button"
+            aria-label="Close emoji picker"
+            onClick={() => onEmojiOpenChange(false)}
+          />
           <div className="absolute bottom-[calc(100%+0.75rem)] left-0 z-20 max-w-full overflow-hidden rounded-lg shadow-2xl">
             <EmojiPicker
               height={360}
@@ -375,6 +465,7 @@ export function ChatPanel({
               onEmojiClick={(emojiData: { emoji: string }) => onEmojiClick(emojiData.emoji)}
             />
           </div>
+          </>
         ) : null}
 
         {emojiBursts.length ? (
@@ -387,24 +478,24 @@ export function ChatPanel({
           </div>
         ) : null}
 
-        <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
+        <div className="mb-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {quickEmojiPack.map((emoji) => (
             <button
               key={emoji}
-              className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md border text-lg transition hover:scale-105", theme.softButton)}
+              className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:scale-105", theme.softButton)}
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onQuickEmojiClick(emoji)}
               title={`Play ${emoji}`}
             >
-              {emoji}
+              <span className="leading-none">{emoji}</span>
             </button>
           ))}
         </div>
 
         <form className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-2" onSubmit={onSendMessage}>
           <button className={iconButtonClass} title="More emojis" type="button" onClick={() => onEmojiOpenChange(!emojiOpen)}>
-            <Plus size={18} />
+            <Plus size={16} />
           </button>
           <input
             ref={mediaInputRef}
@@ -421,7 +512,7 @@ export function ChatPanel({
             }}
           />
           <button className={iconButtonClass} title="Share media" type="button" onClick={() => mediaInputRef.current?.click()}>
-            <Paperclip size={18} />
+            <Paperclip size={16} />
           </button>
           <input
             className={inputClass}
@@ -432,7 +523,7 @@ export function ChatPanel({
             aria-label="Chat message"
           />
           <button className={iconButtonClass} title="Send message" type="submit">
-            <Send size={18} />
+            <Send size={16} />
           </button>
         </form>
       </div>

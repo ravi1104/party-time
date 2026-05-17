@@ -1,46 +1,89 @@
-﻿"use client";
+"use client";
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { signIn } from "next-auth/react";
-import { ArrowRight, KeyRound, Sparkles, UserRound } from "lucide-react";
+import { ArrowRight, KeyRound, Mail, Sparkles, UserRound, Users } from "lucide-react";
+
+type Mode = "sign-in" | "sign-up";
 
 export function AuthForm() {
   const router = useRouter();
+  const [mode, setMode] = useState<Mode>("sign-in");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [form, setForm] = useState({ username: "", password: "" });
+  const [form, setForm] = useState({
+    username: "",
+    password: "",
+    name: "",
+    email: "",
+  });
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function updateField(key: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [key]: value }));
+    setError("");
+  }
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError("");
+  }
+
+  async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setError("");
-
     try {
       const result = await signIn("credentials", {
         username: form.username,
         password: form.password,
         redirect: false,
       });
-
-      if (result?.error) {
-        throw new Error("Username or password is incorrect.");
-      }
-
+      if (result?.error) throw new Error("Username or password is incorrect.");
       router.push("/room/private");
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Something went wrong.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setPending(false);
     }
   }
 
-  function updateField(key: keyof typeof form, value: string) {
-    setForm((current) => ({ ...current, [key]: value }));
+  async function handleSignUp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      const res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: form.username,
+          password: form.password,
+          name: form.name,
+          email: form.email,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Registration failed.");
+
+      const result = await signIn("credentials", {
+        username: form.username,
+        password: form.password,
+        redirect: false,
+      });
+      if (result?.error) throw new Error("Account created but automatic sign-in failed. Please sign in manually.");
+      router.push("/room/private");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setPending(false);
+    }
   }
 
+  const isSignIn = mode === "sign-in";
+
   return (
-    <main className="auth-shell" data-auth-mode="sign-in">
+    <main className="auth-shell" data-auth-mode={mode}>
       <div className="auth-orb auth-orb-one" />
       <div className="auth-orb auth-orb-two" />
       <div className="auth-grid-glow auth-grid-glow-one" />
@@ -50,25 +93,27 @@ export function AuthForm() {
         <div className="auth-showcase">
           <div className="auth-showcase-panel">
             <div className="auth-showcase-grid" />
-            <p className="eyebrow">Welcome</p>
-            <h1>Enter your private movie room.</h1>
+            <p className="eyebrow">{isSignIn ? "Welcome" : "Join Party Time"}</p>
+            <h1>{isSignIn ? "Enter your private movie room." : "Create your account and join a room."}</h1>
             <p className="auth-copy">
-              A private movie night for two — synchronized playback and cozy chat. No signup, no public access.
+              {isSignIn
+                ? "A private space for synchronized music, movies, and cozy chat — made for family and friends."
+                : "Choose a name, email, and username to join. Rooms are shared, private, and always yours."}
             </p>
 
             <div className="auth-preview-strip" aria-label="Room features">
               <article className="auth-preview-card">
                 <Sparkles size={18} />
                 <div>
-                  <strong>Private room</strong>
-                  <span>Only two manually managed accounts can enter.</span>
+                  <strong>Private rooms</strong>
+                  <span>Create or join any room with a name you choose.</span>
                 </div>
               </article>
               <article className="auth-preview-card">
-                <UserRound size={18} />
+                <Users size={18} />
                 <div>
-                  <strong>Movie sync</strong>
-                  <span>Synchronized playback and shared controls for both users.</span>
+                  <strong>Family friendly</strong>
+                  <span>Guardian accounts can manage kids with safe access.</span>
                 </div>
               </article>
             </div>
@@ -79,25 +124,60 @@ export function AuthForm() {
           <div className="auth-card-beam" />
           <div className="auth-card-head">
             <div>
-              <p className="eyebrow">Login</p>
-              <h2>Username & password</h2>
+              <p className="eyebrow">{isSignIn ? "Login" : "Register"}</p>
+              <h2>{isSignIn ? "Enter your username" : "Create your account"}</h2>
             </div>
-            <span className="card-status">Private access only</span>
+            <span className="card-status">{isSignIn ? "Sign in" : "Sign up"}</span>
           </div>
 
-          <form className="auth-form" onSubmit={handleSubmit}>
+          <form className="auth-form" onSubmit={isSignIn ? handleSignIn : handleSignUp}>
+            {!isSignIn && (
+              <>
+                <label className="field">
+                  <span>Full name</span>
+                  <div className="field-shell">
+                    <span className="field-icon"><UserRound size={16} /></span>
+                    <input
+                      required
+                      value={form.name}
+                      onChange={(e) => updateField("name", e.target.value)}
+                      placeholder="Your name"
+                      autoComplete="name"
+                      minLength={2}
+                      maxLength={60}
+                    />
+                  </div>
+                </label>
+
+                <label className="field">
+                  <span>Email</span>
+                  <div className="field-shell">
+                    <span className="field-icon"><Mail size={16} /></span>
+                    <input
+                      required
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => updateField("email", e.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                    />
+                  </div>
+                </label>
+              </>
+            )}
+
             <label className="field">
               <span>Username</span>
               <div className="field-shell">
-                <span className="field-icon">
-                  <UserRound size={16} />
-                </span>
+                <span className="field-icon"><UserRound size={16} /></span>
                 <input
                   required
                   value={form.username}
-                  onChange={(event) => updateField("username", event.target.value)}
+                  onChange={(e) => updateField("username", e.target.value)}
                   placeholder="you"
                   autoComplete="username"
+                  minLength={2}
+                  maxLength={32}
                 />
               </div>
             </label>
@@ -105,16 +185,16 @@ export function AuthForm() {
             <label className="field">
               <span>Password</span>
               <div className="field-shell">
-                <span className="field-icon">
-                  <KeyRound size={16} />
-                </span>
+                <span className="field-icon"><KeyRound size={16} /></span>
                 <input
                   required
                   type="password"
                   value={form.password}
-                  onChange={(event) => updateField("password", event.target.value)}
-                  placeholder="Enter your secret"
-                  autoComplete="current-password"
+                  onChange={(e) => updateField("password", e.target.value)}
+                  placeholder={isSignIn ? "Enter your password" : "Choose a password"}
+                  autoComplete={isSignIn ? "current-password" : "new-password"}
+                  minLength={6}
+                  maxLength={72}
                 />
               </div>
             </label>
@@ -122,13 +202,27 @@ export function AuthForm() {
             {error ? <p className="auth-error">{error}</p> : null}
 
             <button className="primary-button auth-submit" type="submit" disabled={pending}>
-              {pending ? "Please wait..." : "Enter Room"}
+              {pending ? "Please wait…" : isSignIn ? "Enter Room" : "Create Account"}
               {!pending ? <ArrowRight size={16} /> : null}
             </button>
           </form>
 
           <p className="auth-switch">
-            Only two accounts are allowed. User management is handled manually in the database.
+            {isSignIn ? (
+              <>
+                New here?{" "}
+                <button type="button" onClick={() => switchMode("sign-up")}>
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button type="button" onClick={() => switchMode("sign-in")}>
+                  Sign in
+                </button>
+              </>
+            )}
           </p>
         </section>
       </section>

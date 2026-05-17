@@ -1,6 +1,6 @@
-import { type Collection } from "mongodb";
+import { FieldValue } from "firebase-admin/firestore";
 import { ZodError } from "zod";
-import { getMongoDb } from "@/lib/mongodb";
+import { getFirestoreDb, getRealtimeDb } from "@/lib/firebase";
 import {
   createRoomSchema,
   createRoomMessageSchema,
@@ -22,28 +22,31 @@ import {
 } from "@/lib/room-schema";
 import { extractYouTubeVideoId } from "@/lib/youtube";
 
-const roomCollectionName = "rooms";
-const roomMessagesCollectionName = "room_messages";
-const roomTemporaryItemsCollectionName = "room_temporary_items";
+// Firestore: room metadata (rooms/{roomId})
+// Realtime DB: messages (rooms/{roomId}/messages/{messageId})
+//              temporary items (rooms/{roomId}/temporaryItems/{itemId})
+
+const roomsCollection = "rooms";
+
 const inMemoryRooms = new Map<string, RoomDetails>();
 const inMemoryRoomMessages = new Map<string, RoomMessage[]>();
 const inMemoryRoomTemporaryItems = new Map<string, RoomTemporaryItem[]>();
 
 type RoomStore =
+  | { mode: "firebase" }
   | {
-      mode: "mongo";
-      collection: Collection<RoomDocument>;
-      messagesCollection: Collection<RoomMessage & { roomId: string }>;
-      temporaryItemsCollection: Collection<RoomTemporaryItem & { roomId: string }>;
-    }
-  | { mode: "memory"; rooms: Map<string, RoomDetails>; messages: Map<string, RoomMessage[]>; temporaryItems: Map<string, RoomTemporaryItem[]> };
+      mode: "memory";
+      rooms: Map<string, RoomDetails>;
+      messages: Map<string, RoomMessage[]>;
+      temporaryItems: Map<string, RoomTemporaryItem[]>;
+    };
 
 interface RoomActor {
   name?: string | null;
   email?: string | null;
 }
 
-type RoomDocument = Omit<RoomDetails, "messages" | "temporaryItems"> & { messages?: RoomMessage[]; temporaryItems?: RoomTemporaryItem[] };
+type RoomDocument = Omit<RoomDetails, "messages" | "temporaryItems">;
 
 let roomStorePromise: Promise<RoomStore> | null = null;
 
@@ -54,15 +57,11 @@ export function normalizeRoomId(roomId: string) {
     .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
-
   return normalized || "private";
 }
 
 function humanizeRoomId(roomId: string) {
-  if (roomId === "private") {
-    return "Private Listening Room";
-  }
-
+  if (roomId === "private") return "Private Listening Room";
   return roomId
     .split(/[-_]+/)
     .filter(Boolean)
@@ -79,16 +78,15 @@ function withoutEmbeddedMessages(room: RoomDetails) {
 }
 
 function toRoomDocument(room: RoomDetails): RoomDocument {
-  const { messages, temporaryItems, ...roomDocument } = room;
+  const { messages, temporaryItems, ...doc } = room;
   void messages;
   void temporaryItems;
-  return roomDocument;
+  return doc;
 }
 
 function createDefaultRoom(roomId: string): RoomDetails {
   const id = normalizeRoomId(roomId);
   const now = new Date().toISOString();
-
   return {
     id,
     name: humanizeRoomId(id),
@@ -117,16 +115,9 @@ function createDefaultRoom(roomId: string): RoomDetails {
 }
 
 function getLivePositionSeconds(room: RoomDetails, now = Date.now()) {
-  if (!room.isPlaying) {
-    return room.positionSeconds;
-  }
-
+  if (!room.isPlaying) return room.positionSeconds;
   const updatedAtMs = Date.parse(room.updatedAt);
-
-  if (!Number.isFinite(updatedAtMs)) {
-    return room.positionSeconds;
-  }
-
+  if (!Number.isFinite(updatedAtMs)) return room.positionSeconds;
   return Math.max(0, room.positionSeconds + (now - updatedAtMs) / 1000);
 }
 
@@ -134,101 +125,95 @@ async function getRoomStore() {
   if (!roomStorePromise) {
     roomStorePromise = (async () => {
       try {
-        const db = await getMongoDb();
-        const collection = db.collection<RoomDocument>(roomCollectionName);
-        const messagesCollection = db.collection<RoomMessage & { roomId: string }>(roomMessagesCollectionName);
-        const temporaryItemsCollection = db.collection<RoomTemporaryItem & { roomId: string }>(roomTemporaryItemsCollectionName);
-        await collection.createIndex({ id: 1 }, { unique: true, name: "unique_room_id" });
-        await collection.createIndex({ updatedAt: -1 }, { name: "room_updated_desc" });
-        await messagesCollection.createIndex({ roomId: 1, createdAt: -1 }, { name: "room_messages_recent" });
-        await messagesCollection.createIndex({ id: 1 }, { unique: true, name: "unique_room_message_id" });
-        await temporaryItemsCollection.createIndex({ roomId: 1, createdAt: -1 }, { name: "room_temporary_items_recent" });
-        await temporaryItemsCollection.createIndex({ id: 1 }, { unique: true, name: "unique_room_temporary_item_id" });
-        return { mode: "mongo", collection, messagesCollection, temporaryItemsCollection } as const;
+        getFirestoreDb();
+        getRealtimeDb();
+        return { mode: "firebase" } as const;
       } catch (error) {
-        console.warn("MongoDB is unavailable, using in-memory room store for local development.", error);
-        return { mode: "memory", rooms: inMemoryRooms, messages: inMemoryRoomMessages, temporaryItems: inMemoryRoomTemporaryItems } as const;
+        console.warn("Firebase unavailable, using in-memory room store for local development.", error);
+        return {
+          mode: "memory",
+          rooms: inMemoryRooms,
+          messages: inMemoryRoomMessages,
+          temporaryItems: inMemoryRoomTemporaryItems,
+        } as const;
       }
     })();
   }
-
   return roomStorePromise;
 }
 
-async function getRoomMessages(store: RoomStore, roomId: string, options: { before?: string; limit?: number } = {}) {
-  const id = normalizeRoomId(roomId);
+function reactionsToRecord(
+  reactions: RoomMessageReaction[]
+): Record<string, RoomMessageReaction> | null {
+  if (!reactions.length) return null;
+  return Object.fromEntries(reactions.map((r) => [r.id, r]));
+}
+
+// Firebase RTDB drops null values on write, so nullable fields come back as undefined.
+// Re-inject authorEmail: null as a default before Zod parses the raw node value.
+
+function reactionsFromRecord(
+  reactions: Record<string, unknown> | null | undefined
+): Array<Record<string, unknown>> {
+  if (!reactions) return [];
+  return Object.values(reactions).map((r) => ({ authorEmail: null, ...(r as Record<string, unknown>) }));
+}
+
+async function getFirebaseMessages(
+  roomId: string,
+  options: { before?: string; limit?: number } = {}
+) {
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 40), 1), 80);
+  const snapshot = await getRealtimeDb().ref(`rooms/${roomId}/messages`).get();
 
-  if (store.mode === "memory") {
-    const room = store.rooms.get(id);
-    const messages = store.messages.get(id) ?? room?.messages ?? [];
-    const filteredMessages = options.before
-      ? messages.filter((message) => message.createdAt < options.before!)
-      : messages;
+  const messages: RoomMessage[] = [];
+  snapshot.forEach((child) => {
+    const val = child.val() as Record<string, unknown>;
+    messages.push(
+      roomMessageSchema.parse({
+        authorEmail: null,
+        ...val,
+        reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
+      })
+    );
+  });
 
-    return filteredMessages.slice(-limit);
-  }
+  messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  const query = options.before ? { roomId: id, createdAt: { $lt: options.before } } : { roomId: id };
-  const messages = await store.messagesCollection
-    .find(query, { projection: { _id: 0, roomId: 0 } })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .toArray();
+  const filtered = options.before
+    ? messages.filter((m) => m.createdAt < options.before!)
+    : messages;
 
-  return messages.reverse();
+  return filtered.slice(-limit);
+}
+
+async function getFirebaseTemporaryItems(roomId: string, since?: string | null) {
+  const snapshot = await getRealtimeDb().ref(`rooms/${roomId}/temporaryItems`).get();
+
+  const items: RoomTemporaryItem[] = [];
+  snapshot.forEach((child) => {
+    const val = child.val() as Record<string, unknown>;
+    items.push(roomTemporaryItemSchema.parse({ authorEmail: null, ...val }));
+  });
+
+  items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const all = since ? items.filter((item) => item.createdAt > since) : items;
+  return all.slice(0, 80);
 }
 
 async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
-  const messages = await getRoomMessages(store, room.id, { limit: 30 });
-  const temporaryItems = await getRoomTemporaryItems(store, room.id);
-  return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
-}
-
-async function getRoomTemporaryItems(store: RoomStore, roomId: string, since?: string | null) {
-  const id = normalizeRoomId(roomId);
-
   if (store.mode === "memory") {
-    const items = store.temporaryItems.get(id) ?? [];
-    return since ? items.filter((item) => item.createdAt > since) : items;
+    const messages = (store.messages.get(room.id) ?? room.messages).slice(-30);
+    const temporaryItems = store.temporaryItems.get(room.id) ?? room.temporaryItems;
+    return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
   }
 
-  const query = since ? { roomId: id, createdAt: { $gt: since } } : { roomId: id };
-  return store.temporaryItemsCollection
-    .find(query, { projection: { _id: 0, roomId: 0 } })
-    .sort({ createdAt: 1 })
-    .limit(80)
-    .toArray();
-}
-
-export async function listRoomTemporaryItems(roomId: string, since?: string | null) {
-  const id = normalizeRoomId(roomId);
-  const store = await getRoomStore();
-  const room = await ensureRoom(id);
-  return {
-    temporaryItems: await getRoomTemporaryItems(store, id, since),
-    temporaryItemsRevision: room.temporaryItemsRevision,
-  };
-}
-
-async function migrateEmbeddedMessages(store: RoomStore, room: RoomDetails) {
-  if (store.mode !== "mongo" || !room.messages.length) {
-    return;
-  }
-
-  const existingMessage = await store.messagesCollection.findOne(
-    { roomId: room.id },
-    { projection: { _id: 1 } }
-  );
-
-  if (!existingMessage) {
-    await store.messagesCollection.insertMany(
-      room.messages.map((message) => ({ ...message, roomId: room.id })),
-      { ordered: false }
-    );
-  }
-
-  await store.collection.updateOne({ id: room.id }, { $unset: { messages: "" } });
+  const [messages, temporaryItems] = await Promise.all([
+    getFirebaseMessages(room.id, { limit: 30 }),
+    getFirebaseTemporaryItems(room.id),
+  ]);
+  return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
 }
 
 async function ensureRoom(roomId: string) {
@@ -240,16 +225,24 @@ async function ensureRoom(roomId: string) {
     if (!store.rooms.has(id)) {
       store.rooms.set(id, withoutEmbeddedMessages(defaultRoom));
     }
-
-    const room = roomDetailsSchema.parse(store.rooms.get(id) ?? defaultRoom);
-    return attachRoomMessages(store, room);
+    return attachRoomMessages(store, roomDetailsSchema.parse(store.rooms.get(id) ?? defaultRoom));
   }
 
-  await store.collection.updateOne({ id }, { $setOnInsert: toRoomDocument(defaultRoom) }, { upsert: true });
-  const room = await store.collection.findOne({ id }, { projection: { _id: 0 } });
-  const parsedRoom = roomDetailsSchema.parse(room ?? defaultRoom);
-  await migrateEmbeddedMessages(store, parsedRoom);
-  return attachRoomMessages(store, withoutEmbeddedMessages(parsedRoom));
+  const db = getFirestoreDb();
+  const roomRef = db.collection(roomsCollection).doc(id);
+
+  await db.runTransaction(async (t) => {
+    const doc = await t.get(roomRef);
+    if (!doc.exists) {
+      t.set(roomRef, toRoomDocument(defaultRoom));
+    }
+  });
+
+  const doc = await roomRef.get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
 function makeRoomSlug(value: string) {
@@ -262,15 +255,14 @@ async function createUniqueRoomId(baseId: string, store: RoomStore) {
   let attempt = 0;
 
   while (attempt < 8) {
-    const exists =
-      store.mode === "memory"
-        ? store.rooms.has(candidate)
-        : Boolean(await store.collection.findOne({ id: candidate }, { projection: { _id: 1 } }));
-
-    if (!exists) {
-      return candidate;
+    let exists: boolean;
+    if (store.mode === "memory") {
+      exists = store.rooms.has(candidate);
+    } else {
+      const doc = await getFirestoreDb().collection(roomsCollection).doc(candidate).get();
+      exists = doc.exists;
     }
-
+    if (!exists) return candidate;
     attempt += 1;
     candidate = `${base}-${crypto.randomUUID().slice(0, 4)}`.slice(0, 48);
   }
@@ -290,15 +282,41 @@ export async function listRoomMessages(
   const store = await getRoomStore();
   await ensureRoom(id);
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 30), 1), 80);
-  const messages = await getRoomMessages(store, id, {
+
+  if (store.mode === "memory") {
+    const allMessages = store.messages.get(id) ?? [];
+    const filtered = options.before
+      ? allMessages.filter((m) => m.createdAt < options.before!)
+      : allMessages;
+    const page = filtered.slice(-(limit + 1));
+    const hasMore = page.length > limit;
+    return { messages: hasMore ? page.slice(1) : page, hasMore };
+  }
+
+  const messages = await getFirebaseMessages(id, {
     before: options.before ?? undefined,
     limit: limit + 1,
   });
   const hasMore = messages.length > limit;
+  return { messages: hasMore ? messages.slice(1) : messages, hasMore };
+}
+
+export async function listRoomTemporaryItems(roomId: string, since?: string | null) {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const room = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    const items = store.temporaryItems.get(id) ?? [];
+    return {
+      temporaryItems: since ? items.filter((item) => item.createdAt > since) : items,
+      temporaryItemsRevision: room.temporaryItemsRevision,
+    };
+  }
 
   return {
-    messages: hasMore ? messages.slice(1) : messages,
-    hasMore,
+    temporaryItems: await getFirebaseTemporaryItems(id, since),
+    temporaryItemsRevision: room.temporaryItemsRevision,
   };
 }
 
@@ -308,19 +326,23 @@ export async function listRooms() {
 
   if (store.mode === "memory") {
     const rooms = await Promise.all(
-      Array.from(store.rooms.values()).map((room) => attachRoomMessages(store, roomDetailsSchema.parse(room)))
+      Array.from(store.rooms.values()).map((room) =>
+        attachRoomMessages(store, roomDetailsSchema.parse(room))
+      )
     );
-
-    return rooms.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    return rooms.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  const rooms = await store.collection
-    .find({}, { projection: { _id: 0, messages: 0 } })
-    .sort({ updatedAt: -1 })
+  const snapshot = await getFirestoreDb()
+    .collection(roomsCollection)
+    .orderBy("updatedAt", "desc")
     .limit(60)
-    .toArray();
+    .get();
 
-  return Promise.all(rooms.map((room) => attachRoomMessages(store, roomDetailsSchema.parse(room))));
+  const rooms = snapshot.docs.map((doc) =>
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
+  return Promise.all(rooms.map((room) => attachRoomMessages(store, room)));
 }
 
 export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
@@ -342,7 +364,7 @@ export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
     return cloneRoom(room);
   }
 
-  await store.collection.insertOne(toRoomDocument(room));
+  await getFirestoreDb().collection(roomsCollection).doc(id).set(toRoomDocument(room));
   return cloneRoom(room);
 }
 
@@ -356,59 +378,35 @@ export async function updateRoomDetails(
   const store = await getRoomStore();
   const now = new Date().toISOString();
   const current = await ensureRoom(id);
-  const set: Partial<RoomDetails> = {
+
+  const updates: Partial<RoomDocument> = {
     updatedAt: now,
     updatedByName: actor.name ?? "Someone",
     updatedByEmail: actor.email ?? null,
   };
 
-  if ("name" in payload) {
-    set.name = payload.name;
-  }
-
-  if ("theme" in payload) {
-    set.theme = payload.theme;
-  }
-
+  if ("name" in payload) updates.name = payload.name;
+  if ("theme" in payload) updates.theme = payload.theme;
   if ("youtubeUrl" in payload) {
-    set.youtubeUrl = payload.youtubeUrl ?? "";
-    set.youtubeVideoId = extractYouTubeVideoId(payload.youtubeUrl ?? "");
+    updates.youtubeUrl = payload.youtubeUrl ?? "";
+    updates.youtubeVideoId = extractYouTubeVideoId(payload.youtubeUrl ?? "");
   }
-
-  if ("isPlaying" in payload) {
-    set.isPlaying = payload.isPlaying;
-  }
-
+  if ("isPlaying" in payload) updates.isPlaying = payload.isPlaying;
   if ("positionSeconds" in payload) {
-    set.positionSeconds = payload.positionSeconds;
+    updates.positionSeconds = payload.positionSeconds;
   } else if (current.isPlaying) {
-    set.positionSeconds = getLivePositionSeconds(current, Date.parse(now));
+    updates.positionSeconds = getLivePositionSeconds(current, Date.parse(now));
   }
-
-  if ("volume" in payload) {
-    set.volume = payload.volume;
-  }
-
-  if ("playlists" in payload) {
-    set.playlists = payload.playlists;
-  }
-
-  if ("youtubeHistory" in payload) {
-    set.youtubeHistory = payload.youtubeHistory;
-  }
-
-  if ("activePlaylistId" in payload) {
-    set.activePlaylistId = payload.activePlaylistId;
-  }
-
-  if ("activeTrackIndex" in payload) {
-    set.activeTrackIndex = payload.activeTrackIndex;
-  }
+  if ("volume" in payload) updates.volume = payload.volume;
+  if ("playlists" in payload) updates.playlists = payload.playlists;
+  if ("youtubeHistory" in payload) updates.youtubeHistory = payload.youtubeHistory;
+  if ("activePlaylistId" in payload) updates.activePlaylistId = payload.activePlaylistId;
+  if ("activeTrackIndex" in payload) updates.activeTrackIndex = payload.activeTrackIndex;
 
   if (store.mode === "memory") {
     const nextRoom = roomDetailsSchema.parse({
       ...current,
-      ...set,
+      ...updates,
       messages: [],
       revision: current.revision + 1,
     });
@@ -416,16 +414,16 @@ export async function updateRoomDetails(
     return attachRoomMessages(store, nextRoom);
   }
 
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    {
-      $set: set,
-      $inc: { revision: 1 },
-    },
-    { returnDocument: "after", projection: { _id: 0 } }
-  );
+  await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .update({ ...updates, revision: FieldValue.increment(1) });
 
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
 export async function addRoomMessage(
@@ -448,12 +446,11 @@ export async function addRoomMessage(
 
   if (store.mode === "memory") {
     const current = await ensureRoom(id);
-    const livePositionSeconds = getLivePositionSeconds(current, Date.parse(now));
     const messages = [...(store.messages.get(id) ?? current.messages), message].slice(-100);
     const nextRoom = roomDetailsSchema.parse({
       ...current,
       messages: [],
-      positionSeconds: livePositionSeconds,
+      positionSeconds: getLivePositionSeconds(current, Date.parse(now)),
       revision: current.revision + 1,
       updatedAt: now,
       updatedByName: actor.name ?? "Someone",
@@ -465,25 +462,34 @@ export async function addRoomMessage(
   }
 
   const current = await ensureRoom(id);
-  await store.messagesCollection.insertOne({ ...message, roomId: id });
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    {
-      $inc: { revision: 1 },
-      $set: {
+  await Promise.all([
+    getRealtimeDb()
+      .ref(`rooms/${id}/messages/${message.id}`)
+      .set({ ...message, reactions: null }),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({
+        revision: FieldValue.increment(1),
         positionSeconds: getLivePositionSeconds(current, Date.parse(now)),
         updatedAt: now,
         updatedByName: actor.name ?? "Someone",
         updatedByEmail: actor.email ?? null,
-      },
-    },
-    { returnDocument: "after", projection: { _id: 0 } }
-  );
+      }),
+  ]);
 
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
-export async function addRoomTemporaryItem(roomId: string, input: CreateRoomTemporaryItemInput, actor: RoomActor) {
+export async function addRoomTemporaryItem(
+  roomId: string,
+  input: CreateRoomTemporaryItemInput,
+  actor: RoomActor
+) {
   const id = normalizeRoomId(roomId);
   const payload = createRoomTemporaryItemSchema.parse(input);
   const store = await getRoomStore();
@@ -507,13 +513,19 @@ export async function addRoomTemporaryItem(roomId: string, input: CreateRoomTemp
     return attachRoomMessages(store, nextRoom);
   }
 
-  await store.temporaryItemsCollection.insertOne({ ...item, roomId: id });
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    { $inc: { temporaryItemsRevision: 1 } },
-    { returnDocument: "after", projection: { _id: 0 } }
+  await Promise.all([
+    getRealtimeDb().ref(`rooms/${id}/temporaryItems/${item.id}`).set(item),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({ temporaryItemsRevision: FieldValue.increment(1) }),
+  ]);
+
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
   );
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 export async function clearRoomTemporaryItems(roomId: string) {
@@ -531,13 +543,19 @@ export async function clearRoomTemporaryItems(roomId: string) {
     return attachRoomMessages(store, nextRoom);
   }
 
-  await store.temporaryItemsCollection.deleteMany({ roomId: id });
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    { $inc: { temporaryItemsRevision: 1 } },
-    { returnDocument: "after", projection: { _id: 0 } }
+  await Promise.all([
+    getRealtimeDb().ref(`rooms/${id}/temporaryItems`).remove(),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({ temporaryItemsRevision: FieldValue.increment(1) }),
+  ]);
+
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
   );
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 function upsertMessageReaction(
@@ -553,7 +571,9 @@ function upsertMessageReaction(
     actorEmail ? item.authorEmail === actorEmail : item.authorName === actorName;
 
   if (input.remove) {
-    const reactions = existingReactions.filter((item) => !(isActorReaction(item) && item.emoji === input.emoji));
+    const reactions = existingReactions.filter(
+      (item) => !(isActorReaction(item) && item.emoji === input.emoji)
+    );
     return roomMessageSchema.parse({ ...message, reactions });
   }
 
@@ -585,11 +605,8 @@ export async function addRoomMessageReaction(
 
   if (store.mode === "memory") {
     const messages = store.messages.get(id) ?? current.messages;
-    const messageIndex = messages.findIndex((message) => message.id === payload.messageId);
-
-    if (messageIndex < 0) {
-      throw new Error("Message was not found.");
-    }
+    const messageIndex = messages.findIndex((m) => m.id === payload.messageId);
+    if (messageIndex < 0) throw new Error("Message was not found.");
 
     const nextMessages = [...messages];
     nextMessages[messageIndex] = upsertMessageReaction(nextMessages[messageIndex], payload, actor, now);
@@ -606,34 +623,40 @@ export async function addRoomMessageReaction(
     return attachRoomMessages(store, nextRoom);
   }
 
-  const message = await store.messagesCollection.findOne(
-    { roomId: id, id: payload.messageId },
-    { projection: { _id: 0, roomId: 0 } }
-  );
+  const msgSnapshot = await getRealtimeDb()
+    .ref(`rooms/${id}/messages/${payload.messageId}`)
+    .get();
 
-  if (!message) {
-    throw new Error("Message was not found.");
-  }
+  if (!msgSnapshot.exists()) throw new Error("Message was not found.");
 
-  const nextMessage = upsertMessageReaction(roomMessageSchema.parse(message), payload, actor, now);
-  await store.messagesCollection.updateOne(
-    { roomId: id, id: payload.messageId },
-    { $set: { reactions: nextMessage.reactions } }
-  );
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    {
-      $inc: { revision: 1 },
-      $set: {
+  const val = msgSnapshot.val() as Record<string, unknown>;
+  const message = roomMessageSchema.parse({
+    authorEmail: null,
+    ...val,
+    reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
+  });
+  const nextMessage = upsertMessageReaction(message, payload, actor, now);
+
+  await Promise.all([
+    getRealtimeDb()
+      .ref(`rooms/${id}/messages/${payload.messageId}/reactions`)
+      .set(reactionsToRecord(nextMessage.reactions)),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({
+        revision: FieldValue.increment(1),
         updatedAt: now,
         updatedByName: actor.name ?? "Someone",
         updatedByEmail: actor.email ?? null,
-      },
-    },
-    { returnDocument: "after", projection: { _id: 0 } }
-  );
+      }),
+  ]);
 
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
 export async function clearRoomMessages(roomId: string, actor: RoomActor) {
@@ -658,32 +681,31 @@ export async function clearRoomMessages(roomId: string, actor: RoomActor) {
     return attachRoomMessages(store, nextRoom);
   }
 
-  await store.messagesCollection.deleteMany({ roomId: id });
-  const room = await store.collection.findOneAndUpdate(
-    { id },
-    {
-      $inc: { revision: 1 },
-      $set: {
+  await Promise.all([
+    getRealtimeDb().ref(`rooms/${id}/messages`).remove(),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({
+        revision: FieldValue.increment(1),
         positionSeconds: livePositionSeconds,
         updatedAt: now,
         updatedByName: actor.name ?? "Someone",
         updatedByEmail: actor.email ?? null,
-      },
-    },
-    { returnDocument: "after", projection: { _id: 0 } }
-  );
+      }),
+  ]);
 
-  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
 export function getReadableRoomError(error: unknown) {
   if (error instanceof ZodError) {
     return error.issues[0]?.message ?? "Please review the room details and try again.";
   }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
+  if (error instanceof Error) return error.message;
   return "Something went wrong while updating the room.";
 }

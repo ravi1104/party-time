@@ -1,7 +1,7 @@
 "use client";
 
 import type { FormEvent, RefObject } from "react";
-import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Volume2 } from "lucide-react";
+import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Volume2, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 
@@ -26,6 +26,8 @@ interface PlayerPanelProps {
   onSync: () => void;
   onLocalVolumeChange: (value: number) => void;
   onCommitVolume: () => void;
+  activeMediaItem?: { dataUrl: string; mimeType: string } | null;
+  onClearActiveMedia?: () => void;
 }
 
 function formatTime(seconds: number) {
@@ -56,6 +58,8 @@ export function PlayerPanel({
   onSync,
   onLocalVolumeChange,
   onCommitVolume,
+  activeMediaItem,
+  onClearActiveMedia,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
 
@@ -87,7 +91,7 @@ export function PlayerPanel({
           {inputLabel}
         </label>
         <div className="relative min-w-0">
-          <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={17} />
+          <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={16} />
           <input
             id="youtube-url"
             className={cn(inputClass, "w-full pl-10")}
@@ -98,14 +102,14 @@ export function PlayerPanel({
           />
         </div>
         <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
-          {saving ? <Loader2 className="animate-spin" size={17} /> : <Radio size={17} />}
+          {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
           Load
         </button>
         </div>
       </form>
 
       <div className="mt-3 grid gap-3">
-        <div className="relative flex h-[50svh] min-h-[280px] overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-[50vh]">
+        <div className="relative flex h-[50svh] min-h-70 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-[50vh]">
           <div
             ref={playerMountRef}
             className={cn(
@@ -114,6 +118,24 @@ export function PlayerPanel({
             )}
             aria-hidden={!room.youtubeVideoId || Boolean(embedUrl)}
           />
+          {activeMediaItem ? (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
+              {activeMediaItem.mimeType.startsWith("image/") ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="h-full w-full object-contain" src={activeMediaItem.dataUrl} alt="Chat media" />
+              ) : (
+                <video className="h-full w-full" src={activeMediaItem.dataUrl} controls autoPlay />
+              )}
+              <button
+                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+                type="button"
+                title="Close"
+                onClick={onClearActiveMedia}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : null}
           {embedUrl ? (
             <iframe
               className="absolute inset-0 h-full w-full"
@@ -139,7 +161,7 @@ export function PlayerPanel({
         <div className="grid gap-3 rounded-lg border border-white/10 bg-black/20 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
           <div className="flex items-center gap-2">
             <button className={iconButtonClass} title="Back 10 seconds" type="button" onClick={() => onSeek(-10)} disabled={!room.youtubeVideoId || Boolean(embedUrl)}>
-              <SkipBack size={18} />
+              <SkipBack size={16} />
             </button>
             <button
               className={cn("inline-flex h-12 min-w-24 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
@@ -147,11 +169,11 @@ export function PlayerPanel({
               onClick={() => onSetPlaying(!room.isPlaying)}
               disabled={!room.youtubeVideoId || Boolean(embedUrl)}
             >
-              {room.isPlaying ? <Pause size={18} /> : <Play size={18} />}
+              {room.isPlaying ? <Pause size={16} /> : <Play size={16} />}
               {room.isPlaying ? "Pause" : "Play"}
             </button>
             <button className={iconButtonClass} title="Forward 10 seconds" type="button" onClick={() => onSeek(10)} disabled={!room.youtubeVideoId || Boolean(embedUrl)}>
-              <SkipForward size={18} />
+              <SkipForward size={16} />
             </button>
             <button
               className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
@@ -160,7 +182,7 @@ export function PlayerPanel({
               onClick={onSync}
               disabled={!room.youtubeVideoId || Boolean(embedUrl)}
             >
-              <RefreshCw size={17} />
+              <RefreshCw size={16} />
               Sync
             </button>
           </div>
@@ -179,7 +201,7 @@ export function PlayerPanel({
           </div>
 
           <div className="flex items-center gap-2">
-            <Volume2 size={18} />
+            <Volume2 size={16} />
             <input
               className="h-2 w-full min-w-28 accent-current sm:w-28"
               type="range"

@@ -35,6 +35,7 @@ body {
   margin: 0;
   min-height: 100vh;
   overflow-x: hidden;
+  overflow-y: auto;
   color: var(--text);
   font-family: var(--font-body), sans-serif;
   background: var(--theme-surface, 
@@ -53,6 +54,15 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+button,
+input[type="button"],
+input[type="submit"],
+input[type="reset"] {
+  font-size: 0.95rem;
+  min-height: 2.2rem;
+  padding: 0.5rem 0.85rem;
 }
 
 button {
@@ -142,8 +152,8 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 14px 18px;
+  gap: 8px;
+  padding: 12px 16px;
   background: linear-gradient(135deg, var(--theme-accent, #2563eb), color-mix(in srgb, var(--theme-accent, #2563eb) 70%, #ffffff 30%));
   color: white;
   background-size: 180% 180%;
@@ -155,8 +165,8 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 8px;
+  padding: 10px 14px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.72));
   color: var(--text);
   border: 1px solid var(--line);
@@ -1561,9 +1571,27 @@ h3 {
   font-size: 0.95rem;
 }
 
-.auth-switch a {
+.auth-switch a,
+.auth-switch button {
   color: var(--theme-accent, #2563eb);
   font-weight: 700;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: inherit;
+  font-family: inherit;
+}
+
+.field select {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  color: var(--text);
+  outline: none;
+  cursor: pointer;
 }
 
 .auth-orb-one {
@@ -1613,6 +1641,11 @@ h3 {
   background: color-mix(in srgb, var(--theme-accent, #2563eb) 12%, white);
 }
 
+@keyframes musicPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+
 @keyframes slideUp {
   from {
     opacity: 0;
@@ -1628,15 +1661,22 @@ h3 {
 /* Screen-wide emoji party and pop animations (used by ScreenEmojiLayer and ChatPanel) */
 .screen-party-emoji {
   position: absolute;
-  display: inline-grid;
-  place-items: center;
+  /* Use inline-flex to avoid a visible square grid box behind emoji */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
   opacity: 0;
   transform: translate(-50%, -50%) translate(var(--emoji-start-x, 0), var(--emoji-start-y, 0)) scale(0.35);
   animation-name: emoji-ziggle;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   animation-fill-mode: forwards;
-  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.38));
+  /* remove any box-like artifacting */
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.28));
   will-change: transform, opacity;
 }
 
@@ -1681,7 +1721,19 @@ h3 {
 
 .emoji-burst {
   animation: emoji-pop 1.1s ease-out forwards;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.35));
+  /* Ensure no visual box or background behind the emoji */
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  /* Keep a subtle drop shadow for depth but avoid boxed artifacts */
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28));
+  /* Use inline-flex so the emoji is centered within its own element */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: middle;
 }
 
 @keyframes emoji-ziggle {
