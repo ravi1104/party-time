@@ -9,7 +9,7 @@ import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { cn, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
-import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
+import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
 
 type RoomPatch = Partial<
@@ -240,7 +240,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [playlistTrackInput, setPlaylistTrackInput] = useState("");
   const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
   const [pendingChatMessages, setPendingChatMessages] = useState<PendingRoomMessage[]>([]);
-  const [mediaMessages, setMediaMessages] = useState<EphemeralMediaMessage[]>([]);
+  const [pendingMediaMessages, setPendingMediaMessages] = useState<EphemeralMediaMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -266,6 +266,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const initialChatScrollRef = useRef(false);
   const chatSendQueueRef = useRef(Promise.resolve());
   const canceledMediaIdsRef = useRef(new Set<string>());
+  const seenTemporaryItemIdsRef = useRef(new Set(initialRoom.temporaryItems.map((item) => item.id)));
 
   if (!clientIdRef.current) {
     clientIdRef.current = `client-${Math.random().toString(36).slice(2)}`;
@@ -289,6 +290,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
 
   const visibleMessages = [...chatMessages, ...pendingChatMessages];
+  const mediaMessages = room.temporaryItems.filter((item): item is Extract<RoomTemporaryItem, { kind: "media" }> => item.kind === "media");
   const selectedPlaylist = useMemo(
     () => room.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? room.playlists[0] ?? null,
     [room.playlists, selectedPlaylistId]
@@ -385,8 +387,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setChatMessages((currentMessages) => mergeMessages(currentMessages, nextRoom.messages));
     }
 
+    for (const item of nextRoom.temporaryItems) {
+      if (!seenTemporaryItemIdsRef.current.has(item.id)) {
+        seenTemporaryItemIdsRef.current.add(item.id);
+
+        if (item.kind === "emoji" && item.authorEmail !== viewer?.email) {
+          launchEmojiParty(item.emoji);
+        }
+      }
+    }
+
     setRoom((currentRoom) => (nextRoom.revision >= currentRoom.revision ? nextRoom : currentRoom));
-  }, []);
+  }, [viewer?.email]);
 
   const requestNotifications = useCallback(async () => {
     if (typeof Notification === "undefined") {
@@ -807,28 +819,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (payload.sourceId !== clientIdRef.current && emoji) {
         launchEmojiParty(emoji);
       }
-    });
-
-    socket.on("room:media", (payload: { media?: EphemeralMediaMessage; sourceId?: string }) => {
-      if (payload.sourceId !== clientIdRef.current && payload.media) {
-        setMediaMessages((currentMessages) => [...currentMessages, payload.media!]);
-      }
-    });
-
-    socket.on("room:media:remove", (payload: { mediaIds?: string[] }) => {
-      const mediaIds = new Set(payload.mediaIds ?? []);
-
-      if (mediaIds.size) {
-        setMediaMessages((currentMessages) => currentMessages.filter((message) => !mediaIds.has(message.id)));
-      }
-    });
-
-    socket.on("room:media:error", (payload: { id?: string; message?: string }) => {
-      if (payload.id) {
-        setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== payload.id));
-      }
-
-      setError(payload.message ?? "Media failed to send.");
     });
 
     return () => {
@@ -1303,10 +1293,27 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   function broadcastEmojiParty(emoji: string) {
-    socketRef.current?.emit("room:emoji", {
+    void createTemporaryItem({ kind: "emoji", emoji });
+  }
+
+  async function createTemporaryItem(payload: { kind: "emoji"; emoji: string } | { kind: "media"; fileName: string; mimeType: string; size: number; dataUrl: string }) {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+
+    if (!response.ok || !data.room) {
+      throw new Error(data.error ?? "Temporary item failed.");
+    }
+
+    acceptRoom(data.room);
+    socketRef.current?.emit("room:message", {
       roomId,
-      emoji,
+      room: data.room,
       sourceId: clientIdRef.current,
+      action: payload.kind === "emoji" ? "temporary-emoji" : "temporary-media",
     });
   }
 
@@ -1431,7 +1438,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       deliveryStatus: "preparing",
     };
 
-    setMediaMessages((currentMessages) => [...currentMessages, pendingMedia]);
+    setPendingMediaMessages((currentMessages) => [...currentMessages, pendingMedia]);
 
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -1444,7 +1451,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     });
 
     if (!dataUrl) {
-      setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
+      setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
       return;
     }
 
@@ -1459,24 +1466,47 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       deliveryStatus: "sending",
     };
 
-    setMediaMessages((currentMessages) =>
+    setPendingMediaMessages((currentMessages) =>
       currentMessages.map((message) => (message.id === media.id ? media : message))
     );
-    socketRef.current?.emit("room:media", {
-      roomId,
-      media,
-      sourceId: clientIdRef.current,
-    });
-    setMediaMessages((currentMessages) =>
-      currentMessages.map((message) =>
-        message.id === media.id ? { ...message, deliveryStatus: "sent" } : message
-      )
-    );
+    try {
+      await createTemporaryItem({
+        kind: "media",
+        fileName: media.fileName,
+        mimeType: media.mimeType,
+        size: media.size,
+        dataUrl: media.dataUrl,
+      });
+      setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== media.id));
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Media failed to send.");
+    }
   }
 
   function handleCancelMedia(mediaId: string) {
     canceledMediaIdsRef.current.add(mediaId);
-    setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
+    setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
+  }
+
+  async function handleClearTemporaryItems() {
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+
+      if (!response.ok || !data.room) {
+        throw new Error(data.error ?? "Temporary items failed to clear.");
+      }
+
+      acceptRoom(data.room);
+      socketRef.current?.emit("room:message", {
+        roomId,
+        room: data.room,
+        sourceId: clientIdRef.current,
+        action: "temporary-clear",
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Temporary items failed to clear.");
+    }
   }
 
   function handleQuickEmojiClick(emoji: string) {
@@ -1608,7 +1638,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               inputClass={inputClass}
               iconButtonClass={iconButtonClass}
               messages={visibleMessages}
-              mediaMessages={mediaMessages}
+              mediaMessages={[...mediaMessages, ...pendingMediaMessages]}
               chatInput={chatInput}
               emojiOpen={emojiOpen}
               emojiBursts={emojiBursts}
@@ -1625,6 +1655,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onSendMessage={handleSendMessage}
               onSendMedia={handleSendMedia}
               onCancelMedia={handleCancelMedia}
+              onClearTemporaryItems={handleClearTemporaryItems}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
             />

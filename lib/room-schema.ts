@@ -19,6 +19,28 @@ export const roomMessageSchema = z.object({
   reactions: z.array(roomMessageReactionSchema).max(20).default([]),
 });
 
+export const roomTemporaryItemSchema = z.discriminatedUnion("kind", [
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("media"),
+    authorName: z.string().min(1),
+    authorEmail: z.string().nullable(),
+    fileName: z.string().min(1).max(180),
+    mimeType: z.string().min(1).max(120),
+    size: z.number().int().positive().max(5 * 1024 * 1024),
+    dataUrl: z.string().min(1),
+    createdAt: z.string().datetime(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("emoji"),
+    authorName: z.string().min(1),
+    authorEmail: z.string().nullable(),
+    emoji: z.string().trim().min(1).max(16),
+    createdAt: z.string().datetime(),
+  }),
+]);
+
 export const roomPlaylistTrackSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1).max(80),
@@ -59,6 +81,7 @@ export const roomDetailsSchema = z.object({
   updatedByName: z.string().nullable(),
   updatedByEmail: z.string().nullable(),
   messages: z.array(roomMessageSchema).default([]),
+  temporaryItems: z.array(roomTemporaryItemSchema).default([]),
 });
 
 export const updateRoomDetailsSchema = z
@@ -92,6 +115,24 @@ export const createRoomMessageReactionSchema = z.object({
   remove: z.boolean().optional().default(false),
 });
 
+export const createRoomTemporaryMediaSchema = z.object({
+  kind: z.literal("media"),
+  fileName: z.string().trim().min(1).max(180),
+  mimeType: z.string().trim().min(1).max(120),
+  size: z.number().int().positive().max(5 * 1024 * 1024),
+  dataUrl: z.string().min(1),
+});
+
+export const createRoomTemporaryEmojiSchema = z.object({
+  kind: z.literal("emoji"),
+  emoji: z.string().trim().min(1).max(16),
+});
+
+export const createRoomTemporaryItemSchema = z.discriminatedUnion("kind", [
+  createRoomTemporaryMediaSchema,
+  createRoomTemporaryEmojiSchema,
+]);
+
 export const createRoomSchema = z.object({
   name: z
     .string()
@@ -109,6 +150,7 @@ export const createRoomSchema = z.object({
 export type RoomTheme = z.infer<typeof roomThemeSchema>;
 export type RoomMessageReaction = z.infer<typeof roomMessageReactionSchema>;
 export type RoomMessage = z.infer<typeof roomMessageSchema>;
+export type RoomTemporaryItem = z.infer<typeof roomTemporaryItemSchema>;
 export type RoomPlaylist = z.infer<typeof roomPlaylistSchema>;
 export type RoomPlaylistTrack = z.infer<typeof roomPlaylistTrackSchema>;
 export type RoomHistoryItem = z.infer<typeof roomHistoryItemSchema>;
@@ -116,4 +158,5 @@ export type RoomDetails = z.infer<typeof roomDetailsSchema>;
 export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
 export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;
 export type CreateRoomMessageReactionInput = z.infer<typeof createRoomMessageReactionSchema>;
+export type CreateRoomTemporaryItemInput = z.infer<typeof createRoomTemporaryItemSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;

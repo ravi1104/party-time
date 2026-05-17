@@ -1,0 +1,15 @@
+{
+  "/api/rooms/[id]/route": "/api/rooms/[id]",
+  "/manifest.webmanifest/route": "/manifest.webmanifest",
+  "/room/[id]/page": "/room/[id]",
+  "/_not-found/page": "/_not-found",
+  "/api/auth/[...nextauth]/route": "/api/auth/[...nextauth]",
+  "/api/rooms/route": "/api/rooms",
+  "/api/social/route": "/api/social",
+  "/api/rooms/[id]/temporary/route": "/api/rooms/[id]/temporary",
+  "/api/youtube-title/route": "/api/youtube-title",
+  "/api/rooms/[id]/messages/route": "/api/rooms/[id]/messages",
+  "/page": "/",
+  "/rooms/page": "/rooms",
+  "/rooma/page": "/rooma"
+}

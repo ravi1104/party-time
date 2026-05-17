@@ -5,14 +5,18 @@ import {
   createRoomSchema,
   createRoomMessageSchema,
   createRoomMessageReactionSchema,
+  createRoomTemporaryItemSchema,
   roomDetailsSchema,
   roomMessageSchema,
+  roomTemporaryItemSchema,
   type CreateRoomInput,
   type CreateRoomMessageInput,
   type CreateRoomMessageReactionInput,
   type RoomDetails,
   type RoomMessage,
   type RoomMessageReaction,
+  type RoomTemporaryItem,
+  type CreateRoomTemporaryItemInput,
   updateRoomDetailsSchema,
   type UpdateRoomDetailsInput,
 } from "@/lib/room-schema";
@@ -20,19 +24,26 @@ import { extractYouTubeVideoId } from "@/lib/youtube";
 
 const roomCollectionName = "rooms";
 const roomMessagesCollectionName = "room_messages";
+const roomTemporaryItemsCollectionName = "room_temporary_items";
 const inMemoryRooms = new Map<string, RoomDetails>();
 const inMemoryRoomMessages = new Map<string, RoomMessage[]>();
+const inMemoryRoomTemporaryItems = new Map<string, RoomTemporaryItem[]>();
 
 type RoomStore =
-  | { mode: "mongo"; collection: Collection<RoomDocument>; messagesCollection: Collection<RoomMessage & { roomId: string }> }
-  | { mode: "memory"; rooms: Map<string, RoomDetails>; messages: Map<string, RoomMessage[]> };
+  | {
+      mode: "mongo";
+      collection: Collection<RoomDocument>;
+      messagesCollection: Collection<RoomMessage & { roomId: string }>;
+      temporaryItemsCollection: Collection<RoomTemporaryItem & { roomId: string }>;
+    }
+  | { mode: "memory"; rooms: Map<string, RoomDetails>; messages: Map<string, RoomMessage[]>; temporaryItems: Map<string, RoomTemporaryItem[]> };
 
 interface RoomActor {
   name?: string | null;
   email?: string | null;
 }
 
-type RoomDocument = Omit<RoomDetails, "messages"> & { messages?: RoomMessage[] };
+type RoomDocument = Omit<RoomDetails, "messages" | "temporaryItems"> & { messages?: RoomMessage[]; temporaryItems?: RoomTemporaryItem[] };
 
 let roomStorePromise: Promise<RoomStore> | null = null;
 
@@ -64,12 +75,13 @@ function cloneRoom(room: RoomDetails) {
 }
 
 function withoutEmbeddedMessages(room: RoomDetails) {
-  return roomDetailsSchema.parse({ ...room, messages: [] });
+  return roomDetailsSchema.parse({ ...room, messages: [], temporaryItems: [] });
 }
 
 function toRoomDocument(room: RoomDetails): RoomDocument {
-  const { messages, ...roomDocument } = room;
+  const { messages, temporaryItems, ...roomDocument } = room;
   void messages;
+  void temporaryItems;
   return roomDocument;
 }
 
@@ -99,6 +111,7 @@ function createDefaultRoom(roomId: string): RoomDetails {
     updatedByName: null,
     updatedByEmail: null,
     messages: [],
+    temporaryItems: [],
   };
 }
 
@@ -123,14 +136,17 @@ async function getRoomStore() {
         const db = await getMongoDb();
         const collection = db.collection<RoomDocument>(roomCollectionName);
         const messagesCollection = db.collection<RoomMessage & { roomId: string }>(roomMessagesCollectionName);
+        const temporaryItemsCollection = db.collection<RoomTemporaryItem & { roomId: string }>(roomTemporaryItemsCollectionName);
         await collection.createIndex({ id: 1 }, { unique: true, name: "unique_room_id" });
         await collection.createIndex({ updatedAt: -1 }, { name: "room_updated_desc" });
         await messagesCollection.createIndex({ roomId: 1, createdAt: -1 }, { name: "room_messages_recent" });
         await messagesCollection.createIndex({ id: 1 }, { unique: true, name: "unique_room_message_id" });
-        return { mode: "mongo", collection, messagesCollection } as const;
+        await temporaryItemsCollection.createIndex({ roomId: 1, createdAt: -1 }, { name: "room_temporary_items_recent" });
+        await temporaryItemsCollection.createIndex({ id: 1 }, { unique: true, name: "unique_room_temporary_item_id" });
+        return { mode: "mongo", collection, messagesCollection, temporaryItemsCollection } as const;
       } catch (error) {
         console.warn("MongoDB is unavailable, using in-memory room store for local development.", error);
-        return { mode: "memory", rooms: inMemoryRooms, messages: inMemoryRoomMessages } as const;
+        return { mode: "memory", rooms: inMemoryRooms, messages: inMemoryRoomMessages, temporaryItems: inMemoryRoomTemporaryItems } as const;
       }
     })();
   }
@@ -164,7 +180,22 @@ async function getRoomMessages(store: RoomStore, roomId: string, options: { befo
 
 async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
   const messages = await getRoomMessages(store, room.id, { limit: 30 });
-  return roomDetailsSchema.parse({ ...room, messages });
+  const temporaryItems = await getRoomTemporaryItems(store, room.id);
+  return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
+}
+
+async function getRoomTemporaryItems(store: RoomStore, roomId: string) {
+  const id = normalizeRoomId(roomId);
+
+  if (store.mode === "memory") {
+    return store.temporaryItems.get(id) ?? [];
+  }
+
+  return store.temporaryItemsCollection
+    .find({ roomId: id }, { projection: { _id: 0, roomId: 0 } })
+    .sort({ createdAt: 1 })
+    .limit(80)
+    .toArray();
 }
 
 async function migrateEmbeddedMessages(store: RoomStore, room: RoomDetails) {
@@ -437,6 +468,43 @@ export async function addRoomMessage(
   );
 
   return attachRoomMessages(store, roomDetailsSchema.parse(room));
+}
+
+export async function addRoomTemporaryItem(roomId: string, input: CreateRoomTemporaryItemInput, actor: RoomActor) {
+  const id = normalizeRoomId(roomId);
+  const payload = createRoomTemporaryItemSchema.parse(input);
+  const store = await getRoomStore();
+  const now = new Date().toISOString();
+  const item = roomTemporaryItemSchema.parse({
+    id: crypto.randomUUID(),
+    ...payload,
+    authorName: actor.name ?? "Guest",
+    authorEmail: actor.email ?? null,
+    createdAt: now,
+  });
+  const current = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    store.temporaryItems.set(id, [...(store.temporaryItems.get(id) ?? []), item].slice(-80));
+    return attachRoomMessages(store, current);
+  }
+
+  await store.temporaryItemsCollection.insertOne({ ...item, roomId: id });
+  return attachRoomMessages(store, current);
+}
+
+export async function clearRoomTemporaryItems(roomId: string) {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    store.temporaryItems.set(id, []);
+    return attachRoomMessages(store, current);
+  }
+
+  await store.temporaryItemsCollection.deleteMany({ roomId: id });
+  return attachRoomMessages(store, current);
 }
 
 function upsertMessageReaction(

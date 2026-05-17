@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { FormEvent, PointerEvent, RefObject } from "react";
-import { Check, FileText, Loader2, MessageCircle, Paperclip, Plus, Send, X } from "lucide-react";
+import { Check, FileText, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
 import type { RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -40,6 +40,7 @@ interface ChatPanelProps {
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
   onSendMedia: (file: File) => void;
   onCancelMedia: (mediaId: string) => void;
+  onClearTemporaryItems: () => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
 }
@@ -68,6 +69,7 @@ export function ChatPanel({
   onSendMessage,
   onSendMedia,
   onCancelMedia,
+  onClearTemporaryItems,
   onLoadOlderMessages,
   onChatScroll,
 }: ChatPanelProps) {
@@ -126,6 +128,9 @@ export function ChatPanel({
             {chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
           </p>
         </div>
+        <button className={iconButtonClass} title="Clear temporary items" type="button" onClick={onClearTemporaryItems}>
+          <Trash2 size={17} />
+        </button>
       </div>
 
       {activeReactionMessageId ? (
