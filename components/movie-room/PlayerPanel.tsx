@@ -64,7 +64,7 @@ export function PlayerPanel({
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
 
   return (
-    <div className={cn("flex min-w-0 flex-col p-3", strongPanelClass)}>
+    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-3 xl:h-full", strongPanelClass)}>
       <form className="grid gap-2" onSubmit={onLoadLink}>
         <div className={cn("grid grid-cols-2 gap-1 rounded-lg border p-1", theme.chip)}>
           {[
@@ -74,7 +74,7 @@ export function PlayerPanel({
             <button
               key={item.value}
               className={cn(
-                "min-h-9 rounded-md px-3 text-sm font-black transition",
+                "min-h-10 rounded-md px-3 text-sm font-black transition",
                 mediaInputMode === item.value ? theme.button : "text-current hover:bg-white/10"
               )}
               type="button"
@@ -101,15 +101,15 @@ export function PlayerPanel({
             aria-label={inputLabel}
           />
         </div>
-        <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
+        <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
           {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
           Load
         </button>
         </div>
       </form>
 
-      <div className="mt-3 grid gap-3">
-        <div className="relative flex h-[50svh] min-h-70 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-[50vh]">
+      <div className="mt-3 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3">
+        <div className="relative flex h-[42svh] min-h-56 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-0">
           <div
             ref={playerMountRef}
             className={cn(
@@ -164,7 +164,7 @@ export function PlayerPanel({
               <SkipBack size={16} />
             </button>
             <button
-              className={cn("inline-flex h-12 min-w-24 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
+              className={cn("inline-flex h-10 min-h-0 min-w-22 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
               type="button"
               onClick={() => onSetPlaying(!room.isPlaying)}
               disabled={!room.youtubeVideoId || Boolean(embedUrl)}
@@ -176,7 +176,7 @@ export function PlayerPanel({
               <SkipForward size={16} />
             </button>
             <button
-              className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
+              className={cn("inline-flex h-10 min-h-0 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
               title="Sync everyone to this position"
               type="button"
               onClick={onSync}

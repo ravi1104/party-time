@@ -10,6 +10,22 @@ import { cn, type MovieRoomTheme } from "./theme";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
+const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
+
+function parseTextParts(text: string): Array<{ kind: "text" | "url"; value: string }> {
+  const parts: Array<{ kind: "text" | "url"; value: string }> = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  URL_REGEX.lastIndex = 0;
+  while ((match = URL_REGEX.exec(text)) !== null) {
+    if (match.index > last) parts.push({ kind: "text", value: text.slice(last, match.index) });
+    parts.push({ kind: "url", value: match[0] });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push({ kind: "text", value: text.slice(last) });
+  return parts;
+}
+
 type ChatItem =
   | { kind: "text"; message: RoomMessage | PendingRoomMessage }
   | { kind: "media"; message: EphemeralMediaMessage };
@@ -42,6 +58,7 @@ interface ChatPanelProps {
   onCancelMedia: (mediaId: string) => void;
   onClearTemporaryItems: () => void;
   onPlayInPlayer: (dataUrl: string, mimeType: string) => void;
+  onLoadUrlInPlayer: (url: string) => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
 }
@@ -72,6 +89,7 @@ export function ChatPanel({
   onCancelMedia,
   onClearTemporaryItems,
   onPlayInPlayer,
+  onLoadUrlInPlayer,
   onLoadOlderMessages,
   onChatScroll,
 }: ChatPanelProps) {
@@ -82,6 +100,13 @@ export function ChatPanel({
     ...messages.map((message) => ({ kind: "text" as const, message })),
     ...mediaMessages.map((message) => ({ kind: "media" as const, message })),
   ].sort((left, right) => left.message.createdAt.localeCompare(right.message.createdAt));
+  const reactionOptions = [
+    { label: "Happy", emoji: "\u{1F60A}" },
+    { label: "Fire", emoji: "\u{1F525}" },
+    { label: "Thumbs Up", emoji: "\u{1F44D}" },
+    { label: "Cry", emoji: "\u{1F622}" },
+    { label: "Shocked", emoji: "\u{1F632}" },
+  ];
 
   function cancelLongPress() {
     if (longPressTimer.current) {
@@ -121,8 +146,12 @@ export function ChatPanel({
     return Array.from(summary.entries());
   }
 
+  function getVisibleReactionEmoji(item: { label: string; emoji: string }) {
+    return reactionOptions.find((option) => option.label === item.label)?.emoji ?? item.emoji;
+  }
+
   return (
-    <aside className={cn("relative order-2 flex h-[80vh] max-h-[80vh] min-h-0 flex-col overflow-hidden p-3 sm:h-115 lg:order-1 lg:h-130 xl:h-[calc(100vh-160px)]", panelClass)}>
+    <aside className={cn("relative order-2 flex h-[78svh] max-h-[78svh] min-h-0 flex-col overflow-hidden p-3 sm:h-[72svh] xl:h-full xl:max-h-none", panelClass)}>
       <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div>
           <h2 className="text-lg font-bold">Chat</h2>
@@ -271,12 +300,12 @@ export function ChatPanel({
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
                           <button
-                            className="flex h-6 w-6 min-h-0 items-center justify-center rounded-md p-0 text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+                            className="flex h-7 w-7 min-h-0 items-center justify-center rounded-md p-0 text-slate-300 transition hover:bg-white/10 hover:text-white"
                             type="button"
                             onClick={closeReactionMenu}
                             title="Close reactions"
                           >
-                            x
+                            <X size={14} />
                           </button>
                         </div>
                         <div className="flex gap-1.5">
@@ -288,16 +317,16 @@ export function ChatPanel({
                             { label: "Shocked", emoji: "😲" },
                           ].map((item) => (
                             <button
-                              key={item.emoji}
-                              className={cn("flex h-8 w-8 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
+                              key={item.label}
+                              className={cn("flex h-9 w-9 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
                               type="button"
                               onClick={() => {
-                                onReactEmoji(message.id, item.emoji);
+                                onReactEmoji(message.id, getVisibleReactionEmoji(item));
                                 closeReactionMenu();
                               }}
                               title={item.label}
                             >
-                              <span className="leading-none">{item.emoji}</span>
+                              <span className="leading-none">{getVisibleReactionEmoji(item)}</span>
                             </button>
                           ))}
                         </div>
@@ -351,7 +380,39 @@ export function ChatPanel({
                       {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
-                  <p className="wrap-break-word text-sm leading-6">{message.text}</p>
+                  <p className="wrap-break-word text-sm leading-6">
+                    {parseTextParts(message.text).map((part, i) =>
+                      part.kind === "url" ? (
+                        <span key={i} className="inline-flex items-baseline gap-1">
+                          <a
+                            href={part.value}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="break-all underline decoration-white/40 underline-offset-2 hover:decoration-white/70"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {part.value}
+                          </a>
+                          <button
+                            className="inline-flex h-6 w-6 shrink-0 translate-y-0.5 items-center justify-center rounded-md border border-cyan-200/30 bg-cyan-300/20 text-cyan-100 transition hover:bg-cyan-300/30 hover:text-white"
+                            type="button"
+                            title="Load link in player"
+                            aria-label="Load link in player"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onLoadUrlInPlayer(part.value);
+                            }}
+                          >
+                            <span aria-hidden="true" className="text-[11px] font-black leading-none">
+                              ▶
+                            </span>
+                          </button>
+                        </span>
+                      ) : (
+                        <span key={i}>{part.value}</span>
+                      )
+                    )}
+                  </p>
 
                   {reactionSummary.length ? (
                     <div className={cn("mt-2 flex flex-wrap gap-1", mine ? "justify-end" : "justify-start")}>
@@ -386,12 +447,12 @@ export function ChatPanel({
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
                         <button
-                          className="flex h-6 w-6 min-h-0 items-center justify-center rounded-md p-0 text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+                          className="flex h-7 w-7 min-h-0 items-center justify-center rounded-md p-0 text-slate-300 transition hover:bg-white/10 hover:text-white"
                           type="button"
                           onClick={closeReactionMenu}
                           title="Close reactions"
                         >
-                          x
+                          <X size={14} />
                         </button>
                       </div>
                       <div className="flex gap-1.5">
@@ -403,17 +464,17 @@ export function ChatPanel({
                           { label: "Shocked", emoji: "😲" },
                         ].map((item) => (
                           <button
-                            key={item.emoji}
-                            className={cn("flex h-8 w-8 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
-                            type="button"
-                            onClick={() => {
-                              onReactEmoji(message.id, item.emoji);
-                              closeReactionMenu();
-                            }}
-                            title={item.label}
-                          >
-                            <span className="leading-none">{item.emoji}</span>
-                          </button>
+                          key={item.label}
+                          className={cn("flex h-9 w-9 min-h-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:-translate-y-0.5", theme.softButton)}
+                          type="button"
+                          onClick={() => {
+                            onReactEmoji(message.id, getVisibleReactionEmoji(item));
+                            closeReactionMenu();
+                          }}
+                          title={item.label}
+                        >
+                          <span className="leading-none">{getVisibleReactionEmoji(item)}</span>
+                        </button>
                         ))}
                       </div>
                     </div>
@@ -458,7 +519,7 @@ export function ChatPanel({
           />
           <div className="absolute bottom-[calc(100%+0.75rem)] left-0 z-20 max-w-full overflow-hidden rounded-lg shadow-2xl">
             <EmojiPicker
-              height={360}
+              height={320}
               width={320}
               lazyLoadEmojis
               previewConfig={{ showPreview: false }}
@@ -482,7 +543,7 @@ export function ChatPanel({
           {quickEmojiPack.map((emoji) => (
             <button
               key={emoji}
-              className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:scale-105", theme.softButton)}
+              className={cn("flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:scale-105", theme.softButton)}
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onQuickEmojiClick(emoji)}
@@ -518,7 +579,16 @@ export function ChatPanel({
             className={inputClass}
             value={chatInput}
             onChange={(event) => onChatInputChange(event.target.value)}
-            placeholder="Message"
+            onPaste={(event) => {
+              const items = Array.from(event.clipboardData?.items ?? []);
+              const imageItem = items.find((item) => item.type.startsWith("image/"));
+              if (imageItem) {
+                event.preventDefault();
+                const file = imageItem.getAsFile();
+                if (file) onSendMedia(file);
+              }
+            }}
+            placeholder="Message or paste image/GIF"
             maxLength={500}
             aria-label="Chat message"
           />

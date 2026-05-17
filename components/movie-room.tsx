@@ -130,40 +130,39 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 }
 
 const quickEmojiPack = [
-  "🩵",
-  "❤️",
-  "💖",
-  "💘",
-  "💞",
-  "💓",
-  "💗",
-  "💝",
-  "💟",
-  "💕",
-  "😍",
-  "🥰",
-  "😘",
-  "😊",
-  "😄",
-  "😁",
-  "😂",
-  "🤩",
-  "🫶",
-  "✨",
-  "🎉",
-  "🥳",
-  "💫",
-  "🌟",
-  "😎",
-  "😋",
-  "😌",
-  "🤗",
-  "🤯",
-  "😢",
-  "😭",
-  "😔",
-  "🥲",
-  "💃",
+  "\u{1FAF6}",
+  "\u2764\uFE0F",
+  "\u{1F496}",
+  "\u{1F498}",
+  "\u{1F49E}",
+  "\u{1F493}",
+  "\u{1F497}",
+  "\u{1F49D}",
+  "\u{1F49F}",
+  "\u{1F495}",
+  "\u{1F60D}",
+  "\u{1F970}",
+  "\u{1F618}",
+  "\u{1F60A}",
+  "\u{1F604}",
+  "\u{1F601}",
+  "\u{1F602}",
+  "\u{1F929}",
+  "\u2728",
+  "\u{1F389}",
+  "\u{1F973}",
+  "\u{1F4AB}",
+  "\u{1F31F}",
+  "\u{1F60E}",
+  "\u{1F60B}",
+  "\u{1F60C}",
+  "\u{1F917}",
+  "\u{1F632}",
+  "\u{1F622}",
+  "\u{1F62D}",
+  "\u{1F614}",
+  "\u{1F972}",
+  "\u{1F483}",
 ];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
 const maxEphemeralMediaBytes = 3 * 1024 * 1024;
@@ -309,12 +308,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const panelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panel);
   const strongPanelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panelStrong);
   const inputClass = cn(
-    "min-h-9 rounded-md border px-3 py-1.5 text-sm outline-none transition focus:ring-2",
+    "min-h-10 rounded-md border px-3 py-1.5 text-sm outline-none transition focus:ring-2",
     theme.input,
     theme.focus
   );
   const iconButtonClass = cn(
-    "inline-flex h-9 w-9 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:w-10",
+    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0",
     theme.softButton
   );
 
@@ -660,6 +659,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const playPlaylistTrack = useCallback(
     (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
+      setActiveMediaItem(null);
       void patchRoom(
         {
           youtubeUrl: track.url,
@@ -968,6 +968,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   async function handleLoadLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setActiveMediaItem(null);
 
     if (mediaInputMode === "embed") {
       const embedInputUrl = normalizeEmbedUrl(linkInput);
@@ -1016,6 +1017,43 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       },
       "load"
     );
+  }
+
+  async function handleLoadUrlInPlayer(url: string) {
+    setActiveMediaItem(null);
+    const videoId = extractYouTubeVideoId(url);
+
+    if (videoId) {
+      const title = await fetchYouTubeTitle(url, videoId);
+      await patchRoom(
+        {
+          youtubeUrl: url,
+          isPlaying: false,
+          positionSeconds: 0,
+          youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId }),
+          activePlaylistId: null,
+          activeTrackIndex: null,
+        },
+        "load"
+      );
+      return;
+    }
+
+    const embedInputUrl = normalizeEmbedUrl(url);
+
+    if (embedInputUrl) {
+      destroyYouTubePlayer();
+      await patchRoom(
+        {
+          youtubeUrl: toStoredEmbedUrl(embedInputUrl),
+          isPlaying: false,
+          positionSeconds: 0,
+          activePlaylistId: null,
+          activeTrackIndex: null,
+        },
+        "load"
+      );
+    }
   }
 
   async function handleCreatePlaylist(event: FormEvent<HTMLFormElement>) {
@@ -1114,6 +1152,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   function playHistoryItem(item: RoomHistoryItem) {
+    setActiveMediaItem(null);
     void patchRoom(
       {
         youtubeUrl: item.url,
@@ -1490,10 +1529,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   return (
-    <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:px-6", theme.page)}>
+    <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", theme.page)}>
       <ScreenEmojiLayer emojis={screenEmojis} />
 
-      <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-380 flex-col gap-3">
+      <div className="mx-auto flex min-h-[calc(100vh-24px)] w-full max-w-none flex-col gap-3 lg:h-[calc(100vh-24px)] lg:min-h-0">
         <RoomHeader
           room={room}
           theme={theme}
@@ -1517,7 +1556,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               <div>
                 <p className="font-semibold text-slate-100">Enable room notifications</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Allow browser alerts for people joining, leaving, or sending messages while you're away.
+                  Allow browser alerts for people joining, leaving, or sending messages while you&apos;re away.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1546,13 +1585,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           </div>
         ) : null}
 
-        <div className="grid flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
           <PlaylistSidebar
             room={room}
             theme={theme}
             panelClass={panelClass}
             inputClass={inputClass}
-            iconButtonClass={iconButtonClass}
             saving={saving}
             newPlaylistName={newPlaylistName}
             expandedPlaylistId={expandedPlaylistId}
@@ -1571,7 +1609,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onPlayHistoryItem={playHistoryItem}
           />
 
-          <section className="order-1 grid gap-3 lg:order-2 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="order-1 grid min-h-0 gap-3 lg:order-2 xl:h-full xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <PlayerPanel
               room={room}
               theme={theme}
@@ -1631,6 +1669,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onCancelMedia={handleCancelMedia}
               onClearTemporaryItems={handleClearTemporaryItems}
               onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
+              onLoadUrlInPlayer={handleLoadUrlInPlayer}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
             />
