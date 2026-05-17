@@ -1,42 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import dynamic from "next/dynamic";
-import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { signOut } from "next-auth/react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Check,
-  Copy,
-  Link as LinkIcon,
-  ListMusic,
-  Loader2,
-  LogOut,
-  MessageCircle,
-  Music,
-  Pause,
-  Play,
-  Plus,
-  Sparkles,
-  Radio,
-  RefreshCw,
-  Save,
-  Send,
-  Settings,
-  SkipBack,
-  SkipForward,
-  Trash2,
-  Users,
-  Volume2,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTheme } from "@/lib/room-schema";
+import { ChatPanel } from "@/components/movie-room/ChatPanel";
+import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
+import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
+import { RoomHeader } from "@/components/movie-room/RoomHeader";
+import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
+import { cn, roomThemes } from "@/components/movie-room/theme";
+import type { PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
+import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getYouTubeWatchUrl } from "@/lib/youtube";
-
-const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
 type RoomPatch = Partial<
   Pick<
@@ -107,116 +81,6 @@ interface MovieRoomProps {
   initialRoom: RoomDetails;
 }
 
-const roomThemes: Array<{
-  id: RoomTheme;
-  label: string;
-  page: string;
-  panel: string;
-  panelStrong: string;
-  input: string;
-  chip: string;
-  button: string;
-  softButton: string;
-  textMuted: string;
-  swatch: string;
-  focus: string;
-}> = [
-    {
-      id: "midnight",
-      label: "Midnight",
-      page: "bg-gradient-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white",
-      panel: "border-white/10 bg-white/10 shadow-black/30",
-      panelStrong: "border-white/15 bg-white/15 shadow-black/40",
-      input: "border-white/10 bg-black/25 text-white placeholder:text-white/50",
-      chip: "border-white/10 bg-white/10 text-white/80",
-      button: "bg-cyan-300 text-slate-950 hover:bg-cyan-200",
-      softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
-      textMuted: "text-white/60",
-      swatch: "bg-cyan-300",
-      focus: "focus:ring-cyan-300/45",
-    },
-    {
-      id: "aurora",
-      label: "Aurora",
-      page: "bg-gradient-to-br from-fuchsia-950 via-slate-950 to-teal-950 text-white",
-      panel: "border-fuchsia-100/10 bg-fuchsia-50/10 shadow-fuchsia-950/30",
-      panelStrong: "border-teal-100/15 bg-white/14 shadow-fuchsia-950/35",
-      input: "border-white/10 bg-black/20 text-white placeholder:text-white/50",
-      chip: "border-teal-100/15 bg-teal-50/10 text-white/80",
-      button: "bg-teal-200 text-slate-950 hover:bg-teal-100",
-      softButton: "border-white/10 bg-white/10 text-white hover:bg-white/15",
-      textMuted: "text-white/60",
-      swatch: "bg-teal-300",
-      focus: "focus:ring-teal-200/45",
-    },
-    {
-      id: "sunset",
-      label: "Sunset",
-      page: "bg-gradient-to-br from-rose-950 via-orange-950 to-slate-950 text-white",
-      panel: "border-orange-100/15 bg-orange-50/10 shadow-rose-950/30",
-      panelStrong: "border-orange-100/15 bg-white/15 shadow-rose-950/40",
-      input: "border-orange-100/15 bg-black/20 text-white placeholder:text-white/50",
-      chip: "border-orange-100/15 bg-orange-50/10 text-white/80",
-      button: "bg-amber-200 text-slate-950 hover:bg-amber-100",
-      softButton: "border-orange-100/15 bg-white/10 text-white hover:bg-white/15",
-      textMuted: "text-white/60",
-      swatch: "bg-amber-300",
-      focus: "focus:ring-amber-200/45",
-    },
-    {
-      id: "ocean",
-      label: "Ocean",
-      page: "bg-gradient-to-br from-cyan-950 via-blue-950 to-slate-950 text-white",
-      panel: "border-sky-100/15 bg-sky-50/10 shadow-blue-950/30",
-      panelStrong: "border-sky-100/15 bg-white/15 shadow-blue-950/40",
-      input: "border-sky-100/15 bg-black/20 text-white placeholder:text-white/50",
-      chip: "border-sky-100/15 bg-sky-50/10 text-white/80",
-      button: "bg-sky-200 text-slate-950 hover:bg-sky-100",
-      softButton: "border-sky-100/15 bg-white/10 text-white hover:bg-white/15",
-      textMuted: "text-white/60",
-      swatch: "bg-sky-300",
-      focus: "focus:ring-sky-200/45",
-    },
-    {
-      id: "forest",
-      label: "Forest",
-      page: "bg-gradient-to-br from-emerald-950 via-lime-950 to-stone-950 text-white",
-      panel: "border-lime-100/15 bg-lime-50/10 shadow-emerald-950/30",
-      panelStrong: "border-lime-100/15 bg-white/15 shadow-emerald-950/40",
-      input: "border-lime-100/15 bg-black/20 text-white placeholder:text-white/50",
-      chip: "border-lime-100/15 bg-lime-50/10 text-white/80",
-      button: "bg-lime-200 text-slate-950 hover:bg-lime-100",
-      softButton: "border-lime-100/15 bg-white/10 text-white hover:bg-white/15",
-      textMuted: "text-white/60",
-      swatch: "bg-lime-300",
-      focus: "focus:ring-lime-200/45",
-    },
-    {
-      id: "studio",
-      label: "Studio",
-      page: "bg-gradient-to-br from-slate-100 via-sky-100 to-amber-100 text-slate-950",
-      panel: "border-slate-900/10 bg-white/70 shadow-slate-900/10",
-      panelStrong: "border-slate-900/10 bg-white/85 shadow-slate-900/10",
-      input: "border-slate-900/10 bg-white/80 text-slate-950 placeholder:text-slate-500",
-      chip: "border-slate-900/10 bg-white/70 text-slate-700",
-      button: "bg-slate-950 text-white hover:bg-slate-800",
-      softButton: "border-slate-900/10 bg-white/70 text-slate-900 hover:bg-white",
-      textMuted: "text-slate-600",
-      swatch: "bg-slate-900",
-      focus: "focus:ring-slate-900/20",
-    },
-  ];
-
-function cn(...classes: Array<string | false | null | undefined>) {
-  return classes.filter(Boolean).join(" ");
-}
-
-function formatTime(seconds: number) {
-  const safeSeconds = Math.max(0, Math.floor(seconds || 0));
-  const minutes = Math.floor(safeSeconds / 60);
-  const remainingSeconds = safeSeconds % 60;
-  return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
-}
 
 function safePlayerTime(player: YouTubePlayer | null, fallback: number) {
   try {
@@ -255,23 +119,6 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 }
 
 const quickEmojiPack = ["💃", "🕺", "💋", "😘", "✨", "❤️", "🔥", "🎉", "🥳"];
-type ScreenEmoji = {
-  id: string;
-  emoji: string;
-  left: number;
-  top: number;
-  delay: number;
-  duration: number;
-  size: number;
-  drift: number;
-  spin: number;
-};
-
-type PresenceUser = {
-  id: string;
-  name: string;
-};
-
 function isQuickEmoji(text: string) {
   return quickEmojiPack.includes(text.trim());
 }
@@ -323,7 +170,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
@@ -1245,183 +1091,32 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }
 
-  async function copyRoomLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1400);
-    } catch {
-      setError("Room link copy failed.");
-    }
-  }
-
   function commitVolume(nextVolume = localVolume) {
     void patchRoom({ volume: nextVolume }, "volume");
   }
 
   return (
     <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:px-6", theme.page)}>
-      {screenEmojis.length ? (
-        <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="true">
-          {screenEmojis.map((item) => (
-            <span
-              key={item.id}
-              className="screen-party-emoji"
-              style={
-                {
-                  left: `${item.left}%`,
-                  top: `${item.top}%`,
-                  fontSize: `${item.size}px`,
-                  animationDelay: `${item.delay}s`,
-                  animationDuration: `${item.duration}s`,
-                  "--emoji-drift": `${item.drift}px`,
-                  "--emoji-spin": `${item.spin}deg`,
-                } as CSSProperties
-              }
-            >
-              {item.emoji}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <ScreenEmojiLayer emojis={screenEmojis} />
 
       <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1520px] flex-col gap-3">
-        <header className={cn("grid gap-2 p-2 sm:gap-3 sm:p-3 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
-          <div className="flex min-w-0 items-center gap-3">
-            <div className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-md sm:h-11 sm:w-11", theme.button)}>
-              <Music size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
-              <h1 className="truncate text-lg font-bold sm:text-xl">{room.name}</h1>
-            </div>
-          </div>
-
-          <div className="relative flex flex-wrap items-center gap-2 lg:justify-end">
-            <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
-              {connection === "live" ? <Wifi size={16} /> : <WifiOff size={16} />}
-              {connection === "live" ? "Live" : connection === "connecting" ? "Connecting" : "Offline"}
-            </span>
-            <span className={cn("inline-flex h-9 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
-              <Users className="shrink-0" size={16} />
-              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                {onlineUsers.slice(0, 3).map((user) => (
-                  <span key={user.id} className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_10px_rgb(110_231_183_/_0.8)]" />
-                    <span className="max-w-20 truncate">{user.name}</span>
-                  </span>
-                ))}
-                {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
-              </span>
-            </span>
-            <button className={iconButtonClass} title="Room settings" type="button" onClick={() => setSettingsOpen((isOpen) => !isOpen)} aria-expanded={settingsOpen}>
-              <Settings size={18} />
-            </button>
-            <button className={iconButtonClass} title="Copy room link" type="button" onClick={copyRoomLink}>
-              {copied ? <Check size={18} /> : <Copy size={18} />}
-            </button>
-            <Link className={iconButtonClass} href="/rooms" title="Rooms">
-              <ListMusic size={18} />
-            </Link>
-            <button className={iconButtonClass} title="Sign out" type="button" onClick={() => void signOut({ callbackUrl: "/" })}>
-              <LogOut size={18} />
-            </button>
-
-            {settingsOpen ? (
-              <form className={cn("absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid", room.theme === "studio" && "border-slate-900/15 bg-white/85 text-slate-950 shadow-slate-900/20")} onSubmit={handleRoomNameSubmit}>
-                <div>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room settings</p>
-                  <h2 className="mt-0.5 truncate text-sm font-bold">{room.name}</h2>
-                </div>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <input
-                    className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
-                    value={roomNameDraft}
-                    onChange={(event) => setRoomNameDraft(event.target.value)}
-                    maxLength={44}
-                    aria-label="Room name"
-                  />
-                  <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
-                    {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
-                    Save
-                  </button>
-                </div>
-                <div className="grid gap-2 border-t border-white/10 pt-3">
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {roomThemes.map((roomTheme) => {
-                      const active = room.theme === roomTheme.id;
-
-                      return (
-                        <button
-                          key={roomTheme.id}
-                          className={cn(
-                            "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                            active ? theme.button : theme.softButton
-                          )}
-                          type="button"
-                          onClick={() => void patchRoom({ theme: roomTheme.id }, "theme")}
-                          aria-pressed={active}
-                          title={`Use ${roomTheme.label} theme`}
-                        >
-                          <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", roomTheme.swatch)} />
-                          <span className="truncate">{roomTheme.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </form>
-            ) : null}
-          </div>
-        </header>
-
-        {settingsOpen ? (
-          <form className={cn("grid gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden", room.theme === "studio" && "border-slate-900/15 bg-white/85 text-slate-950 shadow-slate-900/20")} onSubmit={handleRoomNameSubmit}>
-            <div>
-              <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room settings</p>
-              <h2 className="mt-0.5 truncate text-sm font-bold">{room.name}</h2>
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <input
-                className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
-                value={roomNameDraft}
-                onChange={(event) => setRoomNameDraft(event.target.value)}
-                maxLength={44}
-                aria-label="Room name"
-              />
-              <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
-                {saving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
-                Save
-              </button>
-            </div>
-            <div className="grid gap-2 border-t border-white/10 pt-3">
-              <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
-              <div className="grid grid-cols-2 gap-2">
-                {roomThemes.map((roomTheme) => {
-                  const active = room.theme === roomTheme.id;
-
-                  return (
-                    <button
-                      key={roomTheme.id}
-                      className={cn(
-                        "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                        active ? theme.button : theme.softButton
-                      )}
-                      type="button"
-                      onClick={() => void patchRoom({ theme: roomTheme.id }, "theme")}
-                      aria-pressed={active}
-                      title={`Use ${roomTheme.label} theme`}
-                    >
-                      <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", roomTheme.swatch)} />
-                      <span className="truncate">{roomTheme.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </form>
-        ) : null}
+        <RoomHeader
+          room={room}
+          theme={theme}
+          strongPanelClass={strongPanelClass}
+          inputClass={inputClass}
+          iconButtonClass={iconButtonClass}
+          roomNameDraft={roomNameDraft}
+          settingsOpen={settingsOpen}
+          saving={saving}
+          connection={connection}
+          onlineCount={onlineCount}
+          onlineUsers={onlineUsers}
+          onRoomNameDraftChange={setRoomNameDraft}
+          onSettingsOpenChange={setSettingsOpen}
+          onRoomNameSubmit={handleRoomNameSubmit}
+          onThemeChange={(nextTheme) => void patchRoom({ theme: nextTheme }, "theme")}
+        />
 
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50">
@@ -1430,418 +1125,85 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ) : null}
 
         <div className="grid flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className={cn("order-2 grid content-start gap-3 p-3 lg:order-1", panelClass)}>
-            <section className="grid gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
-                  <h2 className="text-lg font-bold">Playlists</h2>
-                </div>
-                <ListMusic size={20} />
-              </div>
+          <PlaylistSidebar
+            room={room}
+            theme={theme}
+            panelClass={panelClass}
+            inputClass={inputClass}
+            saving={saving}
+            newPlaylistName={newPlaylistName}
+            expandedPlaylistId={expandedPlaylistId}
+            playlistTrackInput={playlistTrackInput}
+            currentPlayableUrl={currentPlayableUrl}
+            onNewPlaylistNameChange={setNewPlaylistName}
+            onExpandedPlaylistIdChange={setExpandedPlaylistId}
+            onSelectedPlaylistIdChange={setSelectedPlaylistId}
+            onPlaylistTrackInputChange={setPlaylistTrackInput}
+            onCreatePlaylist={handleCreatePlaylist}
+            onAddPlaylistTrack={handleAddPlaylistTrack}
+            onPlayPlaylistFromStart={playPlaylistFromStart}
+            onPlayPlaylistTrack={playPlaylistTrack}
+            onDeletePlaylist={deletePlaylist}
+            onDeletePlaylistTrack={deletePlaylistTrack}
+            onPlayHistoryItem={playHistoryItem}
+          />
 
-              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleCreatePlaylist}>
-                <input
-                  className={inputClass}
-                  value={newPlaylistName}
-                  onChange={(event) => setNewPlaylistName(event.target.value)}
-                  placeholder="Love, Party, Old songs"
-                  maxLength={40}
-                  aria-label="New playlist name"
-                />
-                <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)} type="submit" disabled={saving}>
-                  <Plus size={17} />
-                  Add
-                </button>
-              </form>
-
-              <div className="grid gap-2">
-                {room.playlists.length ? (
-                  room.playlists.map((playlist) => {
-                    const expanded = expandedPlaylistId === playlist.id;
-                    const activePlaylist = room.activePlaylistId === playlist.id;
-
-                    return (
-                      <div key={playlist.id} className="overflow-hidden rounded-lg border border-white/10">
-                        <div className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 p-2", expanded ? theme.chip : "")}>
-                          <button
-                            className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)}
-                            type="button"
-                            onClick={() => {
-                              setSelectedPlaylistId(playlist.id);
-                              setExpandedPlaylistId(expanded ? "" : playlist.id);
-                            }}
-                            title={expanded ? "Collapse playlist" : "Expand playlist"}
-                            aria-expanded={expanded}
-                          >
-                            {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
-                          </button>
-
-                          <button
-                            className="min-w-0 text-left"
-                            type="button"
-                            onClick={() => {
-                              setSelectedPlaylistId(playlist.id);
-                              setExpandedPlaylistId(expanded ? "" : playlist.id);
-                            }}
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate text-sm font-bold">{playlist.name}</span>
-                              {activePlaylist ? <span className={cn("rounded-sm border px-1.5 py-0.5 text-[10px] font-bold uppercase", theme.chip)}>Live</span> : null}
-                            </span>
-                            <span className={cn("mt-0.5 block text-xs font-semibold", theme.textMuted)}>
-                              {playlist.tracks.length} {playlist.tracks.length === 1 ? "song" : "songs"}
-                            </span>
-                          </button>
-
-                          <button
-                            className={cn("inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
-                            type="button"
-                            onClick={() => playPlaylistFromStart(playlist)}
-                            disabled={!playlist.tracks.length}
-                            title="Play playlist"
-                          >
-                            <Play size={15} />
-                            Play
-                          </button>
-
-                          <button className={cn("grid h-9 w-9 place-items-center rounded-md border transition", theme.softButton)} title="Delete playlist" type="button" onClick={() => deletePlaylist(playlist.id)}>
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-
-                        {expanded ? (
-                          <div className="grid gap-2 border-t border-white/10 p-2">
-                            <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleAddPlaylistTrack}>
-                              <input
-                                className={inputClass}
-                                value={playlistTrackInput}
-                                onChange={(event) => setPlaylistTrackInput(event.target.value)}
-                                placeholder={currentPlayableUrl || `Add YouTube link to ${playlist.name}`}
-                                aria-label="Playlist YouTube link"
-                              />
-                              <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)} type="submit" disabled={saving}>
-                                <Plus size={17} />
-                                Add
-                              </button>
-                            </form>
-
-                            <div className="max-h-64 overflow-y-auto rounded-md border border-white/10">
-                              {playlist.tracks.length ? (
-                                playlist.tracks.map((track, trackIndex) => {
-                                  const active = activePlaylist && room.activeTrackIndex === trackIndex;
-
-                                  return (
-                                    <div key={track.id} className="grid grid-cols-[36px_minmax(0,1fr)_36px] items-center gap-2 border-t border-white/10 px-2 py-2 first:border-t-0">
-                                      <button
-                                        className={cn("grid h-8 w-8 place-items-center rounded-md border text-xs font-bold transition", active ? theme.button : theme.softButton)}
-                                        type="button"
-                                        onClick={() => playPlaylistTrack(playlist, track, trackIndex)}
-                                        title="Play from here"
-                                      >
-                                        {active ? <Play size={14} /> : trackIndex + 1}
-                                      </button>
-                                      <button className="min-w-0 text-left" type="button" onClick={() => playPlaylistTrack(playlist, track, trackIndex)}>
-                                        <span className="block truncate text-sm font-bold">{track.title}</span>
-                                        <span className={cn("block truncate text-xs", theme.textMuted)}>{track.videoId}</span>
-                                      </button>
-                                      <button className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)} title="Remove song" type="button" onClick={() => deletePlaylistTrack(playlist.id, track.id)}>
-                                        <Trash2 size={14} />
-                                      </button>
-                                    </div>
-                                  );
-                                })
-                              ) : (
-                                <div className={cn("px-3 py-6 text-center text-sm font-semibold", theme.textMuted)}>
-                                  Add songs, then Play starts this playlist automatically.
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className={cn("rounded-lg border border-dashed px-3 py-6 text-center text-sm font-semibold", theme.chip)}>
-                    Create a playlist to start a queue.
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <section className="grid gap-3 border-t border-white/10 pt-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Played</p>
-                  <h2 className="text-lg font-bold">History</h2>
-                </div>
-                <Radio size={20} />
-              </div>
-
-              <div className="grid max-h-72 gap-2 overflow-y-auto pr-1">
-                {room.youtubeHistory.length ? (
-                  room.youtubeHistory.map((item) => (
-                    <div key={item.id} className={cn("grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 rounded-md border p-2", theme.chip)}>
-                      <button
-                        className={cn("grid h-8 w-8 place-items-center rounded-md border transition", theme.softButton)}
-                        type="button"
-                        onClick={() => playHistoryItem(item)}
-                        title="Play from history"
-                      >
-                        <Play size={14} />
-                      </button>
-                      <button className="min-w-0 text-left" type="button" onClick={() => playHistoryItem(item)}>
-                        <span className="block truncate text-sm font-bold">{item.title}</span>
-                        <span className={cn("block truncate text-xs", theme.textMuted)}>
-                          {new Date(item.playedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {item.videoId}
-                        </span>
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <div className={cn("rounded-lg border border-dashed px-3 py-6 text-center text-sm font-semibold", theme.chip)}>
-                    Loaded songs will land here with names.
-                  </div>
-                )}
-              </div>
-            </section>
-          </aside>
           <section className="order-1 grid gap-3 lg:order-2 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <div className={cn("flex min-w-0 flex-col p-3", strongPanelClass)}>
-              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleLoadLink}>
-                <label className="sr-only" htmlFor="youtube-url">
-                  YouTube link
-                </label>
-                <div className="relative min-w-0">
-                  <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={17} />
-                  <input
-                    id="youtube-url"
-                    className={cn(inputClass, "w-full pl-10")}
-                    value={linkInput}
-                    onChange={(event) => setLinkInput(event.target.value)}
-                    placeholder="Paste YouTube link"
-                    aria-label="YouTube link"
-                  />
-                </div>
-                <button className={cn("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
-                  {saving ? <Loader2 className="animate-spin" size={17} /> : <Radio size={17} />}
-                  Load
-                </button>
-              </form>
+            <PlayerPanel
+              room={room}
+              theme={theme}
+              strongPanelClass={strongPanelClass}
+              inputClass={inputClass}
+              iconButtonClass={iconButtonClass}
+              linkInput={linkInput}
+              saving={saving}
+              playerReady={playerReady}
+              localVolume={localVolume}
+              playerMountRef={playerMountRef}
+              onLinkInputChange={setLinkInput}
+              onLoadLink={handleLoadLink}
+              onSetPlaying={handleSetPlaying}
+              onSeek={handleSeek}
+              onSync={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")}
+              onLocalVolumeChange={(nextVolume) => {
+                setLocalVolume(nextVolume);
 
-              <div className="mt-3 grid gap-3">
-                <div className="relative flex h-[50svh] min-h-[280px] overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-[50vh]">
-                  {room.youtubeVideoId ? (
-                    <div ref={playerMountRef} className="absolute inset-0 h-full w-full [&>iframe]:h-full [&>iframe]:w-full" />
-                  ) : (
-                    <div className="grid w-full place-items-center px-6 text-center text-white">
-                      <div>
-                        <Music className="mx-auto" size={42} />
-                        <h2 className="mt-4 text-2xl font-bold">Drop a YouTube song</h2>
-                        <p className="mt-2 max-w-md text-sm text-white/60">
-                          The player, room name, theme, chat, and controls are saved for everyone in this room.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                try {
+                  playerRef.current?.setVolume(nextVolume);
+                } catch {
+                  // Volume state is committed on release/blur.
+                }
+              }}
+              onCommitVolume={() => commitVolume()}
+            />
 
-                <div className="grid gap-3 rounded-lg border border-white/10 bg-black/20 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-                  <div className="flex items-center gap-2">
-                    <button className={iconButtonClass} title="Back 10 seconds" type="button" onClick={() => handleSeek(-10)} disabled={!room.youtubeVideoId}>
-                      <SkipBack size={18} />
-                    </button>
-                    <button
-                      className={cn("inline-flex h-12 min-w-24 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
-                      type="button"
-                      onClick={() => handleSetPlaying(!room.isPlaying)}
-                      disabled={!room.youtubeVideoId}
-                    >
-                      {room.isPlaying ? <Pause size={18} /> : <Play size={18} />}
-                      {room.isPlaying ? "Pause" : "Play"}
-                    </button>
-                    <button className={iconButtonClass} title="Forward 10 seconds" type="button" onClick={() => handleSeek(10)} disabled={!room.youtubeVideoId}>
-                      <SkipForward size={18} />
-                    </button>
-                    <button
-                      className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
-                      title="Sync everyone to this position"
-                      type="button"
-                      onClick={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")}
-                      disabled={!room.youtubeVideoId}
-                    >
-                      <RefreshCw size={17} />
-                      Sync
-                    </button>
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold">
-                      <span className={theme.textMuted}>Position {formatTime(room.positionSeconds)}</span>
-                      <span className={theme.textMuted}>{playerReady ? "Player ready" : room.youtubeVideoId ? "Loading player" : "No track"}</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-white/15">
-                      <div
-                        className={cn("h-full rounded-full", theme.swatch)}
-                        style={{ width: `${Math.min(100, (room.positionSeconds % 240) / 2.4)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Volume2 size={18} />
-                    <input
-                      className="h-2 w-full min-w-28 accent-current sm:w-28"
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={localVolume}
-                      aria-label="Volume"
-                      onChange={(event) => {
-                        const nextVolume = Number(event.target.value);
-                        setLocalVolume(nextVolume);
-
-                        try {
-                          playerRef.current?.setVolume(nextVolume);
-                        } catch {
-                          // Volume state is committed on release/blur.
-                        }
-                      }}
-                      onPointerUp={() => commitVolume()}
-                      onBlur={() => commitVolume()}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <aside className={cn("order-2 flex h-[430px] min-h-0 flex-col overflow-hidden p-3 sm:h-[460px] lg:order-1 lg:h-[520px] xl:h-[calc(100vh-160px)]", panelClass)}>
-              <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
-                <div>
-                  <h2 className="text-lg font-bold">Chat</h2>
-                  <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
-                    {visibleMessages.length ? `${visibleMessages.length} recent messages` : "Say hello"}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    className={cn(
-                      "inline-flex h-10 items-center justify-center gap-2 rounded-md border px-2.5 text-xs font-black uppercase tracking-wide transition sm:h-11",
-                      chatSavesToDb ? "border-emerald-300/35 bg-emerald-300/15 text-emerald-100" : "border-rose-300/35 bg-rose-400/15 text-rose-100"
-                    )}
-                    title={chatSavesToDb ? "Chats save to database" : "Chats stay local"}
-                    type="button"
-                    onClick={() => setChatSavesToDb((isSaving) => !isSaving)}
-                    aria-pressed={chatSavesToDb}
-                  >
-                    <span className={cn("h-2.5 w-2.5 rounded-full shadow-lg", chatSavesToDb ? "bg-emerald-300 shadow-emerald-300/60" : "bg-rose-400 shadow-rose-400/60")} />
-                    {chatSavesToDb ? "Vault" : "Local"}
-                  </button>
-                  <button className={iconButtonClass} title="Clear chat" type="button" onClick={() => void clearChatMessages()} disabled={chatSaving || !visibleMessages.length}>
-                    {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
-                  </button>
-                </div>
-              </div>
-
-              <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1" onScroll={handleChatScroll}>
-                {hasMoreMessages ? (
-                  <button
-                    className={cn("mx-auto flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
-                    type="button"
-                    onClick={() => void loadOlderMessages()}
-                    disabled={loadingOlderMessages}
-                  >
-                    {loadingOlderMessages ? <Loader2 className="animate-spin" size={15} /> : <MessageCircle size={15} />}
-                    Older messages
-                  </button>
-                ) : visibleMessages.length ? (
-                  <div className={cn("text-center text-xs font-semibold", theme.textMuted)}>Beginning of chat</div>
-                ) : null}
-
-                {visibleMessages.length ? (
-                  visibleMessages.map((message) => {
-                    const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
-
-                    return (
-                      <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                        <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
-                          <div className="mb-1 flex items-center justify-between gap-3">
-                            <span className="truncate text-xs font-bold">{message.authorName}</span>
-                            <span className={cn("text-[11px]", theme.textMuted)}>
-                              {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                          </div>
-                          <p className="break-words text-sm leading-6">{message.text}</p>
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
-                    <MessageCircle size={28} />
-                    <p className="mt-3 text-sm font-semibold">Start the room chat</p>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
-              </div>
-
-              <div className="relative border-t border-white/10 pt-3">
-                {emojiOpen ? (
-                  <div className="absolute bottom-[calc(100%+0.75rem)] left-0 z-20 max-w-full overflow-hidden rounded-lg shadow-2xl">
-                    <EmojiPicker
-                      height={360}
-                      width={320}
-                      lazyLoadEmojis
-                      previewConfig={{ showPreview: false }}
-                      onEmojiClick={(emojiData: { emoji: string }) => addEmojiToMessage(emojiData.emoji)}
-                    />
-                  </div>
-                ) : null}
-
-                {emojiBursts.length ? (
-                  <div className="pointer-events-none absolute bottom-16 left-0 right-0 z-10 flex justify-center gap-2">
-                    {emojiBursts.map((burst) => (
-                      <span key={burst.id} className="emoji-burst text-4xl">
-                        {burst.emoji}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
-                  {quickEmojiPack.map((emoji) => (
-                    <button
-                      key={emoji}
-                      className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md border text-lg transition hover:scale-105", theme.softButton)}
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => handleQuickEmojiClick(emoji)}
-                      disabled={chatSaving}
-                      title={`Send ${emoji}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-
-                <form className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2" onSubmit={handleSendMessage}>
-                  <button className={iconButtonClass} title="Emoji picker" type="button" onClick={() => setEmojiOpen((isOpen) => !isOpen)}>
-                    <Sparkles size={18} />
-                  </button>
-                  <input
-                    className={inputClass}
-                    value={chatInput}
-                    onChange={(event) => setChatInput(event.target.value)}
-                    placeholder="Message"
-                    maxLength={500}
-                    aria-label="Chat message"
-                  />
-                  <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
-                    {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-                  </button>
-                </form>
-              </div>
-            </aside>
+            <ChatPanel
+              viewer={viewer}
+              theme={theme}
+              panelClass={panelClass}
+              inputClass={inputClass}
+              iconButtonClass={iconButtonClass}
+              messages={visibleMessages}
+              chatInput={chatInput}
+              chatSaving={chatSaving}
+              chatSavesToDb={chatSavesToDb}
+              emojiOpen={emojiOpen}
+              emojiBursts={emojiBursts}
+              quickEmojiPack={quickEmojiPack}
+              hasMoreMessages={hasMoreMessages}
+              loadingOlderMessages={loadingOlderMessages}
+              chatScrollRef={chatScrollRef}
+              chatEndRef={chatEndRef}
+              onChatInputChange={setChatInput}
+              onChatSavesToDbChange={setChatSavesToDb}
+              onEmojiOpenChange={setEmojiOpen}
+              onEmojiClick={addEmojiToMessage}
+              onQuickEmojiClick={handleQuickEmojiClick}
+              onSendMessage={handleSendMessage}
+              onClearChat={() => void clearChatMessages()}
+              onLoadOlderMessages={() => void loadOlderMessages()}
+              onChatScroll={handleChatScroll}
+            />
           </section>
         </div>
       </div>

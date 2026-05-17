@@ -8,7 +8,7 @@ export default async function Home() {
   const session = await auth();
 
   if (session?.user) {
-    redirect("/rooms");
+    redirect("/room/private");
   }
 
   return <AuthForm />;

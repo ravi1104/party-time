@@ -27,7 +27,7 @@ export function AuthForm() {
         throw new Error("Username or password is incorrect.");
       }
 
-      router.push("/rooms");
+      router.push("/room/private");
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Something went wrong.");
     } finally {
