@@ -45,12 +45,18 @@ app.prepare().then(() => {
     nextSocket(new Error("Unauthorized"));
   });
 
-  async function emitPresence(roomId) {
+  async function getPresence(roomId) {
     const sockets = await io.in(`room:${roomId}`).fetchSockets();
     const users = sockets.map((roomSocket) => ({
       id: roomSocket.id,
       name: String(roomSocket.data.userName ?? "Guest").slice(0, 80),
     }));
+
+    return { sockets, users };
+  }
+
+  async function emitPresence(roomId) {
+    const { sockets, users } = await getPresence(roomId);
 
     io.in(`room:${roomId}`).emit("presence:count", { roomId, count: sockets.length, users });
   }
@@ -118,8 +124,30 @@ app.prepare().then(() => {
       });
     });
 
+    socket.on("room:reaction", (payload = {}) => {
+      const roomId = normalizeRoomId(payload.roomId ?? activeRoomId);
+      const emoji = String(payload.emoji ?? "").slice(0, 16);
+      const messageId = String(payload.messageId ?? "").slice(0, 128);
+
+      if (!roomId || !emoji || !messageId) {
+        return;
+      }
+
+      socket.to(`room:${roomId}`).emit("room:reaction", {
+        emoji,
+        messageId,
+        sourceId: payload.sourceId ?? socket.id,
+      });
+    });
+
     socket.on("disconnect", async () => {
       if (activeRoomId) {
+        const { sockets } = await getPresence(activeRoomId);
+        io.in(`room:${activeRoomId}`).emit("presence:left", {
+          roomId: activeRoomId,
+          userName: socket.data.userName,
+          count: sockets.length,
+        });
         await emitPresence(activeRoomId);
       }
     });

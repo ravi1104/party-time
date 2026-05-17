@@ -2,12 +2,21 @@ import { z } from "zod";
 
 export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio"]);
 
+export const roomMessageReactionSchema = z.object({
+  id: z.string().min(1),
+  emoji: z.string().trim().min(1).max(16),
+  authorName: z.string().min(1),
+  authorEmail: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+
 export const roomMessageSchema = z.object({
   id: z.string().min(1),
   authorName: z.string().min(1),
   authorEmail: z.string().nullable(),
   text: z.string().min(1).max(500),
   createdAt: z.string().datetime(),
+  reactions: z.array(roomMessageReactionSchema).max(20).default([]),
 });
 
 export const roomPlaylistTrackSchema = z.object({
@@ -77,6 +86,12 @@ export const createRoomMessageSchema = z.object({
     .max(500, "Message must be 500 characters or fewer."),
 });
 
+export const createRoomMessageReactionSchema = z.object({
+  messageId: z.string().min(1),
+  emoji: z.string().trim().min(1, "Reaction cannot be empty.").max(16, "Reaction is too long."),
+  remove: z.boolean().optional().default(false),
+});
+
 export const createRoomSchema = z.object({
   name: z
     .string()
@@ -92,6 +107,7 @@ export const createRoomSchema = z.object({
 });
 
 export type RoomTheme = z.infer<typeof roomThemeSchema>;
+export type RoomMessageReaction = z.infer<typeof roomMessageReactionSchema>;
 export type RoomMessage = z.infer<typeof roomMessageSchema>;
 export type RoomPlaylist = z.infer<typeof roomPlaylistSchema>;
 export type RoomPlaylistTrack = z.infer<typeof roomPlaylistTrackSchema>;
@@ -99,4 +115,5 @@ export type RoomHistoryItem = z.infer<typeof roomHistoryItemSchema>;
 export type RoomDetails = z.infer<typeof roomDetailsSchema>;
 export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
 export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;
+export type CreateRoomMessageReactionInput = z.infer<typeof createRoomMessageReactionSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;

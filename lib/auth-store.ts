@@ -6,7 +6,14 @@ import { registerSchema, type AppAgeGroup, type AppRole, type RegisterInput, typ
 
 const authUsersCollectionName = "auth_users";
 
-let authUsersCollectionPromise: Promise<Collection<StoredUser>> | null = null;
+const inMemoryAuthUsers = new Map<string, StoredUser>();
+const inMemoryAuthUsersByEmail = new Map<string, StoredUser>();
+
+type AuthUserStore =
+  | { mode: "mongo"; collection: Collection<StoredUser> }
+  | { mode: "memory"; users: Map<string, StoredUser>; usersByEmail: Map<string, StoredUser> };
+
+let authUsersStorePromise: Promise<AuthUserStore> | null = null;
 
 export interface SafeUser {
   id: string;
@@ -48,33 +55,49 @@ function normalizeUsername(username: string) {
   return username.trim().toLowerCase();
 }
 
-async function getAuthUsersCollection() {
-  if (!authUsersCollectionPromise) {
-    authUsersCollectionPromise = (async () => {
-      const db = await getMongoDb();
-      const collection = db.collection<StoredUser>(authUsersCollectionName);
+async function getAuthUsersStore() {
+  if (!authUsersStorePromise) {
+    authUsersStorePromise = (async () => {
+      try {
+        const db = await getMongoDb();
+        const collection = db.collection<StoredUser>(authUsersCollectionName);
 
-      await collection.createIndex({ username: 1 }, { unique: true, name: "unique_auth_username" });
-      await collection.createIndex({ email: 1 }, { unique: true, name: "unique_auth_email" });
-      await collection.createIndex({ guardianEmail: 1 }, { name: "guardian_lookup" });
+        await collection.createIndex({ username: 1 }, { unique: true, name: "unique_auth_username" });
+        await collection.createIndex({ email: 1 }, { unique: true, name: "unique_auth_email" });
+        await collection.createIndex({ guardianEmail: 1 }, { name: "guardian_lookup" });
 
-      return collection;
+        return { mode: "mongo", collection } as const;
+      } catch (error) {
+        console.warn("MongoDB auth unavailable, using in-memory auth store for local development.", error);
+        return { mode: "memory", users: inMemoryAuthUsers, usersByEmail: inMemoryAuthUsersByEmail } as const;
+      }
     })();
   }
 
-  return authUsersCollectionPromise;
+  return authUsersStorePromise;
 }
 
 export async function listUsers() {
-  const collection = await getAuthUsersCollection();
-  const users = await collection.find({}, { projection: { _id: 0 } }).toArray();
+  const store = await getAuthUsersStore();
+
+  if (store.mode === "memory") {
+    return userStoreSchema.parse({ users: Array.from(store.users.values()) }).users;
+  }
+
+  const users = await store.collection.find({}, { projection: { _id: 0 } }).toArray();
   return userStoreSchema.parse({ users }).users;
 }
 
 export async function findUserByUsername(username: string) {
   const normalizedUsername = normalizeUsername(username);
-  const collection = await getAuthUsersCollection();
-  const user = await collection.findOne(
+  const store = await getAuthUsersStore();
+
+  if (store.mode === "memory") {
+    const user = store.users.get(normalizedUsername) ?? null;
+    return user ? userStoreSchema.parse({ users: [user] }).users[0] : null;
+  }
+
+  const user = await store.collection.findOne(
     { username: normalizedUsername },
     { projection: { _id: 0 } }
   );
@@ -100,11 +123,12 @@ export async function verifyUserCredentials(username: string, password: string) 
 export async function createUser(payload: RegisterInput) {
   const parsed = registerSchema.parse(payload);
   const normalizedUsername = normalizeUsername(parsed.username);
-  const collection = await getAuthUsersCollection();
-  const existingUser = await collection.findOne(
-    { username: normalizedUsername },
-    { projection: { _id: 0 } }
-  );
+  const store = await getAuthUsersStore();
+
+  const existingUser =
+    store.mode === "memory"
+      ? store.users.get(normalizedUsername)
+      : await store.collection.findOne({ username: normalizedUsername }, { projection: { _id: 0 } });
 
   if (existingUser) {
     throw new Error("An account already exists for that username.");
@@ -113,10 +137,10 @@ export async function createUser(payload: RegisterInput) {
   const guardianEmail = parsed.guardianEmail || null;
 
   if (guardianEmail) {
-    const guardianUser = await collection.findOne(
-      { email: guardianEmail },
-      { projection: { _id: 0 } }
-    );
+    const guardianUser =
+      store.mode === "memory"
+        ? store.usersByEmail.get(guardianEmail)
+        : await store.collection.findOne({ email: guardianEmail }, { projection: { _id: 0 } });
 
     if (!guardianUser) {
       throw new Error("Guardian email must belong to an existing party-time account.");
@@ -138,14 +162,24 @@ export async function createUser(payload: RegisterInput) {
     createdAt: new Date().toISOString(),
   };
 
-  await collection.insertOne(nextUser);
+  if (store.mode === "memory") {
+    store.users.set(normalizedUsername, nextUser);
+    store.usersByEmail.set(nextUser.email, nextUser);
+    return sanitizeUser(nextUser);
+  }
 
+  await store.collection.insertOne(nextUser);
   return sanitizeUser(nextUser);
 }
 
 export async function getAuthUsersCount() {
-  const collection = await getAuthUsersCollection();
-  return collection.countDocuments();
+  const store = await getAuthUsersStore();
+
+  if (store.mode === "memory") {
+    return store.users.size;
+  }
+
+  return store.collection.countDocuments();
 }
 
 export function getReadableAuthError(error: unknown) {

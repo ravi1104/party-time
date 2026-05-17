@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useState } from "react";
 import { ChevronDown, ChevronRight, ListMusic, Play, Plus, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -50,15 +51,46 @@ export function PlaylistSidebar({
   onDeletePlaylistTrack,
   onPlayHistoryItem,
 }: PlaylistSidebarProps) {
+  const [activeTab, setActiveTab] = useState<"playlists" | "history">("playlists");
+  const playlistCount = room.playlists.length;
+  const historyCount = room.youtubeHistory.length;
+
   return (
     <aside className={cn("order-2 grid content-start gap-3 p-3 lg:order-1", panelClass)}>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className={cn(
+            "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition",
+            activeTab === "playlists" ? theme.button : theme.softButton
+          )}
+          type="button"
+          onClick={() => setActiveTab("playlists")}
+          aria-pressed={activeTab === "playlists"}
+        >
+          <ListMusic size={17} />
+          Playlist
+          <span className="rounded-sm border border-current/20 px-1.5 py-0.5 text-[10px]">{playlistCount}</span>
+        </button>
+        <button
+          className={cn(
+            "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition",
+            activeTab === "history" ? theme.button : theme.softButton
+          )}
+          type="button"
+          onClick={() => setActiveTab("history")}
+          aria-pressed={activeTab === "history"}
+        >
+          <Radio size={17} />
+          History
+          <span className="rounded-sm border border-current/20 px-1.5 py-0.5 text-[10px]">{historyCount}</span>
+        </button>
+      </div>
+
+      {activeTab === "playlists" ? (
       <section className="grid gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
-            <h2 className="text-lg font-bold">Playlists</h2>
-          </div>
-          <ListMusic size={20} />
+        <div>
+          <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
+          <h2 className="text-lg font-bold">Playlists</h2>
         </div>
 
         <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={onCreatePlaylist}>
@@ -190,7 +222,9 @@ export function PlaylistSidebar({
           )}
         </div>
       </section>
+      ) : null}
 
+      {activeTab === "history" ? (
       <section className="grid gap-3 border-t border-white/10 pt-3">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -227,7 +261,7 @@ export function PlaylistSidebar({
           )}
         </div>
       </section>
+      ) : null}
     </aside>
   );
 }
-

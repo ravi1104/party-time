@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { signOut } from "next-auth/react";
-import { ListMusic, Loader2, LogOut, Music, Save, Settings, Users, Wifi, WifiOff } from "lucide-react";
+import { ListMusic, Loader2, LogOut, Music, Save, Settings, Users } from "lucide-react";
 import type { RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme, roomThemes } from "./theme";
 import type { PresenceUser } from "./types";
@@ -17,7 +17,6 @@ interface RoomHeaderProps {
   roomNameDraft: string;
   settingsOpen: boolean;
   saving: boolean;
-  connection: "connecting" | "live" | "offline";
   onlineCount: number;
   onlineUsers: PresenceUser[];
   onRoomNameDraftChange: (value: string) => void;
@@ -118,7 +117,6 @@ export function RoomHeader({
   roomNameDraft,
   settingsOpen,
   saving,
-  connection,
   onlineCount,
   onlineUsers,
   onRoomNameDraftChange,
@@ -153,10 +151,6 @@ export function RoomHeader({
         </div>
 
         <div className="relative flex flex-wrap items-center gap-2 lg:justify-end">
-          <span className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3 sm:text-sm", theme.chip)}>
-            {connection === "live" ? <Wifi size={16} /> : <WifiOff size={16} />}
-            {connection === "live" ? "Live" : connection === "connecting" ? "Connecting" : "Offline"}
-          </span>
           <span className={cn("inline-flex h-9 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-10 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
             <Users className="shrink-0" size={16} />
             <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -199,4 +193,3 @@ export function RoomHeader({
     </>
   );
 }
-

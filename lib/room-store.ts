@@ -4,11 +4,15 @@ import { getMongoDb } from "@/lib/mongodb";
 import {
   createRoomSchema,
   createRoomMessageSchema,
+  createRoomMessageReactionSchema,
   roomDetailsSchema,
+  roomMessageSchema,
   type CreateRoomInput,
   type CreateRoomMessageInput,
+  type CreateRoomMessageReactionInput,
   type RoomDetails,
   type RoomMessage,
+  type RoomMessageReaction,
   updateRoomDetailsSchema,
   type UpdateRoomDetailsInput,
 } from "@/lib/room-schema";
@@ -159,7 +163,7 @@ async function getRoomMessages(store: RoomStore, roomId: string, options: { befo
 }
 
 async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
-  const messages = await getRoomMessages(store, room.id, { limit: 40 });
+  const messages = await getRoomMessages(store, room.id, { limit: 30 });
   return roomDetailsSchema.parse({ ...room, messages });
 }
 
@@ -241,7 +245,7 @@ export async function listRoomMessages(
   const id = normalizeRoomId(roomId);
   const store = await getRoomStore();
   await ensureRoom(id);
-  const limit = Math.min(Math.max(Math.floor(options.limit ?? 40), 1), 80);
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? 30), 1), 80);
   const messages = await getRoomMessages(store, id, {
     before: options.before ?? undefined,
     limit: limit + 1,
@@ -395,6 +399,7 @@ export async function addRoomMessage(
     authorEmail: actor.email ?? null,
     text: payload.text,
     createdAt: now,
+    reactions: [],
   };
 
   if (store.mode === "memory") {
@@ -423,6 +428,102 @@ export async function addRoomMessage(
       $inc: { revision: 1 },
       $set: {
         positionSeconds: getLivePositionSeconds(current, Date.parse(now)),
+        updatedAt: now,
+        updatedByName: actor.name ?? "Someone",
+        updatedByEmail: actor.email ?? null,
+      },
+    },
+    { returnDocument: "after", projection: { _id: 0 } }
+  );
+
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
+}
+
+function upsertMessageReaction(
+  message: RoomMessage,
+  input: CreateRoomMessageReactionInput,
+  actor: RoomActor,
+  now: string
+) {
+  const actorEmail = actor.email ?? null;
+  const actorName = actor.name ?? "Guest";
+  const existingReactions = message.reactions ?? [];
+  const isActorReaction = (item: RoomMessageReaction) =>
+    actorEmail ? item.authorEmail === actorEmail : item.authorName === actorName;
+
+  if (input.remove) {
+    const reactions = existingReactions.filter((item) => !(isActorReaction(item) && item.emoji === input.emoji));
+    return roomMessageSchema.parse({ ...message, reactions });
+  }
+
+  const reaction: RoomMessageReaction = {
+    id: crypto.randomUUID(),
+    emoji: input.emoji,
+    authorName: actorName,
+    authorEmail: actorEmail,
+    createdAt: now,
+  };
+  const reactions = [
+    ...existingReactions.filter((item) => !isActorReaction(item)),
+    reaction,
+  ].slice(-20);
+
+  return roomMessageSchema.parse({ ...message, reactions });
+}
+
+export async function addRoomMessageReaction(
+  roomId: string,
+  input: CreateRoomMessageReactionInput,
+  actor: RoomActor
+) {
+  const id = normalizeRoomId(roomId);
+  const payload = createRoomMessageReactionSchema.parse(input);
+  const store = await getRoomStore();
+  const now = new Date().toISOString();
+  const current = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    const messages = store.messages.get(id) ?? current.messages;
+    const messageIndex = messages.findIndex((message) => message.id === payload.messageId);
+
+    if (messageIndex < 0) {
+      throw new Error("Message was not found.");
+    }
+
+    const nextMessages = [...messages];
+    nextMessages[messageIndex] = upsertMessageReaction(nextMessages[messageIndex], payload, actor, now);
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      revision: current.revision + 1,
+      updatedAt: now,
+      updatedByName: actor.name ?? "Someone",
+      updatedByEmail: actor.email ?? null,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    store.messages.set(id, nextMessages);
+    return attachRoomMessages(store, nextRoom);
+  }
+
+  const message = await store.messagesCollection.findOne(
+    { roomId: id, id: payload.messageId },
+    { projection: { _id: 0, roomId: 0 } }
+  );
+
+  if (!message) {
+    throw new Error("Message was not found.");
+  }
+
+  const nextMessage = upsertMessageReaction(roomMessageSchema.parse(message), payload, actor, now);
+  await store.messagesCollection.updateOne(
+    { roomId: id, id: payload.messageId },
+    { $set: { reactions: nextMessage.reactions } }
+  );
+  const room = await store.collection.findOneAndUpdate(
+    { id },
+    {
+      $inc: { revision: 1 },
+      $set: {
         updatedAt: now,
         updatedByName: actor.name ?? "Someone",
         updatedByEmail: actor.email ?? null,

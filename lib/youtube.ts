@@ -3,10 +3,66 @@ function cleanVideoId(value: string) {
   return match?.[0] ?? "";
 }
 
+const EMBED_URL_PREFIX = "embed:";
+
+function isSafeEmbedUrl(url: URL) {
+  return ["http:", "https:"].includes(url.protocol);
+}
+
+export function extractIframeSrc(value: string) {
+  const trimmed = value.trim();
+
+  if (!/^<iframe[\s>]/i.test(trimmed)) {
+    return "";
+  }
+
+  const srcMatch = trimmed.match(/\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+  const src = (srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3] ?? "").trim();
+
+  if (!src) {
+    return "";
+  }
+
+  try {
+    const url = new URL(src);
+    return isSafeEmbedUrl(url) ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
+export function normalizeEmbedUrl(value: string) {
+  const iframeSrc = extractIframeSrc(value);
+  const candidate = iframeSrc || value.trim();
+
+  if (!candidate || candidate.startsWith("<")) {
+    return "";
+  }
+
+  try {
+    const url = new URL(candidate);
+    return isSafeEmbedUrl(url) ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
+export function toStoredEmbedUrl(url: string) {
+  return `${EMBED_URL_PREFIX}${url}`;
+}
+
+export function getStoredEmbedUrl(value: string) {
+  return value.startsWith(EMBED_URL_PREFIX) ? value.slice(EMBED_URL_PREFIX.length) : "";
+}
+
 export function extractYouTubeVideoId(value: string) {
   const trimmed = value.trim();
 
   if (!trimmed) {
+    return "";
+  }
+
+  if (getStoredEmbedUrl(trimmed)) {
     return "";
   }
 

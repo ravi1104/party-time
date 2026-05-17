@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import type { ScreenEmoji } from "./types";
+import { cn } from "./theme";
 
 interface ScreenEmojiLayerProps {
   emojis: ScreenEmoji[];
@@ -14,26 +15,38 @@ export function ScreenEmojiLayer({ emojis }: ScreenEmojiLayerProps) {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="true">
-      {emojis.map((item) => (
-        <span
-          key={item.id}
-          className="screen-party-emoji"
-          style={
-            {
-              left: `${item.left}%`,
-              top: `${item.top}%`,
-              fontSize: `${item.size}px`,
-              animationDelay: `${item.delay}s`,
-              animationDuration: `${item.duration}s`,
-              "--emoji-drift": `${item.drift}px`,
-              "--emoji-spin": `${item.spin}deg`,
-            } as CSSProperties
-          }
-        >
-          {item.emoji}
-        </span>
-      ))}
+      {emojis.map((item) => {
+        const animation = item.animation ?? "zigzag";
+
+        return (
+          <span
+            key={item.id}
+            className={cn(
+              "screen-party-emoji",
+              item.variant === "projectile" && "screen-party-emoji-projectile",
+              (item.variant !== "projectile" || animation === "explode" || animation === "meteor") &&
+                `screen-party-emoji-${animation}`
+            )}
+            style={
+              {
+                left: `${item.left}%`,
+                top: `${item.top}%`,
+                "--emoji-start-left": `${item.startLeft ?? item.left}%`,
+                "--emoji-start-top": `${item.startTop ?? item.top}%`,
+                "--emoji-start-x": `${(item.startLeft ?? item.left) - item.left}vw`,
+                "--emoji-start-y": `${(item.startTop ?? item.top) - item.top}vh`,
+                fontSize: `${item.size}px`,
+                animationDelay: `${item.delay}s`,
+                animationDuration: `${item.duration}s`,
+                "--emoji-drift": `${item.drift}px`,
+                "--emoji-spin": `${item.spin}deg`,
+              } as CSSProperties
+            }
+          >
+            {item.emoji}
+          </span>
+        );
+      })}
     </div>
   );
 }
-

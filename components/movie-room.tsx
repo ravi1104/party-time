@@ -10,7 +10,7 @@ import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { cn, roomThemes } from "@/components/movie-room/theme";
 import type { PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
-import { extractYouTubeVideoId, getYouTubeWatchUrl } from "@/lib/youtube";
+import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
 
 type RoomPatch = Partial<
   Pick<
@@ -118,10 +118,10 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
   return Array.from(messagesById.values()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
-const quickEmojiPack = ["💃", "🕺", "💋", "😘", "✨", "❤️", "🔥", "🎉", "🥳"];
-function isQuickEmoji(text: string) {
-  return quickEmojiPack.includes(text.trim());
-}
+const quickEmojiPack = ["💙", "💃", "🕺", "💋", "😘", "✨", "🔥", "🎉", "🥳", "😂", "😍", "🤩", "🙌", "🫶", "😎"];
+const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
+
+type EmojiPartyAnimation = (typeof emojiPartyAnimations)[number];
 
 function buildYoutubeHistory(currentHistory: RoomHistoryItem[], item: Omit<RoomHistoryItem, "id" | "playedAt">) {
   const nextItem: RoomHistoryItem = {
@@ -153,12 +153,63 @@ async function fetchYouTubeTitle(url: string, videoId: string) {
   return `YouTube ${videoId}`;
 }
 
+function getCurrentTrackTitle(room: RoomDetails) {
+  if (room.activePlaylistId && room.activeTrackIndex !== null) {
+    const playlist = room.playlists.find((item) => item.id === room.activePlaylistId);
+    const track = playlist?.tracks[room.activeTrackIndex];
+
+    if (track?.title) {
+      return track.title;
+    }
+  }
+
+  return room.youtubeHistory[0]?.title || (getStoredEmbedUrl(room.youtubeUrl) ? "an embed" : "the current video");
+}
+
+function getRoomActivityNotice(action: string, room: RoomDetails) {
+  const actorName = room.updatedByName || "Someone";
+  const trackTitle = getCurrentTrackTitle(room);
+
+  switch (action) {
+    case "play":
+    case "playlist-play":
+    case "history-play":
+      return `${actorName} played ${trackTitle}.`;
+    case "pause":
+      return `${actorName} paused ${trackTitle}.`;
+    case "load":
+      return `${actorName} loaded ${trackTitle}.`;
+    case "ended":
+      return `${trackTitle} ended.`;
+    case "seek":
+      return `${actorName} jumped to a new position.`;
+    case "sync":
+      return `${actorName} synced playback.`;
+    case "rename":
+      return `${actorName} renamed the room to ${room.name}.`;
+    case "theme":
+      return `${actorName} changed the room theme.`;
+    case "playlist-create":
+      return `${actorName} created a playlist.`;
+    case "playlist-track-add":
+      return `${actorName} added a song to the playlist.`;
+    case "playlist-delete":
+      return `${actorName} deleted a playlist.`;
+    case "playlist-track-delete":
+      return `${actorName} removed a song from the playlist.`;
+    default:
+      return "";
+  }
+}
+
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
+  const initialEmbedUrl = getStoredEmbedUrl(initialRoom.youtubeUrl);
   const [room, setRoom] = useState(initialRoom);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
   const [linkInput, setLinkInput] = useState(
-    initialRoom.youtubeUrl || getYouTubeWatchUrl(initialRoom.youtubeVideoId)
+    initialEmbedUrl || initialRoom.youtubeUrl || getYouTubeWatchUrl(initialRoom.youtubeVideoId)
   );
+  const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [connection, setConnection] = useState<"connecting" | "live" | "offline">("connecting");
   const [onlineCount, setOnlineCount] = useState(1);
@@ -175,15 +226,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [expandedPlaylistId, setExpandedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [playlistTrackInput, setPlaylistTrackInput] = useState("");
-  const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages);
-  const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length >= 40);
+  const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
+  const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string }>>([]);
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
-  const [chatSavesToDb, setChatSavesToDb] = useState(true);
+  const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
+  const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
+  const hasSeenPresenceCountRef = useRef(false);
+  const lastPresenceCountRef = useRef(1);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const loadedVideoIdRef = useRef("");
   const suppressPlayerEventsRef = useRef(false);
@@ -227,7 +281,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     () => room.playlists.find((playlist) => playlist.id === expandedPlaylistId) ?? null,
     [expandedPlaylistId, room.playlists]
   );
-  const currentPlayableUrl = room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId);
+  const embedUrl = getStoredEmbedUrl(room.youtubeUrl);
+  const currentPlayableUrl = embedUrl || room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId);
+
+  const destroyYouTubePlayer = useCallback(() => {
+    try {
+      playerRef.current?.destroy();
+    } catch {
+      // The YouTube iframe API can throw during rapid mount swaps.
+    }
+
+    playerRef.current = null;
+    loadedVideoIdRef.current = "";
+    setPlayerReady(false);
+  }, []);
 
   useEffect(() => {
     roomRef.current = room;
@@ -242,8 +309,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, [room.name]);
 
   useEffect(() => {
-    setLinkInput(room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId));
-  }, [room.youtubeUrl, room.youtubeVideoId]);
+    setLinkInput(embedUrl || room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId));
+    setMediaInputMode(embedUrl ? "embed" : "youtube");
+  }, [embedUrl, room.youtubeUrl, room.youtubeVideoId]);
+
+  useEffect(() => {
+    if (embedUrl && playerRef.current) {
+      destroyYouTubePlayer();
+    }
+  }, [destroyYouTubePlayer, embedUrl]);
 
   useEffect(() => {
     setPlaylistTrackInput((currentValue) => (currentValue.trim() || !currentPlayableUrl ? currentValue : currentPlayableUrl));
@@ -252,6 +326,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     setLocalVolume(room.volume);
   }, [room.volume]);
+
+  useEffect(() => {
+    if (typeof Notification !== "undefined") {
+      setNotificationsPermission(Notification.permission);
+      if (Notification.permission === "default") {
+        setNotificationPromptOpen(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!initialChatScrollRef.current) {
@@ -289,6 +372,43 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setRoom((currentRoom) => (nextRoom.revision >= currentRoom.revision ? nextRoom : currentRoom));
   }, []);
 
+  const requestNotifications = useCallback(async () => {
+    if (typeof Notification === "undefined") {
+      return;
+    }
+
+    const permission = await Notification.requestPermission();
+    setNotificationsPermission(permission);
+    setNotificationPromptOpen(false);
+  }, []);
+
+  const notifyRoomEvent = useCallback((title: string, message: string) => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
+      return;
+    }
+
+    try {
+      new Notification(title, {
+        body: message,
+      });
+    } catch {
+      // ignore notification failures on unsupported browsers
+    }
+  }, []);
+
+  const addLocalChatNotice = useCallback((text: string) => {
+    const notice: RoomMessage = {
+      id: makeLocalId("local-notice"),
+      authorName: "Room",
+      authorEmail: null,
+      text,
+      createdAt: new Date().toISOString(),
+      reactions: [],
+    };
+
+    setChatMessages((currentMessages) => mergeMessages(currentMessages, [notice]));
+  }, []);
+
   const patchRoom = useCallback(
     async (patch: RoomPatch, action = "update") => {
       setSaving(true);
@@ -310,6 +430,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
 
         setRoom(data.room);
+        const notice = getRoomActivityNotice(action, data.room);
+
+        if (notice) {
+          addLocalChatNotice(notice);
+        }
+
         socketRef.current?.emit("room:update", {
           roomId,
           room: data.room,
@@ -324,7 +450,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         setSaving(false);
       }
     },
-    [roomId]
+    [addLocalChatNotice, roomId]
   );
 
   const pauseIfLastViewerIsLeaving = useCallback(() => {
@@ -364,7 +490,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     try {
       const params = new URLSearchParams({
-        limit: "40",
+        limit: "30",
         before: firstMessage.createdAt,
       });
       const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`);
@@ -379,8 +505,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
 
       chatShouldStickRef.current = false;
-      setHasMoreMessages(Boolean(data.hasMore));
       setChatMessages((currentMessages) => mergeMessages(data.messages ?? [], currentMessages));
+      setHasMoreMessages(Boolean(data.hasMore));
 
       window.requestAnimationFrame(() => {
         if (scrollElement) {
@@ -597,15 +723,45 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setConnection("offline");
     });
 
+    socket.on("presence:joined", (payload: { userName?: string }) => {
+      const userName = String(payload.userName ?? "Someone");
+
+      addLocalChatNotice(`${userName} joined the room.`);
+
+      if (document.hidden && Notification.permission === "granted") {
+        notifyRoomEvent(`${userName} joined`, "Tap to return to the room.");
+      }
+    });
+
+    socket.on("presence:left", (payload: { userName?: string; count?: number }) => {
+      const userName = String(payload.userName ?? "Someone");
+      const remainingCount = Math.max(0, payload.count ?? 0);
+
+      addLocalChatNotice(`${userName} left the room.`);
+
+      if (document.hidden && Notification.permission === "granted") {
+        notifyRoomEvent(`${userName} left`, remainingCount === 1 ? "You are the only one left in the room." : `${remainingCount} people are still in the room.`);
+      }
+    });
+
     socket.on("presence:count", (payload: { count?: number; users?: PresenceUser[] }) => {
       const users = payload.users?.length ? payload.users : [{ id: "self", name: viewer?.name || "You" }];
+      const nextCount = Math.max(1, payload.count ?? users.length);
 
-      setOnlineCount(Math.max(1, payload.count ?? users.length));
+      hasSeenPresenceCountRef.current = true;
+      lastPresenceCountRef.current = nextCount;
+      setOnlineCount(nextCount);
       setOnlineUsers(users);
     });
 
-    socket.on("room:state", (payload: { room?: RoomDetails }) => {
+    socket.on("room:state", (payload: { room?: RoomDetails; action?: string }) => {
       if (payload.room) {
+        const notice = getRoomActivityNotice(payload.action ?? "update", payload.room);
+
+        if (notice) {
+          addLocalChatNotice(notice);
+        }
+
         acceptRoom(payload.room);
       }
     });
@@ -617,6 +773,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           setHasMoreMessages(false);
         }
 
+        if (document.hidden && Notification.permission === "granted") {
+          const lastMessage = payload.room.messages[payload.room.messages.length - 1];
+
+          if (lastMessage && lastMessage.authorEmail !== viewer?.email) {
+            notifyRoomEvent(`${lastMessage.authorName}`, lastMessage.text.slice(0, 80));
+          }
+        }
+
         acceptRoom(payload.room);
       }
     });
@@ -624,7 +788,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     socket.on("room:emoji", (payload: { emoji?: string; sourceId?: string }) => {
       const emoji = payload.emoji ?? "";
 
-      if (payload.sourceId !== clientIdRef.current && isQuickEmoji(emoji)) {
+      if (payload.sourceId !== clientIdRef.current && emoji) {
         launchEmojiParty(emoji);
       }
     });
@@ -634,7 +798,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [acceptRoom, pauseIfLastViewerIsLeaving, roomId, viewer?.name]);
+  }, [acceptRoom, addLocalChatNotice, pauseIfLastViewerIsLeaving, roomId, viewer?.name, viewer?.email, notifyRoomEvent]);
 
   useEffect(() => {
     window.addEventListener("pagehide", pauseIfLastViewerIsLeaving);
@@ -797,10 +961,33 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   async function handleLoadLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (mediaInputMode === "embed") {
+      const embedInputUrl = normalizeEmbedUrl(linkInput);
+
+      if (!embedInputUrl) {
+        setError("Please paste a valid iframe embed or direct embed URL.");
+        return;
+      }
+
+      destroyYouTubePlayer();
+      await patchRoom(
+        {
+          youtubeUrl: toStoredEmbedUrl(embedInputUrl),
+          isPlaying: false,
+          positionSeconds: 0,
+          activePlaylistId: null,
+          activeTrackIndex: null,
+        },
+        "load"
+      );
+      return;
+    }
+
     const videoId = extractYouTubeVideoId(linkInput);
 
     if (!videoId) {
-      setError("Please paste a valid YouTube link.");
+      setError("Please paste a valid YouTube link, or switch to Embed mode for iframe code.");
       return;
     }
 
@@ -932,27 +1119,132 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   function launchEmojiParty(emoji: string) {
     const partyId = makeLocalId("party");
-    const icons = Array.from({ length: 29 }, (_, index) => {
-      const isCenterHero = index === 0;
-      const isHero = isCenterHero || index % 5 === 0;
+    const animation: EmojiPartyAnimation = emojiPartyAnimations[Math.floor(Math.random() * emojiPartyAnimations.length)];
+    const burstCenterLeft = animation === "meteor" ? 52 : 50;
+    const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : 50;
+    const projectile = {
+      id: `${partyId}-projectile`,
+      emoji,
+      left: burstCenterLeft,
+      top: animation === "explode" ? 18 : burstCenterTop,
+      startLeft: burstCenterLeft,
+      startTop: animation === "explode" ? 78 : burstCenterTop,
+      variant: "projectile" as const,
+      animation,
+      delay: 0,
+      duration: animation === "explode" ? 1.15 : 1.35,
+      size: animation === "meteor" ? 76 : 92,
+      drift: 0,
+      spin: 0,
+    };
+    const buildFragment = (index: number): ScreenEmoji => {
+      const isHero = index % 8 === 0;
+      const angle = (index / 96) * Math.PI * 2;
+      const ring = index % 3;
+      const wave = index % 2 === 0 ? 1 : -1;
+      const baseSize = isHero ? 34 + Math.random() * 26 : 17 + Math.random() * 18;
+
+      if (animation === "explode") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: Math.max(4, Math.min(96, 50 + Math.cos(angle) * (20 + Math.random() * 44))),
+          top: Math.max(4, Math.min(76, 24 + Math.sin(angle) * (16 + Math.random() * 36))),
+          startLeft: burstCenterLeft,
+          startTop: 18,
+          variant: "fragment",
+          animation,
+          delay: 0.82 + Math.random() * 0.18,
+          duration: 2.4 + Math.random() * 1.1,
+          size: baseSize,
+          drift: Math.cos(angle) * (80 + Math.random() * 140),
+          spin: -180 + Math.random() * 360,
+        };
+      }
+
+      if (animation === "fountain") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 8 + Math.random() * 84,
+          top: 6 + Math.random() * 54,
+          startLeft: 50 + (Math.random() - 0.5) * 10,
+          startTop: 82,
+          variant: "fragment",
+          animation,
+          delay: 0.2 + Math.random() * 0.42,
+          duration: 2.9 + Math.random() * 1.2,
+          size: baseSize,
+          drift: -120 + Math.random() * 240,
+          spin: -180 + Math.random() * 360,
+        };
+      }
+
+      if (animation === "spiral") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 50 + Math.cos(angle) * (8 + ring * 12 + Math.random() * 16),
+          top: 48 + Math.sin(angle) * (8 + ring * 10 + Math.random() * 14),
+          startLeft: burstCenterLeft,
+          startTop: burstCenterTop,
+          variant: "fragment",
+          animation,
+          delay: 0.44 + index * 0.006,
+          duration: 2.7 + Math.random() * 1.1,
+          size: baseSize,
+          drift: 72 + ring * 34,
+          spin: 220 + Math.random() * 320,
+        };
+      }
+
+      if (animation === "meteor") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 2 + Math.random() * 96,
+          top: 20 + Math.random() * 76,
+          startLeft: 82 + Math.random() * 22,
+          startTop: -10 - Math.random() * 24,
+          variant: "fragment",
+          animation,
+          delay: 0.22 + Math.random() * 0.72,
+          duration: 1.9 + Math.random() * 0.95,
+          size: baseSize,
+          drift: -90 + Math.random() * 180,
+          spin: -130 + Math.random() * 260,
+        };
+      }
 
       return {
         id: `${partyId}-${index}`,
         emoji,
-        left: isCenterHero ? 50 : 4 + Math.random() * 92,
-        top: isCenterHero ? 48 : 8 + Math.random() * 78,
-        delay: isCenterHero ? 0 : Math.random() * 0.42,
-        duration: isCenterHero ? 2.6 : 1.8 + Math.random() * 1.1,
-        size: isCenterHero ? 82 : isHero ? 32 + Math.random() * 22 : 18 + Math.random() * 18,
-        drift: isCenterHero ? 0 : -70 + Math.random() * 140,
-        spin: isCenterHero ? 0 : -28 + Math.random() * 56,
+        left: 3 + Math.random() * 94,
+        top: 4 + Math.random() * 88,
+        startLeft: burstCenterLeft,
+        startTop: burstCenterTop,
+        variant: "fragment",
+        animation,
+        delay: 1.04 + Math.random() * 0.24,
+        duration: 2.7 + Math.random() * 1.5,
+        size: baseSize,
+        drift: wave * (48 + Math.random() * 132),
+        spin: -120 + Math.random() * 240,
       };
-    });
+    };
+    const icons = Array.from({ length: animation === "meteor" ? 82 : 96 }, (_, index) => buildFragment(index));
 
-    setScreenEmojis((currentIcons) => [...currentIcons.slice(-60), ...icons]);
+    // Add a few quick pop bursts to amplify the effect
+    const burstIds = Array.from({ length: 10 }, () => ({ id: makeLocalId("emoji"), emoji }));
+    setEmojiBursts((currentBursts) => [...currentBursts.slice(-12), ...burstIds]);
+    window.setTimeout(() => {
+      setEmojiBursts((currentBursts) => currentBursts.filter((b) => !burstIds.find((bb) => bb.id === b.id)));
+    }, 1400);
+
+    setScreenEmojis((currentIcons) => [...currentIcons.slice(-160), projectile, ...icons]);
     window.setTimeout(() => {
       setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
-    }, 3400);
+    }, 4800);
   }
 
   function addEmojiToMessage(emoji: string, animated = false) {
@@ -976,43 +1268,50 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     });
   }
 
-  async function sendChatText(
-    nextText: string,
-    options: { animateEmoji?: string; broadcastEmoji?: boolean } = {}
-  ) {
+  async function handleReactEmoji(messageId: string, emoji: string, remove = false) {
+    if (!remove) {
+      launchEmojiParty(emoji);
+    }
+
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId, emoji, remove }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        room?: RoomDetails;
+        error?: string;
+      };
+
+      if (!response.ok || !data.room) {
+        throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
+      }
+
+      setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
+      setRoom(data.room);
+      socketRef.current?.emit("room:message", {
+        roomId,
+        room: data.room,
+        sourceId: clientIdRef.current,
+        action: remove ? "reaction-remove" : "reaction",
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : remove ? "Reaction removal failed." : "Reaction failed.");
+    }
+  }
+
+  async function sendChatText(nextText: string) {
     const text = nextText.trim();
 
     if (!text) {
       return;
     }
 
-    if (options.animateEmoji) {
-      launchEmojiParty(options.animateEmoji);
-    }
-
-    if (options.broadcastEmoji && options.animateEmoji) {
-      broadcastEmojiParty(options.animateEmoji);
-    }
-
     setChatSaving(true);
     setError("");
 
     try {
-      if (!chatSavesToDb) {
-        const localMessage: RoomMessage = {
-          id: makeLocalId("local-chat"),
-          authorName: viewer?.name || "You",
-          authorEmail: viewer?.email ?? null,
-          text,
-          createdAt: new Date().toISOString(),
-        };
-
-        setChatInput("");
-        setEmojiOpen(false);
-        setChatMessages((currentMessages) => mergeMessages(currentMessages, [localMessage]));
-        return;
-      }
-
       const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1045,50 +1344,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = chatInput.trim();
-
-    await sendChatText(
-      text,
-      isQuickEmoji(text) ? { animateEmoji: text, broadcastEmoji: true } : {}
-    );
+    await sendChatText(chatInput);
   }
 
   function handleQuickEmojiClick(emoji: string) {
-    void sendChatText(emoji, { animateEmoji: emoji, broadcastEmoji: true });
-  }
-
-  async function clearChatMessages() {
-    setChatSaving(true);
-    setError("");
-
-    try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
-        method: "DELETE",
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        room?: RoomDetails;
-        error?: string;
-      };
-
-      if (!response.ok || !data.room) {
-        throw new Error(data.error ?? "Chat clear failed.");
-      }
-
-      chatShouldStickRef.current = true;
-      setChatMessages([]);
-      setHasMoreMessages(false);
-      setRoom(data.room);
-      socketRef.current?.emit("room:message", {
-        roomId,
-        room: data.room,
-        sourceId: clientIdRef.current,
-        action: "clear-chat",
-      });
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Chat clear failed.");
-    } finally {
-      setChatSaving(false);
-    }
+    launchEmojiParty(emoji);
+    broadcastEmojiParty(emoji);
   }
 
   function commitVolume(nextVolume = localVolume) {
@@ -1109,7 +1370,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomNameDraft={roomNameDraft}
           settingsOpen={settingsOpen}
           saving={saving}
-          connection={connection}
           onlineCount={onlineCount}
           onlineUsers={onlineUsers}
           onRoomNameDraftChange={setRoomNameDraft}
@@ -1117,6 +1377,35 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onRoomNameSubmit={handleRoomNameSubmit}
           onThemeChange={(nextTheme) => void patchRoom({ theme: nextTheme }, "theme")}
         />
+
+        {notificationPromptOpen && notificationsPermission === "default" ? (
+          <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-semibold text-slate-100">Enable room notifications</p>
+                <p className="mt-1 text-sm text-slate-400">
+                  Allow browser alerts for people joining, leaving, or sending messages while you’re away.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  className={cn("rounded-full px-4 py-2 text-sm font-semibold", theme.softButton)}
+                  type="button"
+                  onClick={requestNotifications}
+                >
+                  Enable notifications
+                </button>
+                <button
+                  className="text-sm text-slate-300 underline transition hover:text-white"
+                  type="button"
+                  onClick={() => setNotificationPromptOpen(false)}
+                >
+                  Not now
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50">
@@ -1160,6 +1449,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               playerReady={playerReady}
               localVolume={localVolume}
               playerMountRef={playerMountRef}
+              embedUrl={embedUrl}
+              mediaInputMode={mediaInputMode}
+              onMediaInputModeChange={setMediaInputMode}
               onLinkInputChange={setLinkInput}
               onLoadLink={handleLoadLink}
               onSetPlaying={handleSetPlaying}
@@ -1186,7 +1478,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               messages={visibleMessages}
               chatInput={chatInput}
               chatSaving={chatSaving}
-              chatSavesToDb={chatSavesToDb}
               emojiOpen={emojiOpen}
               emojiBursts={emojiBursts}
               quickEmojiPack={quickEmojiPack}
@@ -1195,76 +1486,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               chatScrollRef={chatScrollRef}
               chatEndRef={chatEndRef}
               onChatInputChange={setChatInput}
-              onChatSavesToDbChange={setChatSavesToDb}
               onEmojiOpenChange={setEmojiOpen}
               onEmojiClick={addEmojiToMessage}
               onQuickEmojiClick={handleQuickEmojiClick}
+              onReactEmoji={handleReactEmoji}
               onSendMessage={handleSendMessage}
-              onClearChat={() => void clearChatMessages()}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
             />
           </section>
         </div>
       </div>
-      <style jsx>{`
-        .screen-party-emoji {
-          position: absolute;
-          display: inline-grid;
-          place-items: center;
-          line-height: 1;
-          opacity: 0;
-          transform: translate(-50%, -50%) scale(0.35);
-          animation-name: emoji-ziggle;
-          animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-          animation-fill-mode: forwards;
-          filter: drop-shadow(0 14px 18px rgb(0 0 0 / 0.38));
-          will-change: transform, opacity;
-        }
-
-        .emoji-burst {
-          animation: emoji-pop 1.1s ease-out forwards;
-          filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.35));
-        }
-
-        @keyframes emoji-ziggle {
-          0% {
-            opacity: 0;
-            transform: translate(-50%, -50%) translateX(0) translateY(24px) scale(0.35) rotate(-12deg);
-          }
-          16% {
-            opacity: 1;
-            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.18)) translateY(-10px) scale(1.12) rotate(14deg);
-          }
-          36% {
-            opacity: 1;
-            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * 0.28)) translateY(6px) scale(0.94) rotate(-10deg);
-          }
-          58% {
-            opacity: 0.95;
-            transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.46)) translateY(-24px) scale(1.06) rotate(var(--emoji-spin));
-          }
-          100% {
-            opacity: 0;
-            transform: translate(-50%, -50%) translateX(var(--emoji-drift)) translateY(-96px) scale(0.72) rotate(calc(var(--emoji-spin) * 1.8));
-          }
-        }
-
-        @keyframes emoji-pop {
-          0% {
-            opacity: 0;
-            transform: translateY(18px) scale(0.7) rotate(-10deg);
-          }
-          25% {
-            opacity: 1;
-            transform: translateY(-12px) scale(1.25) rotate(8deg);
-          }
-          100% {
-            opacity: 0;
-            transform: translateY(-58px) scale(0.9) rotate(0deg);
-          }
-        }
-      `}</style>
+      
     </main>
   );
 }

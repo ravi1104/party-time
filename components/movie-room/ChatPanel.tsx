@@ -1,8 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { FormEvent, RefObject } from "react";
-import { Loader2, MessageCircle, Send, Sparkles, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import type { FormEvent, PointerEvent, RefObject } from "react";
+import { Loader2, MessageCircle, Plus, Send } from "lucide-react";
 import type { RoomMessage } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 
@@ -19,7 +20,6 @@ interface ChatPanelProps {
   messages: RoomMessage[];
   chatInput: string;
   chatSaving: boolean;
-  chatSavesToDb: boolean;
   emojiOpen: boolean;
   emojiBursts: Array<{ id: string; emoji: string }>;
   quickEmojiPack: string[];
@@ -28,12 +28,11 @@ interface ChatPanelProps {
   chatScrollRef: RefObject<HTMLDivElement | null>;
   chatEndRef: RefObject<HTMLDivElement | null>;
   onChatInputChange: (value: string) => void;
-  onChatSavesToDbChange: (value: boolean) => void;
   onEmojiOpenChange: (value: boolean) => void;
   onEmojiClick: (emoji: string) => void;
   onQuickEmojiClick: (emoji: string) => void;
+  onReactEmoji: (messageId: string, emoji: string, remove?: boolean) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
-  onClearChat: () => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
 }
@@ -47,7 +46,6 @@ export function ChatPanel({
   messages,
   chatInput,
   chatSaving,
-  chatSavesToDb,
   emojiOpen,
   emojiBursts,
   quickEmojiPack,
@@ -56,17 +54,57 @@ export function ChatPanel({
   chatScrollRef,
   chatEndRef,
   onChatInputChange,
-  onChatSavesToDbChange,
   onEmojiOpenChange,
   onEmojiClick,
   onQuickEmojiClick,
+  onReactEmoji,
   onSendMessage,
-  onClearChat,
   onLoadOlderMessages,
   onChatScroll,
 }: ChatPanelProps) {
+  const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
+  const longPressTimer = useRef<number | null>(null);
+
+  function cancelLongPress() {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }
+
+  function startLongPress(messageId: string, event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse") {
+      return;
+    }
+
+    cancelLongPress();
+    longPressTimer.current = window.setTimeout(() => {
+      setActiveReactionMessageId(messageId);
+    }, 520);
+  }
+
+  function openReactionMenu(messageId: string) {
+    cancelLongPress();
+    setActiveReactionMessageId(messageId);
+  }
+
+  function closeReactionMenu() {
+    cancelLongPress();
+    setActiveReactionMessageId(null);
+  }
+
+  function getReactionSummary(message: RoomMessage) {
+    const summary = new Map<string, number>();
+
+    for (const reaction of message.reactions ?? []) {
+      summary.set(reaction.emoji, (summary.get(reaction.emoji) ?? 0) + 1);
+    }
+
+    return Array.from(summary.entries());
+  }
+
   return (
-    <aside className={cn("order-2 flex h-[430px] min-h-0 flex-col overflow-hidden p-3 sm:h-[460px] lg:order-1 lg:h-[520px] xl:h-[calc(100vh-160px)]", panelClass)}>
+    <aside className={cn("relative order-2 flex h-[80vh] max-h-[80vh] min-h-0 flex-col overflow-hidden p-3 sm:h-[460px] lg:order-1 lg:h-[520px] xl:h-[calc(100vh-160px)]", panelClass)}>
       <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div>
           <h2 className="text-lg font-bold">Chat</h2>
@@ -74,27 +112,26 @@ export function ChatPanel({
             {messages.length ? `${messages.length} recent messages` : "Say hello"}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            className={cn(
-              "inline-flex h-10 items-center justify-center gap-2 rounded-md border px-2.5 text-xs font-black uppercase tracking-wide transition sm:h-11",
-              chatSavesToDb ? "border-emerald-300/35 bg-emerald-300/15 text-emerald-100" : "border-rose-300/35 bg-rose-400/15 text-rose-100"
-            )}
-            title={chatSavesToDb ? "Chats save to database" : "Chats stay local"}
-            type="button"
-            onClick={() => onChatSavesToDbChange(!chatSavesToDb)}
-            aria-pressed={chatSavesToDb}
-          >
-            <span className={cn("h-2.5 w-2.5 rounded-full shadow-lg", chatSavesToDb ? "bg-emerald-300 shadow-emerald-300/60" : "bg-rose-400 shadow-rose-400/60")} />
-            {chatSavesToDb ? "Vault" : "Local"}
-          </button>
-          <button className={iconButtonClass} title="Clear chat" type="button" onClick={onClearChat} disabled={chatSaving || !messages.length}>
-            {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
-          </button>
-        </div>
       </div>
 
-      <div ref={chatScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1" onScroll={onChatScroll}>
+      {activeReactionMessageId ? (
+        <button
+          className="fixed inset-0 z-20 cursor-default bg-transparent"
+          type="button"
+          aria-label="Close reactions"
+          onClick={closeReactionMenu}
+        />
+      ) : null}
+
+      <div
+        ref={chatScrollRef}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1 no-scrollbar"
+        style={{ WebkitOverflowScrolling: "touch" }}
+        onScroll={() => {
+          closeReactionMenu();
+          onChatScroll();
+        }}
+      >
         {hasMoreMessages ? (
           <button
             className={cn("mx-auto flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
@@ -111,18 +148,110 @@ export function ChatPanel({
 
         {messages.length ? (
           messages.map((message) => {
+            const isLocalNotice = message.id.startsWith("local-notice");
             const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
+            const reactionSummary = getReactionSummary(message);
+
+            if (isLocalNotice) {
+              return (
+                <div key={message.id} className="flex justify-center">
+                  <div className="max-w-[88%] rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-center text-xs font-bold text-white/70 shadow-lg shadow-black/10">
+                    {message.text}
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
+                <div
+                  className={cn(
+                    "relative max-w-[88%] rounded-lg border px-3 py-2 transition hover:shadow-xl hover:shadow-black/10",
+                    mine ? theme.panelStrong : theme.chip
+                  )}
+                  onPointerDown={(event) => startLongPress(message.id, event)}
+                  onPointerUp={cancelLongPress}
+                  onPointerLeave={cancelLongPress}
+                  onPointerCancel={cancelLongPress}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    openReactionMenu(message.id);
+                  }}
+                  style={{ touchAction: "manipulation" }}
+                >
                   <div className="mb-1 flex items-center justify-between gap-3">
                     <span className="truncate text-xs font-bold">{message.authorName}</span>
                     <span className={cn("text-[11px]", theme.textMuted)}>
                       {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
-                  <p className="break-words text-sm leading-6">{message.text}</p>
+                  <p className="wrap-break-word text-sm leading-6">{message.text}</p>
+
+                  {reactionSummary.length ? (
+                    <div className={cn("mt-2 flex flex-wrap gap-1.5", mine ? "justify-end" : "justify-start")}>
+                      {reactionSummary.map(([emoji, count]) => (
+                        <button
+                          key={emoji}
+                          className="inline-flex min-h-6 items-center gap-1 rounded-full border border-white/10 bg-black/20 px-2 text-xs font-bold shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-white/15"
+                          type="button"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onReactEmoji(message.id, emoji, true);
+                            closeReactionMenu();
+                          }}
+                          title={`Remove ${emoji} reaction`}
+                        >
+                          <span className="text-sm leading-none">{emoji}</span>
+                          {count > 1 ? <span className="text-[10px] opacity-75">{count}</span> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {activeReactionMessageId === message.id ? (
+                    <div
+                      className={cn(
+                        "absolute top-[calc(100%+0.35rem)] z-30 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl",
+                        mine ? "right-0" : "left-0"
+                      )}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
+                        <button
+                          className="grid h-6 w-6 place-items-center rounded-md text-xs font-black text-slate-300 transition hover:bg-white/10 hover:text-white"
+                          type="button"
+                          onClick={closeReactionMenu}
+                          title="Close reactions"
+                        >
+                          x
+                        </button>
+                      </div>
+                      <div className="flex gap-1.5">
+                        {[
+                          { label: "Happy", emoji: "😊" },
+                          { label: "Fire", emoji: "🔥" },
+                          { label: "Thumbs Up", emoji: "👍" },
+                          { label: "Cry", emoji: "😢" },
+                          { label: "Shocked", emoji: "😲" },
+                        ].map((item) => (
+                          <button
+                            key={item.emoji}
+                            className={cn("grid h-9 w-9 place-items-center rounded-md border text-lg transition hover:-translate-y-0.5", theme.softButton)}
+                            type="button"
+                            onClick={() => {
+                              onReactEmoji(message.id, item.emoji);
+                              closeReactionMenu();
+                            }}
+                            title={item.label}
+                          >
+                            {item.emoji}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             );
@@ -167,8 +296,7 @@ export function ChatPanel({
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onQuickEmojiClick(emoji)}
-              disabled={chatSaving}
-              title={`Send ${emoji}`}
+              title={`Play ${emoji}`}
             >
               {emoji}
             </button>
@@ -176,8 +304,8 @@ export function ChatPanel({
         </div>
 
         <form className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2" onSubmit={onSendMessage}>
-          <button className={iconButtonClass} title="Emoji picker" type="button" onClick={() => onEmojiOpenChange(!emojiOpen)}>
-            <Sparkles size={18} />
+          <button className={iconButtonClass} title="More emojis" type="button" onClick={() => onEmojiOpenChange(!emojiOpen)}>
+            <Plus size={18} />
           </button>
           <input
             className={inputClass}
@@ -195,4 +323,3 @@ export function ChatPanel({
     </aside>
   );
 }
-
