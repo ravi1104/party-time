@@ -9,6 +9,8 @@ const hostname = process.env.HOSTNAME ?? "0.0.0.0";
 const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
+const maxEphemeralMediaBytes = 5 * 1024 * 1024;
+const maxEphemeralMediaDataUrlLength = Math.ceil(maxEphemeralMediaBytes * 1.5);
 
 function normalizeRoomId(roomId) {
   return String(roomId ?? "private")
@@ -30,6 +32,7 @@ app.prepare().then(() => {
 
   const io = new Server(httpServer, {
     path: "/api/socket",
+    maxHttpBufferSize: maxEphemeralMediaDataUrlLength,
     cors: {
       origin: true,
       credentials: true,
@@ -63,11 +66,24 @@ app.prepare().then(() => {
 
   io.on("connection", (socket) => {
     let activeRoomId = "";
+    socket.data.mediaIds = new Set();
+
+    function emitMediaRemoval(roomId) {
+      const mediaIds = Array.from(socket.data.mediaIds ?? []);
+
+      if (!roomId || !mediaIds.length) {
+        return;
+      }
+
+      socket.to(`room:${roomId}`).emit("room:media:remove", { mediaIds });
+      socket.data.mediaIds.clear();
+    }
 
     socket.on("room:join", async (payload = {}) => {
       const roomId = normalizeRoomId(payload.roomId);
 
       if (activeRoomId && activeRoomId !== roomId) {
+        emitMediaRemoval(activeRoomId);
         socket.leave(`room:${activeRoomId}`);
         await emitPresence(activeRoomId);
       }
@@ -124,6 +140,51 @@ app.prepare().then(() => {
       });
     });
 
+    socket.on("room:media", (payload = {}) => {
+      const roomId = normalizeRoomId(payload.roomId ?? activeRoomId);
+      const media = payload.media ?? {};
+      const id = String(media.id ?? "").slice(0, 128);
+      const fileName = String(media.fileName ?? "attachment").slice(0, 180);
+      const mimeType = String(media.mimeType ?? "application/octet-stream").slice(0, 120);
+      const size = Number(media.size ?? 0);
+      const dataUrl = String(media.dataUrl ?? "");
+      const createdAt = String(media.createdAt ?? "");
+      const authorName = String(media.authorName ?? socket.data.userName ?? "Guest").slice(0, 80);
+      const authorEmail = media.authorEmail ? String(media.authorEmail).slice(0, 180) : null;
+
+      if (
+        !roomId ||
+        !id ||
+        !Number.isFinite(size) ||
+        size <= 0 ||
+        size > maxEphemeralMediaBytes ||
+        !dataUrl.startsWith("data:") ||
+        dataUrl.length > maxEphemeralMediaDataUrlLength ||
+        Number.isNaN(Date.parse(createdAt))
+      ) {
+        socket.emit("room:media:error", {
+          id,
+          message: "Media must be 5 MB or smaller.",
+        });
+        return;
+      }
+
+      socket.data.mediaIds.add(id);
+      socket.to(`room:${roomId}`).emit("room:media", {
+        media: {
+          id,
+          authorName,
+          authorEmail,
+          fileName,
+          mimeType,
+          size,
+          dataUrl,
+          createdAt,
+        },
+        sourceId: payload.sourceId ?? socket.id,
+      });
+    });
+
     socket.on("room:reaction", (payload = {}) => {
       const roomId = normalizeRoomId(payload.roomId ?? activeRoomId);
       const emoji = String(payload.emoji ?? "").slice(0, 16);
@@ -142,6 +203,7 @@ app.prepare().then(() => {
 
     socket.on("disconnect", async () => {
       if (activeRoomId) {
+        emitMediaRemoval(activeRoomId);
         const { sockets } = await getPresence(activeRoomId);
         io.in(`room:${activeRoomId}`).emit("presence:left", {
           roomId: activeRoomId,

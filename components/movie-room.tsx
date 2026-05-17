@@ -8,7 +8,7 @@ import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { cn, roomThemes } from "@/components/movie-room/theme";
-import type { PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
+import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
 
@@ -108,6 +108,18 @@ function makeLocalId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function getEmojiProfile() {
+  if (typeof window === "undefined") {
+    return { compact: false, fragmentCount: 96, projectileScale: 1, fragmentScale: 1, burstCount: 10 };
+  }
+
+  const compact = window.matchMedia("(max-width: 640px), (pointer: coarse)").matches;
+
+  return compact
+    ? { compact, fragmentCount: 42, projectileScale: 0.68, fragmentScale: 0.78, burstCount: 5 }
+    : { compact, fragmentCount: 96, projectileScale: 1, fragmentScale: 1, burstCount: 10 };
+}
+
 function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage[]) {
   const messagesById = new Map<string, RoomMessage>();
 
@@ -120,6 +132,7 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 
 const quickEmojiPack = ["💙", "💃", "🕺", "💋", "😘", "✨", "🔥", "🎉", "🥳", "😂", "😍", "🤩", "🙌", "🫶", "😎"];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
+const maxEphemeralMediaBytes = 5 * 1024 * 1024;
 
 type EmojiPartyAnimation = (typeof emojiPartyAnimations)[number];
 
@@ -217,7 +230,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     { id: "self", name: viewer?.name || "You" },
   ]);
   const [saving, setSaving] = useState(false);
-  const [chatSaving, setChatSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
   const [error, setError] = useState("");
@@ -227,6 +239,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [expandedPlaylistId, setExpandedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [playlistTrackInput, setPlaylistTrackInput] = useState("");
   const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
+  const [pendingChatMessages, setPendingChatMessages] = useState<PendingRoomMessage[]>([]);
+  const [mediaMessages, setMediaMessages] = useState<EphemeralMediaMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -250,6 +264,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const lastViewerPauseSentRef = useRef(false);
   const chatShouldStickRef = useRef(true);
   const initialChatScrollRef = useRef(false);
+  const chatSendQueueRef = useRef(Promise.resolve());
+  const canceledMediaIdsRef = useRef(new Set<string>());
 
   if (!clientIdRef.current) {
     clientIdRef.current = `client-${Math.random().toString(36).slice(2)}`;
@@ -272,7 +288,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.softButton
   );
 
-  const visibleMessages = chatMessages;
+  const visibleMessages = [...chatMessages, ...pendingChatMessages];
   const selectedPlaylist = useMemo(
     () => room.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? room.playlists[0] ?? null,
     [room.playlists, selectedPlaylistId]
@@ -793,6 +809,28 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
     });
 
+    socket.on("room:media", (payload: { media?: EphemeralMediaMessage; sourceId?: string }) => {
+      if (payload.sourceId !== clientIdRef.current && payload.media) {
+        setMediaMessages((currentMessages) => [...currentMessages, payload.media!]);
+      }
+    });
+
+    socket.on("room:media:remove", (payload: { mediaIds?: string[] }) => {
+      const mediaIds = new Set(payload.mediaIds ?? []);
+
+      if (mediaIds.size) {
+        setMediaMessages((currentMessages) => currentMessages.filter((message) => !mediaIds.has(message.id)));
+      }
+    });
+
+    socket.on("room:media:error", (payload: { id?: string; message?: string }) => {
+      if (payload.id) {
+        setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== payload.id));
+      }
+
+      setError(payload.message ?? "Media failed to send.");
+    });
+
     return () => {
       pauseIfLastViewerIsLeaving();
       socket.disconnect();
@@ -1120,6 +1158,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   function launchEmojiParty(emoji: string) {
     const partyId = makeLocalId("party");
     const animation: EmojiPartyAnimation = emojiPartyAnimations[Math.floor(Math.random() * emojiPartyAnimations.length)];
+    const emojiProfile = getEmojiProfile();
     const burstCenterLeft = animation === "meteor" ? 52 : 50;
     const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : 50;
     const projectile = {
@@ -1133,7 +1172,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       animation,
       delay: 0,
       duration: animation === "explode" ? 1.15 : 1.35,
-      size: animation === "meteor" ? 76 : 92,
+      size: (animation === "meteor" ? 76 : 92) * emojiProfile.projectileScale,
       drift: 0,
       spin: 0,
     };
@@ -1142,7 +1181,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       const angle = (index / 96) * Math.PI * 2;
       const ring = index % 3;
       const wave = index % 2 === 0 ? 1 : -1;
-      const baseSize = isHero ? 34 + Math.random() * 26 : 17 + Math.random() * 18;
+      const baseSize = (isHero ? 34 + Math.random() * 26 : 17 + Math.random() * 18) * emojiProfile.fragmentScale;
 
       if (animation === "explode") {
         return {
@@ -1232,10 +1271,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         spin: -120 + Math.random() * 240,
       };
     };
-    const icons = Array.from({ length: animation === "meteor" ? 82 : 96 }, (_, index) => buildFragment(index));
+    const fragmentCount = animation === "meteor"
+      ? Math.max(36, Math.round(emojiProfile.fragmentCount * 0.86))
+      : emojiProfile.fragmentCount;
+    const icons = Array.from({ length: fragmentCount }, (_, index) => buildFragment(index));
 
     // Add a few quick pop bursts to amplify the effect
-    const burstIds = Array.from({ length: 10 }, () => ({ id: makeLocalId("emoji"), emoji }));
+    const burstIds = Array.from({ length: emojiProfile.burstCount }, () => ({ id: makeLocalId("emoji"), emoji }));
     setEmojiBursts((currentBursts) => [...currentBursts.slice(-12), ...burstIds]);
     window.setTimeout(() => {
       setEmojiBursts((currentBursts) => currentBursts.filter((b) => !burstIds.find((bb) => bb.id === b.id)));
@@ -1308,43 +1350,133 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
-    setChatSaving(true);
+    const pendingMessage: PendingRoomMessage = {
+      id: makeLocalId("pending-message"),
+      authorName: viewer?.name || "Guest",
+      authorEmail: viewer?.email ?? null,
+      text,
+      createdAt: new Date().toISOString(),
+      reactions: [],
+      deliveryStatus: "sending",
+    };
+
+    setChatInput("");
+    setEmojiOpen(false);
+    setPendingChatMessages((currentMessages) => [...currentMessages, pendingMessage]);
     setError("");
 
-    try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        room?: RoomDetails;
-        error?: string;
-      };
+    chatSendQueueRef.current = chatSendQueueRef.current.then(async () => {
+      try {
+        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          room?: RoomDetails;
+          error?: string;
+        };
 
-      if (!response.ok || !data.room) {
-        throw new Error(data.error ?? "Message failed.");
+        if (!response.ok || !data.room) {
+          throw new Error(data.error ?? "Message failed.");
+        }
+
+        setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
+        setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
+        setRoom(data.room);
+        socketRef.current?.emit("room:message", {
+          roomId,
+          room: data.room,
+          sourceId: clientIdRef.current,
+        });
+      } catch (caughtError) {
+        setPendingChatMessages((currentMessages) =>
+          currentMessages.map((message) =>
+            message.id === pendingMessage.id ? { ...message, deliveryStatus: "failed" } : message
+          )
+        );
+        setError(caughtError instanceof Error ? caughtError.message : "Message failed.");
       }
-
-      setChatInput("");
-      setEmojiOpen(false);
-      setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
-      setRoom(data.room);
-      socketRef.current?.emit("room:message", {
-        roomId,
-        room: data.room,
-        sourceId: clientIdRef.current,
-      });
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Message failed.");
-    } finally {
-      setChatSaving(false);
-    }
+    });
   }
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await sendChatText(chatInput);
+  }
+
+  async function handleSendMedia(file: File) {
+    if (file.size > maxEphemeralMediaBytes) {
+      setError("Media must be 5 MB or smaller.");
+      return;
+    }
+
+    if (!file.size) {
+      setError("That file is empty.");
+      return;
+    }
+
+    setError("");
+
+    const mediaId = makeLocalId("media");
+    const pendingMedia: EphemeralMediaMessage = {
+      id: mediaId,
+      authorName: viewer?.name || "Guest",
+      authorEmail: viewer?.email ?? null,
+      fileName: file.name || "attachment",
+      mimeType: file.type || "application/octet-stream",
+      size: file.size,
+      dataUrl: "",
+      createdAt: new Date().toISOString(),
+      deliveryStatus: "preparing",
+    };
+
+    setMediaMessages((currentMessages) => [...currentMessages, pendingMedia]);
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(new Error("Media failed to read."));
+      reader.readAsDataURL(file);
+    }).catch((caughtError) => {
+      setError(caughtError instanceof Error ? caughtError.message : "Media failed to read.");
+      return "";
+    });
+
+    if (!dataUrl) {
+      setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
+      return;
+    }
+
+    if (canceledMediaIdsRef.current.has(mediaId)) {
+      canceledMediaIdsRef.current.delete(mediaId);
+      return;
+    }
+
+    const media: EphemeralMediaMessage = {
+      ...pendingMedia,
+      dataUrl,
+      deliveryStatus: "sending",
+    };
+
+    setMediaMessages((currentMessages) =>
+      currentMessages.map((message) => (message.id === media.id ? media : message))
+    );
+    socketRef.current?.emit("room:media", {
+      roomId,
+      media,
+      sourceId: clientIdRef.current,
+    });
+    setMediaMessages((currentMessages) =>
+      currentMessages.map((message) =>
+        message.id === media.id ? { ...message, deliveryStatus: "sent" } : message
+      )
+    );
+  }
+
+  function handleCancelMedia(mediaId: string) {
+    canceledMediaIdsRef.current.add(mediaId);
+    setMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
   }
 
   function handleQuickEmojiClick(emoji: string) {
@@ -1476,8 +1608,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               inputClass={inputClass}
               iconButtonClass={iconButtonClass}
               messages={visibleMessages}
+              mediaMessages={mediaMessages}
               chatInput={chatInput}
-              chatSaving={chatSaving}
               emojiOpen={emojiOpen}
               emojiBursts={emojiBursts}
               quickEmojiPack={quickEmojiPack}
@@ -1491,6 +1623,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onQuickEmojiClick={handleQuickEmojiClick}
               onReactEmoji={handleReactEmoji}
               onSendMessage={handleSendMessage}
+              onSendMedia={handleSendMedia}
+              onCancelMedia={handleCancelMedia}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
             />

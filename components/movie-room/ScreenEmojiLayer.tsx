@@ -34,7 +34,7 @@ export function ScreenEmojiLayer({ emojis }: ScreenEmojiLayerProps) {
                 "--emoji-start-left": `${item.startLeft ?? item.left}%`,
                 "--emoji-start-top": `${item.startTop ?? item.top}%`,
                 "--emoji-start-x": `${(item.startLeft ?? item.left) - item.left}vw`,
-                "--emoji-start-y": `${(item.startTop ?? item.top) - item.top}vh`,
+                "--emoji-start-y": `${(item.startTop ?? item.top) - item.top}dvh`,
                 fontSize: `${item.size}px`,
                 animationDelay: `${item.delay}s`,
                 animationDuration: `${item.duration}s`,

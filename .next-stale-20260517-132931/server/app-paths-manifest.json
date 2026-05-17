@@ -1,0 +1,14 @@
+{
+  "/api/rooms/[id]/route": "app/api/rooms/[id]/route.js",
+  "/manifest.webmanifest/route": "app/manifest.webmanifest/route.js",
+  "/room/[id]/page": "app/room/[id]/page.js",
+  "/page": "app/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/api/auth/[...nextauth]/route": "app/api/auth/[...nextauth]/route.js",
+  "/api/rooms/[id]/messages/route": "app/api/rooms/[id]/messages/route.js",
+  "/api/rooms/route": "app/api/rooms/route.js",
+  "/api/youtube-title/route": "app/api/youtube-title/route.js",
+  "/api/social/route": "app/api/social/route.js",
+  "/rooms/page": "app/rooms/page.js",
+  "/rooma/page": "app/rooma/page.js"
+}

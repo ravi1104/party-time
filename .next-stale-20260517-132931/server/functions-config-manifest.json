@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/auth/[...nextauth]": {},
+    "/api/rooms": {},
+    "/api/rooms/[id]/messages": {},
+    "/api/rooms/[id]": {},
+    "/api/social": {},
+    "/api/youtube-title": {},
+    "/room/[id]": {},
+    "/": {},
+    "/rooma": {},
+    "/rooms": {}
+  }
+}

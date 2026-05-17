@@ -18,3 +18,25 @@ export type ScreenEmoji = {
   drift: number;
   spin: number;
 };
+
+export type EphemeralMediaMessage = {
+  id: string;
+  authorName: string;
+  authorEmail: string | null;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+  createdAt: string;
+  deliveryStatus?: "preparing" | "sending" | "sent";
+};
+
+export type PendingRoomMessage = {
+  id: string;
+  authorName: string;
+  authorEmail: string | null;
+  text: string;
+  createdAt: string;
+  reactions: [];
+  deliveryStatus: "sending" | "failed";
+};

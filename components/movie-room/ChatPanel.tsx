@@ -3,11 +3,16 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { FormEvent, PointerEvent, RefObject } from "react";
-import { Loader2, MessageCircle, Plus, Send } from "lucide-react";
+import { Check, FileText, Loader2, MessageCircle, Paperclip, Plus, Send, X } from "lucide-react";
 import type { RoomMessage } from "@/lib/room-schema";
+import type { EphemeralMediaMessage, PendingRoomMessage } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
+
+type ChatItem =
+  | { kind: "text"; message: RoomMessage | PendingRoomMessage }
+  | { kind: "media"; message: EphemeralMediaMessage };
 
 interface ChatPanelProps {
   viewer?: {
@@ -17,9 +22,9 @@ interface ChatPanelProps {
   panelClass: string;
   inputClass: string;
   iconButtonClass: string;
-  messages: RoomMessage[];
+  messages: Array<RoomMessage | PendingRoomMessage>;
+  mediaMessages: EphemeralMediaMessage[];
   chatInput: string;
-  chatSaving: boolean;
   emojiOpen: boolean;
   emojiBursts: Array<{ id: string; emoji: string }>;
   quickEmojiPack: string[];
@@ -33,6 +38,8 @@ interface ChatPanelProps {
   onQuickEmojiClick: (emoji: string) => void;
   onReactEmoji: (messageId: string, emoji: string, remove?: boolean) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
+  onSendMedia: (file: File) => void;
+  onCancelMedia: (mediaId: string) => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
 }
@@ -44,8 +51,8 @@ export function ChatPanel({
   inputClass,
   iconButtonClass,
   messages,
+  mediaMessages,
   chatInput,
-  chatSaving,
   emojiOpen,
   emojiBursts,
   quickEmojiPack,
@@ -59,11 +66,18 @@ export function ChatPanel({
   onQuickEmojiClick,
   onReactEmoji,
   onSendMessage,
+  onSendMedia,
+  onCancelMedia,
   onLoadOlderMessages,
   onChatScroll,
 }: ChatPanelProps) {
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const longPressTimer = useRef<number | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  const chatItems: ChatItem[] = [
+    ...messages.map((message) => ({ kind: "text" as const, message })),
+    ...mediaMessages.map((message) => ({ kind: "media" as const, message })),
+  ].sort((left, right) => left.message.createdAt.localeCompare(right.message.createdAt));
 
   function cancelLongPress() {
     if (longPressTimer.current) {
@@ -109,7 +123,7 @@ export function ChatPanel({
         <div>
           <h2 className="text-lg font-bold">Chat</h2>
           <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
-            {messages.length ? `${messages.length} recent messages` : "Say hello"}
+            {chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
           </p>
         </div>
       </div>
@@ -142,12 +156,74 @@ export function ChatPanel({
             {loadingOlderMessages ? <Loader2 className="animate-spin" size={15} /> : <MessageCircle size={15} />}
             Older messages
           </button>
-        ) : messages.length ? (
+        ) : chatItems.length ? (
           <div className={cn("text-center text-xs font-semibold", theme.textMuted)}>Beginning of chat</div>
         ) : null}
 
-        {messages.length ? (
-          messages.map((message) => {
+        {chatItems.length ? (
+          chatItems.map((item) => {
+            if (item.kind === "media") {
+              const message = item.message;
+              const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
+              const isImage = message.mimeType.startsWith("image/");
+              const isVideo = message.mimeType.startsWith("video/");
+              const isAudio = message.mimeType.startsWith("audio/");
+
+              return (
+                <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                  <div className={cn("max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <span className="truncate text-xs font-bold">{message.authorName}</span>
+                      <span className={cn("text-[11px]", theme.textMuted)}>
+                        {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </div>
+                    {message.deliveryStatus === "preparing" ? (
+                      <div className="flex min-h-16 items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2 text-sm">
+                        <Loader2 className="animate-spin" size={16} />
+                        Preparing {message.fileName}
+                      </div>
+                    ) : isImage ? (
+                      <img className="max-h-64 w-auto max-w-full rounded-md object-contain" src={message.dataUrl} alt={message.fileName} />
+                    ) : isVideo ? (
+                      <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} controls preload="metadata" />
+                    ) : isAudio ? (
+                      <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" />
+                    ) : (
+                      <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2">
+                        <FileText size={18} />
+                        <span className="truncate text-sm">{message.fileName}</span>
+                      </div>
+                    )}
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      {message.dataUrl ? (
+                        <a className="truncate text-xs font-semibold underline decoration-white/35 underline-offset-4" href={message.dataUrl} download={message.fileName}>
+                          {message.fileName}
+                        </a>
+                      ) : (
+                        <span className="truncate text-xs font-semibold">{message.fileName}</span>
+                      )}
+                      {mine ? (
+                        message.deliveryStatus === "sent" ? (
+                          <Check size={14} />
+                        ) : (
+                          <button
+                            className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/10 bg-black/15"
+                            type="button"
+                            title="Cancel media send"
+                            onClick={() => onCancelMedia(message.id)}
+                          >
+                            <X size={13} />
+                          </button>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            const message = item.message;
             const isLocalNotice = message.id.startsWith("local-notice");
             const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
             const reactionSummary = getReactionSummary(message);
@@ -186,6 +262,22 @@ export function ChatPanel({
                     </span>
                   </div>
                   <p className="wrap-break-word text-sm leading-6">{message.text}</p>
+                  {mine && "deliveryStatus" in message ? (
+                    <div className={cn("mt-1 flex items-center justify-end gap-1 text-[11px]", theme.textMuted)}>
+                      {message.deliveryStatus === "sending" ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} />
+                          Sending
+                        </>
+                      ) : (
+                        "Not sent"
+                      )}
+                    </div>
+                  ) : mine ? (
+                    <div className={cn("mt-1 flex justify-end", theme.textMuted)}>
+                      <Check size={13} />
+                    </div>
+                  ) : null}
 
                   {reactionSummary.length ? (
                     <div className={cn("mt-2 flex flex-wrap gap-1.5", mine ? "justify-end" : "justify-start")}>
@@ -279,9 +371,9 @@ export function ChatPanel({
         ) : null}
 
         {emojiBursts.length ? (
-          <div className="pointer-events-none absolute bottom-16 left-0 right-0 z-10 flex justify-center gap-2">
+          <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center gap-1.5 sm:absolute sm:bottom-16 sm:z-10 sm:gap-2">
             {emojiBursts.map((burst) => (
-              <span key={burst.id} className="emoji-burst text-4xl">
+              <span key={burst.id} className="emoji-burst text-3xl sm:text-4xl">
                 {burst.emoji}
               </span>
             ))}
@@ -303,9 +395,26 @@ export function ChatPanel({
           ))}
         </div>
 
-        <form className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2" onSubmit={onSendMessage}>
+        <form className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-2" onSubmit={onSendMessage}>
           <button className={iconButtonClass} title="More emojis" type="button" onClick={() => onEmojiOpenChange(!emojiOpen)}>
             <Plus size={18} />
+          </button>
+          <input
+            ref={mediaInputRef}
+            className="hidden"
+            type="file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+
+              if (file) {
+                onSendMedia(file);
+              }
+
+              event.target.value = "";
+            }}
+          />
+          <button className={iconButtonClass} title="Share media" type="button" onClick={() => mediaInputRef.current?.click()}>
+            <Paperclip size={18} />
           </button>
           <input
             className={inputClass}
@@ -315,8 +424,8 @@ export function ChatPanel({
             maxLength={500}
             aria-label="Chat message"
           />
-          <button className={iconButtonClass} title="Send message" type="submit" disabled={chatSaving}>
-            {chatSaving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
+          <button className={iconButtonClass} title="Send message" type="submit">
+            <Send size={18} />
           </button>
         </form>
       </div>
