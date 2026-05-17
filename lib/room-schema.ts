@@ -27,7 +27,7 @@ export const roomTemporaryItemSchema = z.discriminatedUnion("kind", [
     authorEmail: z.string().nullable(),
     fileName: z.string().min(1).max(180),
     mimeType: z.string().min(1).max(120),
-    size: z.number().int().positive().max(5 * 1024 * 1024),
+    size: z.number().int().positive().max(3 * 1024 * 1024),
     dataUrl: z.string().min(1),
     createdAt: z.string().datetime(),
   }),
@@ -80,6 +80,7 @@ export const roomDetailsSchema = z.object({
   updatedAt: z.string().datetime(),
   updatedByName: z.string().nullable(),
   updatedByEmail: z.string().nullable(),
+  temporaryItemsRevision: z.number().int().nonnegative().default(0),
   messages: z.array(roomMessageSchema).default([]),
   temporaryItems: z.array(roomTemporaryItemSchema).default([]),
 });
@@ -119,7 +120,6 @@ export const createRoomTemporaryMediaSchema = z.object({
   kind: z.literal("media"),
   fileName: z.string().trim().min(1).max(180),
   mimeType: z.string().trim().min(1).max(120),
-  size: z.number().int().positive().max(5 * 1024 * 1024),
   dataUrl: z.string().min(1),
 });
 

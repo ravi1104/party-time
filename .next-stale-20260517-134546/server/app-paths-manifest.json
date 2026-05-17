@@ -1,4 +1,0 @@
-{
-  "/manifest.webmanifest/route": "app/manifest.webmanifest/route.js",
-  "/room/[id]/page": "app/room/[id]/page.js"
-}

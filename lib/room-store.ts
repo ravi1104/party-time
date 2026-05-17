@@ -110,6 +110,7 @@ function createDefaultRoom(roomId: string): RoomDetails {
     updatedAt: now,
     updatedByName: null,
     updatedByEmail: null,
+    temporaryItemsRevision: 0,
     messages: [],
     temporaryItems: [],
   };
@@ -184,18 +185,30 @@ async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
   return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
 }
 
-async function getRoomTemporaryItems(store: RoomStore, roomId: string) {
+async function getRoomTemporaryItems(store: RoomStore, roomId: string, since?: string | null) {
   const id = normalizeRoomId(roomId);
 
   if (store.mode === "memory") {
-    return store.temporaryItems.get(id) ?? [];
+    const items = store.temporaryItems.get(id) ?? [];
+    return since ? items.filter((item) => item.createdAt > since) : items;
   }
 
+  const query = since ? { roomId: id, createdAt: { $gt: since } } : { roomId: id };
   return store.temporaryItemsCollection
-    .find({ roomId: id }, { projection: { _id: 0, roomId: 0 } })
+    .find(query, { projection: { _id: 0, roomId: 0 } })
     .sort({ createdAt: 1 })
     .limit(80)
     .toArray();
+}
+
+export async function listRoomTemporaryItems(roomId: string, since?: string | null) {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const room = await ensureRoom(id);
+  return {
+    temporaryItems: await getRoomTemporaryItems(store, id, since),
+    temporaryItemsRevision: room.temporaryItemsRevision,
+  };
 }
 
 async function migrateEmbeddedMessages(store: RoomStore, room: RoomDetails) {
@@ -486,11 +499,21 @@ export async function addRoomTemporaryItem(roomId: string, input: CreateRoomTemp
 
   if (store.mode === "memory") {
     store.temporaryItems.set(id, [...(store.temporaryItems.get(id) ?? []), item].slice(-80));
-    return attachRoomMessages(store, current);
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      temporaryItemsRevision: current.temporaryItemsRevision + 1,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    return attachRoomMessages(store, nextRoom);
   }
 
   await store.temporaryItemsCollection.insertOne({ ...item, roomId: id });
-  return attachRoomMessages(store, current);
+  const room = await store.collection.findOneAndUpdate(
+    { id },
+    { $inc: { temporaryItemsRevision: 1 } },
+    { returnDocument: "after", projection: { _id: 0 } }
+  );
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 export async function clearRoomTemporaryItems(roomId: string) {
@@ -500,11 +523,21 @@ export async function clearRoomTemporaryItems(roomId: string) {
 
   if (store.mode === "memory") {
     store.temporaryItems.set(id, []);
-    return attachRoomMessages(store, current);
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      temporaryItemsRevision: current.temporaryItemsRevision + 1,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    return attachRoomMessages(store, nextRoom);
   }
 
   await store.temporaryItemsCollection.deleteMany({ roomId: id });
-  return attachRoomMessages(store, current);
+  const room = await store.collection.findOneAndUpdate(
+    { id },
+    { $inc: { temporaryItemsRevision: 1 } },
+    { returnDocument: "after", projection: { _id: 0 } }
+  );
+  return attachRoomMessages(store, roomDetailsSchema.parse(room));
 }
 
 function upsertMessageReaction(

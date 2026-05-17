@@ -189,6 +189,8 @@ export function ChatPanel({
                         Preparing {message.fileName}
                       </div>
                     ) : isImage ? (
+                      // Data URLs are temporary local payloads, so Next Image optimization does not help here.
+                      // eslint-disable-next-line @next/next/no-img-element
                       <img className="max-h-64 w-auto max-w-full rounded-md object-contain" src={message.dataUrl} alt={message.fileName} />
                     ) : isVideo ? (
                       <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} controls preload="metadata" />

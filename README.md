@@ -7,7 +7,7 @@ party-time is a minimal Next.js App Router prototype for a private movie night f
 - Private room shell to host synchronized viewing and chat
 - Tailwind-powered listening dashboard with YouTube playback, themes, and chat
 - Protected room lobby at `/rooms` for old rooms and new room creation
-- Socket.IO realtime room sync through the local custom server
+- API-polled room sync that works the same locally and on Vercel
 - Manually managed MongoDB accounts (no public signup)
 - JWT sessions, bcrypt password hashing, and simple MongoDB persistence
 
@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts `server.mjs`, which runs Next.js and Socket.IO together. Keep this custom server path for realtime room sync.
+`npm run dev` starts the standard Next.js development server.
 
 ### MongoDB setup
 

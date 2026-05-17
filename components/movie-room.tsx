@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { io, type Socket } from "socket.io-client";
 import { ChatPanel } from "@/components/movie-room/ChatPanel";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
@@ -132,7 +131,7 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 
 const quickEmojiPack = ["💙", "💃", "🕺", "💋", "😘", "✨", "🔥", "🎉", "🥳", "😂", "😍", "🤩", "🙌", "🫶", "😎"];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
-const maxEphemeralMediaBytes = 5 * 1024 * 1024;
+const maxEphemeralMediaBytes = 3 * 1024 * 1024;
 
 type EmojiPartyAnimation = (typeof emojiPartyAnimations)[number];
 
@@ -224,9 +223,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
-  const [connection, setConnection] = useState<"connecting" | "live" | "offline">("connecting");
-  const [onlineCount, setOnlineCount] = useState(1);
-  const [onlineUsers, setOnlineUsers] = useState<PresenceUser[]>([
+  const [onlineCount] = useState(1);
+  const [onlineUsers] = useState<PresenceUser[]>([
     { id: "self", name: viewer?.name || "You" },
   ]);
   const [saving, setSaving] = useState(false);
@@ -248,29 +246,24 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
   const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
-  const socketRef = useRef<Socket | null>(null);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
-  const hasSeenPresenceCountRef = useRef(false);
-  const lastPresenceCountRef = useRef(1);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const loadedVideoIdRef = useRef("");
   const suppressPlayerEventsRef = useRef(false);
   const roomRef = useRef(initialRoom);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const clientIdRef = useRef("");
   const autoAdvanceRef = useRef("");
-  const onlineCountRef = useRef(1);
-  const lastViewerPauseSentRef = useRef(false);
   const chatShouldStickRef = useRef(true);
   const initialChatScrollRef = useRef(false);
   const chatSendQueueRef = useRef(Promise.resolve());
   const canceledMediaIdsRef = useRef(new Set<string>());
   const seenTemporaryItemIdsRef = useRef(new Set(initialRoom.temporaryItems.map((item) => item.id)));
+  const latestTemporaryItemTimeRef = useRef(
+    initialRoom.temporaryItems.reduce((latest, item) => (item.createdAt > latest ? item.createdAt : latest), "")
+  );
+  const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
 
-  if (!clientIdRef.current) {
-    clientIdRef.current = `client-${Math.random().toString(36).slice(2)}`;
-  }
 
   const theme = useMemo(
     () => roomThemes.find((item) => item.id === room.theme) ?? roomThemes[0],
@@ -317,10 +310,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
-
-  useEffect(() => {
-    onlineCountRef.current = onlineCount;
-  }, [onlineCount]);
 
   useEffect(() => {
     setRoomNameDraft(room.name);
@@ -397,8 +386,50 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
     }
 
-    setRoom((currentRoom) => (nextRoom.revision >= currentRoom.revision ? nextRoom : currentRoom));
+    setRoom((currentRoom) =>
+      nextRoom.revision >= currentRoom.revision
+        ? {
+            ...nextRoom,
+            temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
+            temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
+          }
+        : currentRoom
+    );
   }, [viewer?.email]);
+
+  const mergeTemporaryItems = useCallback(
+    (temporaryItems: RoomTemporaryItem[]) => {
+      if (!temporaryItems.length) {
+        return;
+      }
+
+      setRoom((currentRoom) => {
+        const currentItems = new Map(currentRoom.temporaryItems.map((item) => [item.id, item]));
+
+        for (const item of temporaryItems) {
+          currentItems.set(item.id, item);
+          latestTemporaryItemTimeRef.current =
+            item.createdAt > latestTemporaryItemTimeRef.current ? item.createdAt : latestTemporaryItemTimeRef.current;
+
+          if (!seenTemporaryItemIdsRef.current.has(item.id)) {
+            seenTemporaryItemIdsRef.current.add(item.id);
+
+            if (item.kind === "emoji" && item.authorEmail !== viewer?.email) {
+              launchEmojiParty(item.emoji);
+            }
+          }
+        }
+
+        return {
+          ...currentRoom,
+          temporaryItems: Array.from(currentItems.values()).sort((left, right) =>
+            left.createdAt.localeCompare(right.createdAt)
+          ),
+        };
+      });
+    },
+    [viewer?.email]
+  );
 
   const requestNotifications = useCallback(async () => {
     if (typeof Notification === "undefined") {
@@ -408,20 +439,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const permission = await Notification.requestPermission();
     setNotificationsPermission(permission);
     setNotificationPromptOpen(false);
-  }, []);
-
-  const notifyRoomEvent = useCallback((title: string, message: string) => {
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
-      return;
-    }
-
-    try {
-      new Notification(title, {
-        body: message,
-      });
-    } catch {
-      // ignore notification failures on unsupported browsers
-    }
   }, []);
 
   const addLocalChatNotice = useCallback((text: string) => {
@@ -464,12 +481,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           addLocalChatNotice(notice);
         }
 
-        socketRef.current?.emit("room:update", {
-          roomId,
-          room: data.room,
-          sourceId: clientIdRef.current,
-          action,
-        });
         return data.room;
       } catch (caughtError) {
         setError(caughtError instanceof Error ? caughtError.message : "Room update failed.");
@@ -480,29 +491,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     },
     [addLocalChatNotice, roomId]
   );
-
-  const pauseIfLastViewerIsLeaving = useCallback(() => {
-    const latestRoom = roomRef.current;
-
-    if (!latestRoom.isPlaying || !latestRoom.youtubeVideoId || onlineCountRef.current > 1 || lastViewerPauseSentRef.current) {
-      return;
-    }
-
-    lastViewerPauseSentRef.current = true;
-
-    const positionSeconds = safePlayerTime(playerRef.current, latestRoom.positionSeconds);
-    const body = JSON.stringify({ isPlaying: false, positionSeconds });
-
-    void fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body,
-      credentials: "include",
-      keepalive: true,
-    }).catch(() => {
-      lastViewerPauseSentRef.current = false;
-    });
-  }, [roomId]);
 
   const loadOlderMessages = useCallback(async () => {
     const firstMessage = chatMessages[0];
@@ -723,143 +711,95 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
 
   useEffect(() => {
-    const socket = io({
-      path: "/api/socket",
-      withCredentials: true,
-      transports: ["websocket", "polling"],
-      reconnection: true,
-      reconnectionDelay: 500,
-      reconnectionDelayMax: 4000,
-    });
+    let stopped = false;
+    let timeoutId: number | null = null;
 
-    socketRef.current = socket;
-    setConnection("connecting");
+    const pollTemporaryItems = async () => {
+      try {
+        const params = new URLSearchParams();
 
-    socket.on("connect", () => {
-      setConnection("live");
-      socket.emit("room:join", {
-        roomId,
-        userName: viewer?.name ?? "Guest",
-      });
-    });
-
-    socket.on("disconnect", () => {
-      setConnection("offline");
-    });
-
-    socket.on("connect_error", () => {
-      setConnection("offline");
-    });
-
-    socket.on("presence:joined", (payload: { userName?: string }) => {
-      const userName = String(payload.userName ?? "Someone");
-
-      addLocalChatNotice(`${userName} joined the room.`);
-
-      if (document.hidden && Notification.permission === "granted") {
-        notifyRoomEvent(`${userName} joined`, "Tap to return to the room.");
-      }
-    });
-
-    socket.on("presence:left", (payload: { userName?: string; count?: number }) => {
-      const userName = String(payload.userName ?? "Someone");
-      const remainingCount = Math.max(0, payload.count ?? 0);
-
-      addLocalChatNotice(`${userName} left the room.`);
-
-      if (document.hidden && Notification.permission === "granted") {
-        notifyRoomEvent(`${userName} left`, remainingCount === 1 ? "You are the only one left in the room." : `${remainingCount} people are still in the room.`);
-      }
-    });
-
-    socket.on("presence:count", (payload: { count?: number; users?: PresenceUser[] }) => {
-      const users = payload.users?.length ? payload.users : [{ id: "self", name: viewer?.name || "You" }];
-      const nextCount = Math.max(1, payload.count ?? users.length);
-
-      hasSeenPresenceCountRef.current = true;
-      lastPresenceCountRef.current = nextCount;
-      setOnlineCount(nextCount);
-      setOnlineUsers(users);
-    });
-
-    socket.on("room:state", (payload: { room?: RoomDetails; action?: string }) => {
-      if (payload.room) {
-        const notice = getRoomActivityNotice(payload.action ?? "update", payload.room);
-
-        if (notice) {
-          addLocalChatNotice(notice);
+        if (latestTemporaryItemTimeRef.current) {
+          params.set("since", latestTemporaryItemTimeRef.current);
         }
 
-        acceptRoom(payload.room);
-      }
-    });
+        const response = await fetch(
+          `/api/rooms/${encodeURIComponent(roomId)}/temporary${params.size ? `?${params.toString()}` : ""}`,
+          { cache: "no-store" }
+        );
+        const data = (await response.json().catch(() => ({}))) as {
+          temporaryItems?: RoomTemporaryItem[];
+          temporaryItemsRevision?: number;
+        };
 
-    socket.on("room:message", (payload: { room?: RoomDetails; action?: string }) => {
-      if (payload.room) {
-        if (payload.action === "clear-chat") {
-          setChatMessages([]);
-          setHasMoreMessages(false);
-        }
+        if (response.ok && data.temporaryItems) {
+          if (
+            typeof data.temporaryItemsRevision === "number" &&
+            data.temporaryItemsRevision > temporaryItemsRevisionRef.current &&
+            data.temporaryItems.length === 0
+          ) {
+            temporaryItemsRevisionRef.current = data.temporaryItemsRevision;
+            latestTemporaryItemTimeRef.current = "";
+            seenTemporaryItemIdsRef.current.clear();
+            setRoom((currentRoom) => ({ ...currentRoom, temporaryItems: [], temporaryItemsRevision: data.temporaryItemsRevision! }));
+          } else {
+            if (typeof data.temporaryItemsRevision === "number") {
+              temporaryItemsRevisionRef.current = data.temporaryItemsRevision;
+            }
 
-        if (document.hidden && Notification.permission === "granted") {
-          const lastMessage = payload.room.messages[payload.room.messages.length - 1];
-
-          if (lastMessage && lastMessage.authorEmail !== viewer?.email) {
-            notifyRoomEvent(`${lastMessage.authorName}`, lastMessage.text.slice(0, 80));
+            mergeTemporaryItems(data.temporaryItems);
           }
         }
-
-        acceptRoom(payload.room);
+      } catch {
+        // The next poll retries; temporary items should not break the room.
+      } finally {
+        if (!stopped) {
+          timeoutId = window.setTimeout(pollTemporaryItems, document.hidden ? 1200 : 450);
+        }
       }
-    });
+    };
 
-    socket.on("room:emoji", (payload: { emoji?: string; sourceId?: string }) => {
-      const emoji = payload.emoji ?? "";
-
-      if (payload.sourceId !== clientIdRef.current && emoji) {
-        launchEmojiParty(emoji);
-      }
-    });
+    timeoutId = window.setTimeout(pollTemporaryItems, 250);
 
     return () => {
-      pauseIfLastViewerIsLeaving();
-      socket.disconnect();
-      socketRef.current = null;
+      stopped = true;
+
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [acceptRoom, addLocalChatNotice, pauseIfLastViewerIsLeaving, roomId, viewer?.name, viewer?.email, notifyRoomEvent]);
+  }, [mergeTemporaryItems, roomId]);
 
   useEffect(() => {
-    window.addEventListener("pagehide", pauseIfLastViewerIsLeaving);
-    window.addEventListener("beforeunload", pauseIfLastViewerIsLeaving);
-
-    return () => {
-      window.removeEventListener("pagehide", pauseIfLastViewerIsLeaving);
-      window.removeEventListener("beforeunload", pauseIfLastViewerIsLeaving);
-    };
-  }, [pauseIfLastViewerIsLeaving]);
-
-  useEffect(() => {
-    let cancelled = false;
+    let stopped = false;
+    let timeoutId: number | null = null;
 
     async function refreshRoom() {
       try {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`);
+        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, { cache: "no-store" });
         const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails };
 
-        if (!cancelled && data.room) {
+        if (!stopped && data.room) {
           acceptRoom(data.room);
         }
       } catch {
-        // Socket.IO is the primary path; polling is only a quiet fallback.
+        // The next poll retries.
+      } finally {
+        if (!stopped) {
+          timeoutId = window.setTimeout(refreshRoom, document.hidden ? 2500 : 700);
+        }
       }
     }
 
-    const interval = window.setInterval(refreshRoom, connection === "live" ? 20000 : 5000);
+    timeoutId = window.setTimeout(refreshRoom, 350);
+
     return () => {
-      cancelled = true;
-      window.clearInterval(interval);
+      stopped = true;
+
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [acceptRoom, connection, roomId]);
+  }, [acceptRoom, roomId]);
 
   useEffect(() => {
     if (!room.youtubeVideoId || playerRef.current) {
@@ -1309,12 +1249,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     acceptRoom(data.room);
-    socketRef.current?.emit("room:message", {
-      roomId,
-      room: data.room,
-      sourceId: clientIdRef.current,
-      action: payload.kind === "emoji" ? "temporary-emoji" : "temporary-media",
-    });
+    temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
   }
 
   async function handleReactEmoji(messageId: string, emoji: string, remove = false) {
@@ -1339,12 +1274,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
       setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
       setRoom(data.room);
-      socketRef.current?.emit("room:message", {
-        roomId,
-        room: data.room,
-        sourceId: clientIdRef.current,
-        action: remove ? "reaction-remove" : "reaction",
-      });
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : remove ? "Reaction removal failed." : "Reaction failed.");
     }
@@ -1391,11 +1320,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
         setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
         setRoom(data.room);
-        socketRef.current?.emit("room:message", {
-          roomId,
-          room: data.room,
-          sourceId: clientIdRef.current,
-        });
       } catch (caughtError) {
         setPendingChatMessages((currentMessages) =>
           currentMessages.map((message) =>
@@ -1414,7 +1338,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   async function handleSendMedia(file: File) {
     if (file.size > maxEphemeralMediaBytes) {
-      setError("Media must be 5 MB or smaller.");
+      setError("Media must be 3 MB or smaller.");
       return;
     }
 
@@ -1498,12 +1422,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
 
       acceptRoom(data.room);
-      socketRef.current?.emit("room:message", {
-        roomId,
-        room: data.room,
-        sourceId: clientIdRef.current,
-        action: "temporary-clear",
-      });
+      temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
+      latestTemporaryItemTimeRef.current = "";
+      seenTemporaryItemIdsRef.current.clear();
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Temporary items failed to clear.");
     }
