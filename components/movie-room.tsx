@@ -257,10 +257,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
-  const [onlineCount] = useState(1);
-  const [onlineUsers] = useState<PresenceUser[]>([
-    { id: "self", name: viewer?.name || "You" },
-  ]);
+  const [onlineUsers, setOnlineUsers] = useState<PresenceUser[]>([]);
+  const onlineCount = onlineUsers.length;
   const [saving, setSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
@@ -768,7 +766,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         const data = (await response.json().catch(() => ({}))) as {
           temporaryItems?: RoomTemporaryItem[];
           temporaryItemsRevision?: number;
+          onlineUsers?: PresenceUser[];
         };
+
+        if (response.ok && data.onlineUsers) {
+          setOnlineUsers(data.onlineUsers);
+        }
 
         if (response.ok && data.temporaryItems) {
           if (
@@ -1529,10 +1532,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   return (
-    <main className={cn("min-h-screen px-3 py-3 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", theme.page)}>
+    <main className={cn("min-h-screen px-3 py-2 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", theme.page)}>
       <ScreenEmojiLayer emojis={screenEmojis} />
 
-      <div className="mx-auto flex min-h-[calc(100vh-24px)] w-full max-w-none flex-col gap-3 lg:h-[calc(100vh-24px)] lg:min-h-0">
+      <div className="mx-auto flex min-h-[calc(100vh-24px)] w-full max-w-none flex-col gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
         <RoomHeader
           room={room}
           theme={theme}
@@ -1542,8 +1545,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomNameDraft={roomNameDraft}
           settingsOpen={settingsOpen}
           saving={saving}
-          onlineCount={onlineCount}
-          onlineUsers={onlineUsers}
           onRoomNameDraftChange={setRoomNameDraft}
           onSettingsOpenChange={setSettingsOpen}
           onRoomNameSubmit={handleRoomNameSubmit}
@@ -1641,6 +1642,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onCommitVolume={() => commitVolume()}
               activeMediaItem={activeMediaItem}
               onClearActiveMedia={() => setActiveMediaItem(null)}
+              onlineCount={onlineCount}
+              onlineUsers={onlineUsers}
             />
 
             <ChatPanel

@@ -6,7 +6,6 @@ import { signOut } from "next-auth/react";
 import { ListMusic, Loader2, LogOut, Music, Save, Settings, Users } from "lucide-react";
 import type { RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme, roomThemes } from "./theme";
-import type { PresenceUser } from "./types";
 
 interface RoomHeaderProps {
   room: RoomDetails;
@@ -17,8 +16,6 @@ interface RoomHeaderProps {
   roomNameDraft: string;
   settingsOpen: boolean;
   saving: boolean;
-  onlineCount: number;
-  onlineUsers: PresenceUser[];
   onRoomNameDraftChange: (value: string) => void;
   onSettingsOpenChange: (value: boolean) => void;
   onRoomNameSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -117,8 +114,6 @@ export function RoomHeader({
   roomNameDraft,
   settingsOpen,
   saving,
-  onlineCount,
-  onlineUsers,
   onRoomNameDraftChange,
   onSettingsOpenChange,
   onRoomNameSubmit,
@@ -139,30 +134,18 @@ export function RoomHeader({
 
   return (
     <>
-      <header className={cn("mb-1 grid gap-1.5 p-1.5 sm:gap-2 sm:p-2 lg:sticky lg:top-3 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
+      <header className={cn("mb-1.5 grid gap-1.5 px-2.5 py-1.5 lg:sticky lg:top-2 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
-          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md sm:h-9 sm:w-9", theme.button)}>
-            <Music size={16} className="animate-[musicPulse_1.8s_ease-in-out_infinite]" />
+          <div className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", theme.button)}>
+            <Music size={14} className="animate-[musicPulse_1.8s_ease-in-out_infinite]" />
           </div>
-          <div className="min-w-0">
-            <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
-            <h1 className="truncate text-base font-bold sm:text-lg">{room.name}</h1>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h1 className="truncate text-sm font-bold">{room.name}</h1>
+            <p className={cn("shrink-0 text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
           </div>
         </div>
 
         <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
-          <span className={cn("inline-flex h-7 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-8 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
-            <Users className="shrink-0" size={16} />
-            <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-              {onlineUsers.slice(0, 3).map((user) => (
-                <span key={user.id} className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_10px_rgb(110_231_183_/_0.8)]" />
-                  <span className="max-w-20 truncate">{user.name}</span>
-                </span>
-              ))}
-              {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
-            </span>
-          </span>
           <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
             <Settings size={16} />
           </button>

@@ -41,7 +41,10 @@ export async function GET(request: Request, context: RoomTemporaryRouteContext) 
 
   try {
     const since = new URL(request.url).searchParams.get("since");
-    const data = await listRoomTemporaryItems(await readRoomId(context), since);
+    const data = await listRoomTemporaryItems(await readRoomId(context), since, {
+      name: session.user.name,
+      email: session.user.email,
+    });
     return NextResponse.json(data);
   } catch (error) {
     return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });

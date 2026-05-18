@@ -6,6 +6,10 @@ import { ChevronDown, ChevronRight, ListMusic, Play, Plus, Radio, Trash2 } from 
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 
+type PendingDelete =
+  | { type: "playlist"; id: string; name: string }
+  | { type: "track"; playlistId: string; trackId: string; title: string };
+
 interface PlaylistSidebarProps {
   room: RoomDetails;
   theme: MovieRoomTheme;
@@ -52,6 +56,17 @@ export function PlaylistSidebar({
   onPlayHistoryItem,
 }: PlaylistSidebarProps) {
   const [activeTab, setActiveTab] = useState<"playlists" | "history">("playlists");
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+
+  function confirmDelete() {
+    if (!pendingDelete) return;
+    if (pendingDelete.type === "playlist") {
+      onDeletePlaylist(pendingDelete.id);
+    } else {
+      onDeletePlaylistTrack(pendingDelete.playlistId, pendingDelete.trackId);
+    }
+    setPendingDelete(null);
+  }
   const playlistCount = room.playlists.length;
   const historyCount = room.youtubeHistory.length;
   const compactIconButtonClass = cn(
@@ -70,6 +85,37 @@ export function PlaylistSidebar({
 
   return (
     <aside className={cn("order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
+      {pendingDelete ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPendingDelete(null)}>
+          <div
+            className={cn("w-full max-w-xs rounded-xl border p-5 shadow-xl", panelClass)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="mb-1 text-sm font-bold">Are you sure?</p>
+            <p className={cn("mb-4 text-xs", theme.textMuted)}>
+              {pendingDelete.type === "playlist"
+                ? `Delete playlist "${pendingDelete.name}"? This cannot be undone.`
+                : `Remove "${pendingDelete.title}" from the playlist?`}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                className={cn("inline-flex h-9 items-center justify-center rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
+                type="button"
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="inline-flex h-9 items-center justify-center rounded-md bg-red-600 px-3 text-xs font-bold text-white transition hover:bg-red-700 active:bg-red-800"
+                type="button"
+                onClick={confirmDelete}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-1.5">
         <button
           className={cn(
@@ -171,7 +217,7 @@ export function PlaylistSidebar({
                       Play
                     </button>
 
-                    <button className={compactIconButtonClass} title="Delete playlist" type="button" onClick={() => onDeletePlaylist(playlist.id)}>
+                    <button className={compactIconButtonClass} title="Delete playlist" type="button" onClick={() => setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name })}>
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -211,7 +257,7 @@ export function PlaylistSidebar({
                                   <span className="block truncate text-xs font-bold leading-4">{track.title}</span>
                                   <span className={cn("block truncate text-[11px] leading-4", theme.textMuted)}>{track.videoId}</span>
                                 </button>
-                                <button className={compactIconButtonClass} title="Remove song" type="button" onClick={() => onDeletePlaylistTrack(playlist.id, track.id)}>
+                                <button className={compactIconButtonClass} title="Remove song" type="button" onClick={() => setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title })}>
                                   <Trash2 size={12} />
                                 </button>
                               </div>

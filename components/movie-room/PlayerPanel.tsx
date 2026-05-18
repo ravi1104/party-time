@@ -1,9 +1,10 @@
 "use client";
 
 import type { FormEvent, RefObject } from "react";
-import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Users, Volume2, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
+import type { PresenceUser } from "./types";
 
 interface PlayerPanelProps {
   room: RoomDetails;
@@ -28,6 +29,8 @@ interface PlayerPanelProps {
   onCommitVolume: () => void;
   activeMediaItem?: { dataUrl: string; mimeType: string } | null;
   onClearActiveMedia?: () => void;
+  onlineCount: number;
+  onlineUsers: PresenceUser[];
 }
 
 function formatTime(seconds: number) {
@@ -60,6 +63,8 @@ export function PlayerPanel({
   onCommitVolume,
   activeMediaItem,
   onClearActiveMedia,
+  onlineCount,
+  onlineUsers,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
 
@@ -215,6 +220,36 @@ export function PlayerPanel({
             />
           </div>
         </div>
+      </div>
+      <div className="mt-3">
+        <span className={cn("inline-flex h-7 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-8 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
+          <Users className="shrink-0" size={16} />
+          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            {onlineUsers.slice(0, 3).map((user, i) => {
+              const colors = [
+                { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)" },
+                { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)" },
+                { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)" },
+              ];
+              const c = colors[i % colors.length];
+              const multi = onlineUsers.length > 1;
+              return (
+                <span
+                  key={user.id}
+                  className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm px-1"
+                  style={multi ? { backgroundColor: c.bg } : undefined}
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
+                  />
+                  <span className="max-w-20 truncate">{user.name}</span>
+                </span>
+              );
+            })}
+            {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
+          </span>
+        </span>
       </div>
     </div>
   );

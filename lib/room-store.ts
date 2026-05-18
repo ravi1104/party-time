@@ -32,6 +32,33 @@ const inMemoryRooms = new Map<string, RoomDetails>();
 const inMemoryRoomMessages = new Map<string, RoomMessage[]>();
 const inMemoryRoomTemporaryItems = new Map<string, RoomTemporaryItem[]>();
 
+// Presence: roomId -> (userKey -> { name, lastSeen })
+const presenceByRoom = new Map<string, Map<string, { name: string; lastSeen: number }>>();
+const PRESENCE_TTL_MS = 12_000;
+
+function pingPresence(roomId: string, actor: RoomActor) {
+  const key = actor.email ?? actor.name ?? "guest";
+  const name = actor.name ?? "Guest";
+  let room = presenceByRoom.get(roomId);
+  if (!room) { room = new Map(); presenceByRoom.set(roomId, room); }
+  room.set(key, { name, lastSeen: Date.now() });
+}
+
+function getOnlineUsers(roomId: string): { id: string; name: string }[] {
+  const room = presenceByRoom.get(roomId);
+  if (!room) return [];
+  const now = Date.now();
+  const online: { id: string; name: string }[] = [];
+  for (const [key, entry] of room.entries()) {
+    if (now - entry.lastSeen < PRESENCE_TTL_MS) {
+      online.push({ id: key, name: entry.name });
+    } else {
+      room.delete(key);
+    }
+  }
+  return online;
+}
+
 type RoomStore =
   | { mode: "firebase" }
   | {
@@ -301,22 +328,27 @@ export async function listRoomMessages(
   return { messages: hasMore ? messages.slice(1) : messages, hasMore };
 }
 
-export async function listRoomTemporaryItems(roomId: string, since?: string | null) {
+export async function listRoomTemporaryItems(roomId: string, since?: string | null, actor?: RoomActor) {
   const id = normalizeRoomId(roomId);
   const store = await getRoomStore();
   const room = await ensureRoom(id);
+
+  if (actor) pingPresence(id, actor);
+  const onlineUsers = getOnlineUsers(id);
 
   if (store.mode === "memory") {
     const items = store.temporaryItems.get(id) ?? [];
     return {
       temporaryItems: since ? items.filter((item) => item.createdAt > since) : items,
       temporaryItemsRevision: room.temporaryItemsRevision,
+      onlineUsers,
     };
   }
 
   return {
     temporaryItems: await getFirebaseTemporaryItems(id, since),
     temporaryItemsRevision: room.temporaryItemsRevision,
+    onlineUsers,
   };
 }
 
