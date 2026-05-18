@@ -38,10 +38,23 @@ body {
   overflow-y: auto;
   color: var(--text);
   font-family: var(--font-body), sans-serif;
-  background: var(--theme-surface, 
-    radial-gradient(circle at top left, rgba(249, 115, 22, 0.2), transparent 28%),
-    radial-gradient(circle at top right, rgba(37, 99, 235, 0.18), transparent 26%),
-    linear-gradient(180deg, #fffaf3 0%, #f2efe6 100%));
+  background: var(--theme-surface,
+    radial-gradient(circle at top left, rgba(56, 189, 248, 0.16), transparent 22%),
+    radial-gradient(circle at 90% 8%, rgba(236, 72, 153, 0.18), transparent 20%),
+    radial-gradient(circle at center bottom, rgba(168, 85, 247, 0.08), transparent 24%),
+    linear-gradient(180deg, #020617 0%, #0f172a 35%, #111827 100%)
+  );
+}
+
+.button-glow,
+.glow-ring {
+  transition: box-shadow 220ms ease, transform 220ms ease;
+}
+
+.button-glow:hover,
+.glow-ring:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 40px rgba(56, 189, 248, 0.18);
 }
 
 a {

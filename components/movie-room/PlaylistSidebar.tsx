@@ -86,9 +86,9 @@ export function PlaylistSidebar({
   return (
     <aside className={cn("order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
       {pendingDelete ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPendingDelete(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setPendingDelete(null)}>
           <div
-            className={cn("w-full max-w-xs rounded-xl border p-5 shadow-xl", panelClass)}
+            className="w-full max-w-xs rounded-xl border border-white/20 bg-slate-950/95 p-5 shadow-xl backdrop-blur-xl text-white"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="mb-1 text-sm font-bold">Are you sure?</p>

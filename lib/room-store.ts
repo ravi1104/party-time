@@ -34,7 +34,7 @@ const inMemoryRoomTemporaryItems = new Map<string, RoomTemporaryItem[]>();
 
 // Presence: roomId -> (userKey -> { name, lastSeen })
 const presenceByRoom = new Map<string, Map<string, { name: string; lastSeen: number }>>();
-const PRESENCE_TTL_MS = 12_000;
+const PRESENCE_TTL_MS = 35_000;
 
 function pingPresence(roomId: string, actor: RoomActor) {
   const key = actor.email ?? actor.name ?? "guest";
@@ -57,6 +57,32 @@ function getOnlineUsers(roomId: string): { id: string; name: string }[] {
     }
   }
   return online;
+}
+
+export { getOnlineUsers };
+
+export function pingRoomPresence(roomId: string, actor: { name?: string | null; email?: string | null }) {
+  pingPresence(normalizeRoomId(roomId), actor as RoomActor);
+}
+
+// In-memory pub/sub for SSE streaming (used when Firebase is unavailable)
+export type RoomStreamEvent =
+  | { type: "room"; room: RoomDetails }
+  | { type: "temporaryItem"; item: RoomTemporaryItem }
+  | { type: "temporaryItemsCleared" }
+  | { type: "message"; message: RoomMessage };
+
+const memoryRoomListeners = new Map<string, Set<(event: RoomStreamEvent) => void>>();
+
+function emitMemoryRoomEvent(roomId: string, event: RoomStreamEvent) {
+  memoryRoomListeners.get(roomId)?.forEach((fn) => fn(event));
+}
+
+function subscribeMemoryRoom(roomId: string, fn: (event: RoomStreamEvent) => void): () => void {
+  let set = memoryRoomListeners.get(roomId);
+  if (!set) { set = new Set(); memoryRoomListeners.set(roomId, set); }
+  set.add(fn);
+  return () => { memoryRoomListeners.get(roomId)?.delete(fn); };
 }
 
 type RoomStore =
@@ -118,6 +144,7 @@ function createDefaultRoom(roomId: string): RoomDetails {
     id,
     name: humanizeRoomId(id),
     theme: "midnight",
+    buttonColor: null,
     youtubeUrl: "",
     youtubeVideoId: "",
     isPlaying: false,
@@ -138,6 +165,10 @@ function createDefaultRoom(roomId: string): RoomDetails {
     temporaryItemsRevision: 0,
     messages: [],
     temporaryItems: [],
+    backgroundImages: [],
+    activeBackgroundUrl: null,
+    chatBackgroundImages: [],
+    activeChatBackgroundUrl: null,
   };
 }
 
@@ -146,6 +177,66 @@ function getLivePositionSeconds(room: RoomDetails, now = Date.now()) {
   const updatedAtMs = Date.parse(room.updatedAt);
   if (!Number.isFinite(updatedAtMs)) return room.positionSeconds;
   return Math.max(0, room.positionSeconds + (now - updatedAtMs) / 1000);
+}
+
+function getCurrentTrackTitle(room: RoomDetails) {
+  if (room.activePlaylistId && room.activeTrackIndex !== null) {
+    const playlist = room.playlists.find((item) => item.id === room.activePlaylistId);
+    const track = playlist?.tracks[room.activeTrackIndex];
+
+    if (track?.title) {
+      return track.title;
+    }
+  }
+
+  return room.youtubeHistory[0]?.title || "the current video";
+}
+
+function getRoomActivityNotice(action: string, room: RoomDetails) {
+  const actorName = room.updatedByName || "Someone";
+  const trackTitle = getCurrentTrackTitle(room);
+
+  switch (action) {
+    case "play":
+    case "playlist-play":
+    case "history-play":
+      return `${actorName} played ${trackTitle}.`;
+    case "pause":
+      return `${actorName} paused ${trackTitle}.`;
+    case "load":
+      return `${actorName} loaded ${trackTitle}.`;
+    case "ended":
+      return `${trackTitle} ended.`;
+    case "seek":
+      return `${actorName} jumped to a new position.`;
+    case "sync":
+      return `${actorName} synced playback.`;
+    case "rename":
+      return `${actorName} renamed the room to ${room.name}.`;
+    case "theme":
+      return `${actorName} changed the room theme.`;
+    case "playlist-create":
+      return `${actorName} created a playlist.`;
+    case "playlist-track-add":
+      return `${actorName} added a song to the playlist.`;
+    case "playlist-delete":
+      return `${actorName} deleted a playlist.`;
+    case "playlist-track-delete":
+      return `${actorName} removed a song from the playlist.`;
+    default:
+      return "";
+  }
+}
+
+function createRoomSystemMessage(text: string) {
+  return roomMessageSchema.parse({
+    id: crypto.randomUUID(),
+    authorName: "Room",
+    authorEmail: null,
+    text,
+    createdAt: new Date().toISOString(),
+    reactions: [],
+  });
 }
 
 async function getRoomStore() {
@@ -403,7 +494,8 @@ export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
 export async function updateRoomDetails(
   roomId: string,
   input: UpdateRoomDetailsInput,
-  actor: RoomActor
+  actor: RoomActor,
+  action?: string
 ) {
   const id = normalizeRoomId(roomId);
   const payload = updateRoomDetailsSchema.parse(input);
@@ -419,6 +511,7 @@ export async function updateRoomDetails(
 
   if ("name" in payload) updates.name = payload.name;
   if ("theme" in payload) updates.theme = payload.theme;
+  if ("buttonColor" in payload) updates.buttonColor = payload.buttonColor;
   if ("youtubeUrl" in payload) {
     updates.youtubeUrl = payload.youtubeUrl ?? "";
     updates.youtubeVideoId = extractYouTubeVideoId(payload.youtubeUrl ?? "");
@@ -434,6 +527,11 @@ export async function updateRoomDetails(
   if ("youtubeHistory" in payload) updates.youtubeHistory = payload.youtubeHistory;
   if ("activePlaylistId" in payload) updates.activePlaylistId = payload.activePlaylistId;
   if ("activeTrackIndex" in payload) updates.activeTrackIndex = payload.activeTrackIndex;
+  if ("activeBackgroundUrl" in payload) updates.activeBackgroundUrl = payload.activeBackgroundUrl;
+  if ("activeChatBackgroundUrl" in payload) updates.activeChatBackgroundUrl = payload.activeChatBackgroundUrl;
+
+  const notice = action ? getRoomActivityNotice(action, { ...current, ...updates }) : "";
+  const systemMessage = notice ? createRoomSystemMessage(notice) : null;
 
   if (store.mode === "memory") {
     const nextRoom = roomDetailsSchema.parse({
@@ -443,13 +541,28 @@ export async function updateRoomDetails(
       revision: current.revision + 1,
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
-    return attachRoomMessages(store, nextRoom);
+
+    if (systemMessage) {
+      const currentMessages = store.messages.get(id) ?? current.messages;
+      store.messages.set(id, [...currentMessages, systemMessage].slice(-80));
+    }
+
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    if (systemMessage) emitMemoryRoomEvent(id, { type: "message", message: systemMessage });
+    return result;
   }
 
-  await getFirestoreDb()
-    .collection(roomsCollection)
-    .doc(id)
-    .update({ ...updates, revision: FieldValue.increment(1) });
+  const updateOps: Record<string, unknown> = { ...updates, revision: FieldValue.increment(1) };
+
+  if (systemMessage) {
+    await Promise.all([
+      getRealtimeDb().ref(`rooms/${id}/messages/${systemMessage.id}`).set(systemMessage),
+      getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps),
+    ]);
+  } else {
+    await getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps);
+  }
 
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
   return attachRoomMessages(
@@ -490,6 +603,7 @@ export async function addRoomMessage(
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
     store.messages.set(id, messages);
+    emitMemoryRoomEvent(id, { type: "message", message });
     return attachRoomMessages(store, nextRoom);
   }
 
@@ -542,6 +656,7 @@ export async function addRoomTemporaryItem(
       temporaryItemsRevision: current.temporaryItemsRevision + 1,
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    emitMemoryRoomEvent(id, { type: "temporaryItem", item });
     return attachRoomMessages(store, nextRoom);
   }
 
@@ -572,6 +687,7 @@ export async function clearRoomTemporaryItems(roomId: string) {
       temporaryItemsRevision: current.temporaryItemsRevision + 1,
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    emitMemoryRoomEvent(id, { type: "temporaryItemsCleared" });
     return attachRoomMessages(store, nextRoom);
   }
 
@@ -652,7 +768,9 @@ export async function addRoomMessageReaction(
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
     store.messages.set(id, nextMessages);
-    return attachRoomMessages(store, nextRoom);
+    const reactionResult = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: reactionResult });
+    return reactionResult;
   }
 
   const msgSnapshot = await getRealtimeDb()
@@ -710,7 +828,9 @@ export async function clearRoomMessages(roomId: string, actor: RoomActor) {
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
     store.messages.set(id, []);
-    return attachRoomMessages(store, nextRoom);
+    const clearMsgResult = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: clearMsgResult });
+    return clearMsgResult;
   }
 
   await Promise.all([
@@ -740,4 +860,166 @@ export function getReadableRoomError(error: unknown) {
   }
   if (error instanceof Error) return error.message;
   return "Something went wrong while updating the room.";
+}
+
+export async function updateRoomBackgroundImages(
+  roomId: string,
+  backgroundImages: string[],
+  activeBackgroundUrl: string | null
+): Promise<{ room: RoomDetails; removedImages: string[] }> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+  const now = new Date().toISOString();
+
+  // Trim to 10, collecting URLs that were removed
+  const trimmed = backgroundImages.slice(-10);
+  const removedImages = backgroundImages.slice(0, backgroundImages.length - trimmed.length);
+
+  const updates: Partial<RoomDocument> = {
+    backgroundImages: trimmed,
+    activeBackgroundUrl,
+    updatedAt: now,
+  };
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({ ...current, ...updates, messages: [], revision: current.revision + 1 });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return { room: result, removedImages };
+  }
+
+  await getFirestoreDb().collection(roomsCollection).doc(id).update({ ...updates, revision: FieldValue.increment(1) });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  const room = await attachRoomMessages(store, roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] }));
+  return { room, removedImages };
+}
+
+export async function updateRoomChatBackgroundImages(
+  roomId: string,
+  chatBackgroundImages: string[],
+  activeChatBackgroundUrl: string | null
+): Promise<{ room: RoomDetails; removedImages: string[] }> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+  const now = new Date().toISOString();
+
+  // Trim to 5, collecting URLs that were removed
+  const trimmed = chatBackgroundImages.slice(-5);
+  const removedImages = chatBackgroundImages.slice(0, chatBackgroundImages.length - trimmed.length);
+
+  const updates: Partial<RoomDocument> = {
+    chatBackgroundImages: trimmed,
+    activeChatBackgroundUrl,
+    updatedAt: now,
+  };
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({ ...current, ...updates, messages: [], revision: current.revision + 1 });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return { room: result, removedImages };
+  }
+
+  await getFirestoreDb().collection(roomsCollection).doc(id).update({ ...updates, revision: FieldValue.increment(1) });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  const room = await attachRoomMessages(store, roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] }));
+  return { room, removedImages };
+}
+
+export async function subscribeToRoomStream(
+  roomId: string,
+  actor: { name?: string | null; email?: string | null } | null,
+  onEvent: (event: RoomStreamEvent) => void,
+  signal: AbortSignal
+): Promise<RoomDetails> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+
+  if (actor) pingPresence(id, actor);
+  const initial = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    const unsub = subscribeMemoryRoom(id, onEvent);
+    signal.addEventListener("abort", unsub, { once: true });
+    return initial;
+  }
+
+  // Firebase mode: Firestore onSnapshot + RTDB listeners
+  const cleanups: Array<() => void> = [];
+
+  // Firestore onSnapshot for room metadata changes
+  const unsubFirestore = getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .onSnapshot((snap) => {
+      if (!snap.exists) return;
+      try {
+        const room = roomDetailsSchema.parse({ ...snap.data(), messages: [], temporaryItems: [] });
+        onEvent({ type: "room", room });
+      } catch { /* skip malformed */ }
+    });
+  cleanups.push(unsubFirestore);
+
+  // RTDB: new messages since connection time
+  const connectionTime = new Date().toISOString();
+  const messagesRef = getRealtimeDb()
+    .ref(`rooms/${id}/messages`)
+    .orderByChild("createdAt")
+    .startAfter(connectionTime);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const messageHandler: any = messagesRef.on("child_added", (snap: { val(): unknown }) => {
+    if (!snap) return;
+    const val = snap.val() as Record<string, unknown>;
+    try {
+      const message = roomMessageSchema.parse({
+        authorEmail: null,
+        ...val,
+        reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
+      });
+      onEvent({ type: "message", message });
+    } catch { /* skip malformed */ }
+  });
+  cleanups.push(() => messagesRef.off("child_added", messageHandler));
+
+  // RTDB: temporary items — detect new items and clears via value listener
+  const tempRef = getRealtimeDb().ref(`rooms/${id}/temporaryItems`);
+  let tempFirstCall = true;
+  const seenTempIds = new Set<string>(initial.temporaryItems.map((i) => i.id));
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tempHandler: any = tempRef.on("value", (snap: { val(): unknown; exists(): boolean }) => {
+    const val = snap?.val() as Record<string, unknown> | null;
+
+    if (tempFirstCall) {
+      tempFirstCall = false;
+      if (val) Object.keys(val).forEach((k) => seenTempIds.add(k));
+      return;
+    }
+
+    if (!val) {
+      seenTempIds.clear();
+      onEvent({ type: "temporaryItemsCleared" });
+      return;
+    }
+
+    for (const [key, rawItem] of Object.entries(val)) {
+      if (!seenTempIds.has(key)) {
+        seenTempIds.add(key);
+        try {
+          const item = roomTemporaryItemSchema.parse({ authorEmail: null, ...(rawItem as object) });
+          onEvent({ type: "temporaryItem", item });
+        } catch { /* skip malformed */ }
+      }
+    }
+  });
+  cleanups.push(() => tempRef.off("value", tempHandler));
+
+  const cleanup = () => cleanups.forEach((fn) => fn());
+  signal.addEventListener("abort", cleanup, { once: true });
+
+  return initial;
 }

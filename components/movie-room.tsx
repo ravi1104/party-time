@@ -6,9 +6,9 @@ import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
-import { cn, roomThemes } from "@/components/movie-room/theme";
+import { cn, getTheme } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
-import type { RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
+import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
 
 type RoomPatch = Partial<
@@ -16,6 +16,7 @@ type RoomPatch = Partial<
     RoomDetails,
     | "name"
     | "theme"
+    | "buttonColor"
     | "youtubeUrl"
     | "isPlaying"
     | "positionSeconds"
@@ -24,6 +25,8 @@ type RoomPatch = Partial<
     | "youtubeHistory"
     | "activePlaylistId"
     | "activeTrackIndex"
+    | "activeBackgroundUrl"
+    | "activeChatBackgroundUrl"
   >
 >;
 
@@ -130,7 +133,7 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 }
 
 const quickEmojiPack = [
-  "\u{1FAF6}",
+  "\u{1FA75}",
   "\u2764\uFE0F",
   "\u{1F496}",
   "\u{1F498}",
@@ -212,45 +215,10 @@ function getCurrentTrackTitle(room: RoomDetails) {
   return room.youtubeHistory[0]?.title || (getStoredEmbedUrl(room.youtubeUrl) ? "an embed" : "the current video");
 }
 
-function getRoomActivityNotice(action: string, room: RoomDetails) {
-  const actorName = room.updatedByName || "Someone";
-  const trackTitle = getCurrentTrackTitle(room);
-
-  switch (action) {
-    case "play":
-    case "playlist-play":
-    case "history-play":
-      return `${actorName} played ${trackTitle}.`;
-    case "pause":
-      return `${actorName} paused ${trackTitle}.`;
-    case "load":
-      return `${actorName} loaded ${trackTitle}.`;
-    case "ended":
-      return `${trackTitle} ended.`;
-    case "seek":
-      return `${actorName} jumped to a new position.`;
-    case "sync":
-      return `${actorName} synced playback.`;
-    case "rename":
-      return `${actorName} renamed the room to ${room.name}.`;
-    case "theme":
-      return `${actorName} changed the room theme.`;
-    case "playlist-create":
-      return `${actorName} created a playlist.`;
-    case "playlist-track-add":
-      return `${actorName} added a song to the playlist.`;
-    case "playlist-delete":
-      return `${actorName} deleted a playlist.`;
-    case "playlist-track-delete":
-      return `${actorName} removed a song from the playlist.`;
-    default:
-      return "";
-  }
-}
-
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const initialEmbedUrl = getStoredEmbedUrl(initialRoom.youtubeUrl);
   const [room, setRoom] = useState(initialRoom);
+  const [userProfile, setUserProfile] = useState<{ displayName: string | null; decoratorEmoji: string | null; avatarUrl: string | null } | null>(null);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
   const [linkInput, setLinkInput] = useState(
     initialEmbedUrl || initialRoom.youtubeUrl || getYouTubeWatchUrl(initialRoom.youtubeVideoId)
@@ -299,8 +267,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
 
   const theme = useMemo(
-    () => roomThemes.find((item) => item.id === room.theme) ?? roomThemes[0],
-    [room.theme]
+    () => getTheme(room.theme, room.buttonColor),
+    [room.theme, room.buttonColor]
   );
 
   const panelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panel);
@@ -347,6 +315,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     setRoomNameDraft(room.name);
   }, [room.name]);
+
+  useEffect(() => {
+    fetch("/api/profile")
+      .then((r) => r.json())
+      .then((data: { profile?: { displayName: string | null; decoratorEmoji: string | null; avatarUrl: string | null } }) => {
+        if (data.profile) setUserProfile(data.profile);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setLinkInput(embedUrl || room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId));
@@ -477,19 +454,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setNotificationPromptOpen(false);
   }, []);
 
-  const addLocalChatNotice = useCallback((text: string) => {
-    const notice: RoomMessage = {
-      id: makeLocalId("local-notice"),
-      authorName: "Room",
-      authorEmail: null,
-      text,
-      createdAt: new Date().toISOString(),
-      reactions: [],
-    };
-
-    setChatMessages((currentMessages) => mergeMessages(currentMessages, [notice]));
-  }, []);
-
   const patchRoom = useCallback(
     async (patch: RoomPatch, action = "update") => {
       setSaving(true);
@@ -499,7 +463,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(patch),
+          body: JSON.stringify({ patch, action }),
         });
         const data = (await response.json().catch(() => ({}))) as {
           room?: RoomDetails;
@@ -511,12 +475,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
 
         setRoom(data.room);
-        const notice = getRoomActivityNotice(action, data.room);
-
-        if (notice) {
-          addLocalChatNotice(notice);
-        }
-
         return data.room;
       } catch (caughtError) {
         setError(caughtError instanceof Error ? caughtError.message : "Room update failed.");
@@ -525,7 +483,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         setSaving(false);
       }
     },
-    [addLocalChatNotice, roomId]
+    [roomId]
   );
 
   const loadOlderMessages = useCallback(async () => {
@@ -748,100 +706,50 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
 
   useEffect(() => {
-    let stopped = false;
-    let timeoutId: number | null = null;
+    const source = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/stream`);
 
-    const pollTemporaryItems = async () => {
+    source.onmessage = (event) => {
       try {
-        const params = new URLSearchParams();
-
-        if (latestTemporaryItemTimeRef.current) {
-          params.set("since", latestTemporaryItemTimeRef.current);
-        }
-
-        const response = await fetch(
-          `/api/rooms/${encodeURIComponent(roomId)}/temporary${params.size ? `?${params.toString()}` : ""}`,
-          { cache: "no-store" }
-        );
-        const data = (await response.json().catch(() => ({}))) as {
-          temporaryItems?: RoomTemporaryItem[];
-          temporaryItemsRevision?: number;
+        const data = JSON.parse(event.data as string) as {
+          type: string;
+          room?: RoomDetails;
+          item?: RoomTemporaryItem;
+          message?: RoomMessage;
           onlineUsers?: PresenceUser[];
         };
 
-        if (response.ok && data.onlineUsers) {
-          setOnlineUsers(data.onlineUsers);
-        }
-
-        if (response.ok && data.temporaryItems) {
-          if (
-            typeof data.temporaryItemsRevision === "number" &&
-            data.temporaryItemsRevision > temporaryItemsRevisionRef.current &&
-            data.temporaryItems.length === 0
-          ) {
-            temporaryItemsRevisionRef.current = data.temporaryItemsRevision;
+        switch (data.type) {
+          case "init":
+            if (data.room) acceptRoom(data.room);
+            if (data.onlineUsers) setOnlineUsers(data.onlineUsers);
+            break;
+          case "room":
+            if (data.room) acceptRoom(data.room);
+            break;
+          case "temporaryItem":
+            if (data.item) mergeTemporaryItems([data.item]);
+            break;
+          case "temporaryItemsCleared":
             latestTemporaryItemTimeRef.current = "";
             seenTemporaryItemIdsRef.current.clear();
-            setRoom((currentRoom) => ({ ...currentRoom, temporaryItems: [], temporaryItemsRevision: data.temporaryItemsRevision! }));
-          } else {
-            if (typeof data.temporaryItemsRevision === "number") {
-              temporaryItemsRevisionRef.current = data.temporaryItemsRevision;
+            setRoom((currentRoom) => ({ ...currentRoom, temporaryItems: [] }));
+            break;
+          case "message":
+            if (data.message) {
+              setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
             }
-
-            mergeTemporaryItems(data.temporaryItems);
-          }
+            break;
+          case "heartbeat":
+            if (data.onlineUsers) setOnlineUsers(data.onlineUsers);
+            break;
         }
-      } catch {
-        // The next poll retries; temporary items should not break the room.
-      } finally {
-        if (!stopped) {
-          timeoutId = window.setTimeout(pollTemporaryItems, document.hidden ? 1200 : 450);
-        }
-      }
+      } catch { /* skip parse errors */ }
     };
-
-    timeoutId = window.setTimeout(pollTemporaryItems, 250);
 
     return () => {
-      stopped = true;
-
-      if (timeoutId) {
-        window.clearTimeout(timeoutId);
-      }
+      source.close();
     };
-  }, [mergeTemporaryItems, roomId]);
-
-  useEffect(() => {
-    let stopped = false;
-    let timeoutId: number | null = null;
-
-    async function refreshRoom() {
-      try {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, { cache: "no-store" });
-        const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails };
-
-        if (!stopped && data.room) {
-          acceptRoom(data.room);
-        }
-      } catch {
-        // The next poll retries.
-      } finally {
-        if (!stopped) {
-          timeoutId = window.setTimeout(refreshRoom, document.hidden ? 2500 : 700);
-        }
-      }
-    }
-
-    timeoutId = window.setTimeout(refreshRoom, 350);
-
-    return () => {
-      stopped = true;
-
-      if (timeoutId) {
-        window.clearTimeout(timeoutId);
-      }
-    };
-  }, [acceptRoom, roomId]);
+  }, [roomId, acceptRoom, mergeTemporaryItems]);
 
   useEffect(() => {
     if (!room.youtubeVideoId || playerRef.current) {
@@ -1531,8 +1439,91 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     void patchRoom({ volume: nextVolume }, "volume");
   }
 
+  async function handleBackgroundUpload(file: File) {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/background`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) {
+      throw new Error(data.error ?? "Upload failed.");
+    }
+    if (data.room) setRoom(data.room);
+  }
+
+  function handleBackgroundSelect(url: string | null) {
+    void patchRoom({ activeBackgroundUrl: url });
+  }
+
+  async function handleBackgroundRemove(url: string) {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/background`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) setError(data.error ?? "Remove failed.");
+    else if (data.room) setRoom(data.room);
+  }
+
+  async function handleProfileSave(displayName: string | null, decoratorEmoji: string | null) {
+    const response = await fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName, decoratorEmoji }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { profile?: typeof userProfile; error?: string };
+    if (!response.ok) throw new Error(data.error ?? "Save failed.");
+    if (data.profile) setUserProfile(data.profile);
+  }
+
+  async function handleAvatarUpload(file: File) {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await fetch("/api/profile/avatar", { method: "POST", body: formData });
+    const data = (await response.json().catch(() => ({}))) as { profile?: typeof userProfile; error?: string };
+    if (!response.ok) throw new Error(data.error ?? "Upload failed.");
+    if (data.profile) setUserProfile(data.profile);
+  }
+
+  async function handleChatBackgroundUpload(file: File) {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/chat-background`, { method: "POST", body: formData });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) throw new Error(data.error ?? "Upload failed.");
+    if (data.room) setRoom(data.room);
+  }
+
+  function handleChatBackgroundSelect(url: string | null) {
+    void patchRoom({ activeChatBackgroundUrl: url });
+  }
+
+  async function handleChatBackgroundRemove(url: string) {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/chat-background`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) setError(data.error ?? "Remove failed.");
+    else if (data.room) setRoom(data.room);
+  }
+
   return (
-    <main className={cn("min-h-screen px-3 py-2 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", theme.page)}>
+    <main
+      className={cn("relative min-h-screen px-3 py-2 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
+      style={room.activeBackgroundUrl ? {
+        backgroundImage: `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      } : undefined}
+    >
+      {room.activeBackgroundUrl ? (
+        <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
+      ) : null}
       <ScreenEmojiLayer emojis={screenEmojis} />
 
       <div className="mx-auto flex min-h-[calc(100vh-24px)] w-full max-w-none flex-col gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
@@ -1549,6 +1540,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onSettingsOpenChange={setSettingsOpen}
           onRoomNameSubmit={handleRoomNameSubmit}
           onThemeChange={(nextTheme) => void patchRoom({ theme: nextTheme }, "theme")}
+          onButtonColorChange={(color: RoomButtonColor) => void patchRoom({ buttonColor: color }, "theme")}
+          onBackgroundUpload={handleBackgroundUpload}
+          onBackgroundSelect={handleBackgroundSelect}
+          onBackgroundRemove={handleBackgroundRemove}
         />
 
         {notificationPromptOpen && notificationsPermission === "default" ? (
@@ -1675,6 +1670,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onLoadUrlInPlayer={handleLoadUrlInPlayer}
               onLoadOlderMessages={() => void loadOlderMessages()}
               onChatScroll={handleChatScroll}
+              userProfile={userProfile}
+              room={room}
+              onChatBackgroundUpload={handleChatBackgroundUpload}
+              onChatBackgroundSelect={handleChatBackgroundSelect}
+              onChatBackgroundRemove={handleChatBackgroundRemove}
+              onProfileSave={handleProfileSave}
+              onAvatarUpload={handleAvatarUpload}
             />
           </section>
         </div>

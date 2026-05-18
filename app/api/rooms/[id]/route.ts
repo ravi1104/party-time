@@ -50,8 +50,12 @@ export async function PATCH(request: Request, context: RoomRouteContext) {
   }
 
   try {
-    const body = await request.json();
-    const room = await updateRoomDetails(await readRoomId(context), body, actor);
+    const body = (await request.json()) as Record<string, unknown>;
+    const action = typeof body.action === "string" ? body.action : undefined;
+    const patch = body.patch && typeof body.patch === "object" ? body.patch : body;
+    const roomPatch = { ...(patch as Record<string, unknown>) };
+    delete roomPatch.action;
+    const room = await updateRoomDetails(await readRoomId(context), roomPatch, actor, action);
     return NextResponse.json({ room });
   } catch (error) {
     return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });

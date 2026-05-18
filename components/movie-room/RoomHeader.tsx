@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { signOut } from "next-auth/react";
-import { ListMusic, Loader2, LogOut, Music, Save, Settings, Users } from "lucide-react";
-import type { RoomDetails, RoomTheme } from "@/lib/room-schema";
-import { cn, type MovieRoomTheme, roomThemes } from "./theme";
+import { ListMusic, Loader2, LogOut, Music, Save, Settings, Upload, Users, X } from "lucide-react";
+import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
+import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
 
 interface RoomHeaderProps {
   room: RoomDetails;
@@ -20,6 +20,10 @@ interface RoomHeaderProps {
   onSettingsOpenChange: (value: boolean) => void;
   onRoomNameSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onThemeChange: (theme: RoomTheme) => void;
+  onButtonColorChange: (color: RoomButtonColor) => void;
+  onBackgroundUpload: (file: File) => Promise<void>;
+  onBackgroundSelect: (url: string | null) => void;
+  onBackgroundRemove: (url: string) => void;
 }
 
 function RoomSettingsForm({
@@ -32,6 +36,10 @@ function RoomSettingsForm({
   onRoomNameDraftChange,
   onRoomNameSubmit,
   onThemeChange,
+  onButtonColorChange,
+  onBackgroundUpload,
+  onBackgroundSelect,
+  onBackgroundRemove,
 }: Pick<
   RoomHeaderProps,
   | "room"
@@ -42,16 +50,23 @@ function RoomSettingsForm({
   | "onRoomNameDraftChange"
   | "onRoomNameSubmit"
   | "onThemeChange"
+  | "onButtonColorChange"
+  | "onBackgroundUpload"
+  | "onBackgroundSelect"
+  | "onBackgroundRemove"
 > & {
   mobile?: boolean;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
   return (
     <form
       className={cn(
         mobile
-          ? "grid gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
-          : "absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/85 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
-        room.theme === "studio" && "border-slate-900/15 bg-white/85 text-slate-950 shadow-slate-900/20"
+          ? "grid gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
+          : "absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
+        room.theme === "studio" && "border-slate-900/15 bg-white/95 text-slate-950 shadow-slate-900/20"
       )}
       onSubmit={onRoomNameSubmit}
     >
@@ -101,6 +116,124 @@ function RoomSettingsForm({
           })}
         </div>
       </div>
+
+      <div className="grid gap-2 border-t border-white/10 pt-3">
+        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Button color</p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            key="default"
+            className={cn(
+              "flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-bold transition",
+              room.buttonColor === null ? theme.button : theme.softButton
+            )}
+            type="button"
+            onClick={() => onButtonColorChange(null)}
+            aria-pressed={room.buttonColor === null}
+            title="Use theme default color"
+          >
+            Default
+          </button>
+          {buttonColors.map((color) => {
+            const active = room.buttonColor === color.id;
+            return (
+              <button
+                key={color.id}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-md border transition",
+                  active ? "ring-2 ring-offset-1 ring-offset-transparent ring-current" : "opacity-70 hover:opacity-100"
+                )}
+                style={{ backgroundColor: "transparent" }}
+                type="button"
+                onClick={() => onButtonColorChange(color.id)}
+                aria-pressed={active}
+                title={color.label}
+              >
+                <span className={cn("h-5 w-5 rounded-full", color.swatch)} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid gap-2 border-t border-white/10 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Background</p>
+          <label className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition", uploading ? "pointer-events-none opacity-50" : theme.softButton)}>
+            {uploading ? <Loader2 className="animate-spin" size={10} /> : <Upload size={10} />}
+            {uploading ? "Uploading…" : "Upload"}
+            <input
+              className="sr-only"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={uploading}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = "";
+                setUploadError("");
+                setUploading(true);
+                try {
+                  await onBackgroundUpload(file);
+                } catch (err) {
+                  setUploadError(err instanceof Error ? err.message : "Upload failed.");
+                } finally {
+                  setUploading(false);
+                }
+              }}
+            />
+          </label>
+        </div>
+
+        {uploadError ? (
+          <p className="rounded-md bg-red-500/20 px-2 py-1.5 text-[10px] font-semibold text-red-300">{uploadError}</p>
+        ) : null}
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            className={cn("h-10 w-12 rounded-md border text-[10px] font-bold transition", !room.activeBackgroundUrl ? theme.button : theme.softButton)}
+            type="button"
+            onClick={() => onBackgroundSelect(null)}
+            title="Use gradient background"
+          >
+            None
+          </button>
+
+          {room.backgroundImages.map((url, index) => (
+            <div key={url} className="relative shrink-0">
+              <button
+                className={cn(
+                  "block h-10 w-14 overflow-hidden rounded-md border p-0 transition",
+                  room.activeBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100"
+                )}
+                type="button"
+                onClick={() => onBackgroundSelect(url)}
+                title={`Set background ${index + 1}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="block h-full w-full object-cover"
+                  src={url}
+                  alt={`Background ${index + 1}`}
+                  loading="lazy"
+                  style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              </button>
+              <button
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600"
+                type="button"
+                onClick={() => onBackgroundRemove(url)}
+                title="Remove background"
+              >
+                <X size={9} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <p className={cn("text-[10px]", theme.textMuted)}>
+          {room.backgroundImages.length}/10 · oldest auto-removed when full
+        </p>
+      </div>
     </form>
   );
 }
@@ -118,6 +251,10 @@ export function RoomHeader({
   onSettingsOpenChange,
   onRoomNameSubmit,
   onThemeChange,
+  onButtonColorChange,
+  onBackgroundUpload,
+  onBackgroundSelect,
+  onBackgroundRemove,
 }: RoomHeaderProps) {
   const settingsForm = (
     <RoomSettingsForm
@@ -129,6 +266,10 @@ export function RoomHeader({
       onRoomNameDraftChange={onRoomNameDraftChange}
       onRoomNameSubmit={onRoomNameSubmit}
       onThemeChange={onThemeChange}
+      onButtonColorChange={onButtonColorChange}
+      onBackgroundUpload={onBackgroundUpload}
+      onBackgroundSelect={onBackgroundSelect}
+      onBackgroundRemove={onBackgroundRemove}
     />
   );
 
@@ -181,6 +322,10 @@ export function RoomHeader({
           onRoomNameDraftChange={onRoomNameDraftChange}
           onRoomNameSubmit={onRoomNameSubmit}
           onThemeChange={onThemeChange}
+          onButtonColorChange={onButtonColorChange}
+          onBackgroundUpload={onBackgroundUpload}
+          onBackgroundSelect={onBackgroundSelect}
+          onBackgroundRemove={onBackgroundRemove}
         />
       ) : null}
     </>

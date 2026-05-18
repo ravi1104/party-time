@@ -181,7 +181,7 @@ export function PlayerPanel({
               <SkipForward size={16} />
             </button>
             <button
-              className={cn("inline-flex h-10 min-h-0 items-center justify-center gap-2 rounded-md border px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.softButton)}
+              className={cn("inline-flex h-10 min-h-0 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
               title="Sync everyone to this position"
               type="button"
               onClick={onSync}

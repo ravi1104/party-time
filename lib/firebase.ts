@@ -2,6 +2,7 @@ import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getDatabase } from "firebase-admin/database";
 import { getAuth } from "firebase-admin/auth";
+import { getStorage } from "firebase-admin/storage";
 
 function initFirebase() {
   if (getApps().length > 0) {
@@ -41,6 +42,13 @@ export function getRealtimeDb() {
 export function getFirebaseAuth() {
   initFirebase();
   return getAuth();
+}
+
+export function getFirebaseStorage() {
+  const bucket = process.env.FIREBASE_STORAGE_BUCKET;
+  if (!bucket) throw new Error("Missing FIREBASE_STORAGE_BUCKET.");
+  initFirebase();
+  return getStorage().bucket(bucket);
 }
 
 // Verifies a user's password via the Firebase Auth REST API.

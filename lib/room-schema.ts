@@ -2,6 +2,11 @@ import { z } from "zod";
 
 export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio"]);
 
+export const roomButtonColorSchema = z
+  .enum(["cyan", "rose", "violet", "amber", "emerald", "sky", "lime", "pink"])
+  .nullable()
+  .default(null);
+
 export const roomMessageReactionSchema = z.object({
   id: z.string().min(1),
   emoji: z.string().trim().min(1).max(16),
@@ -66,6 +71,7 @@ export const roomDetailsSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(2).max(44),
   theme: roomThemeSchema,
+  buttonColor: roomButtonColorSchema,
   youtubeUrl: z.string(),
   youtubeVideoId: z.string(),
   isPlaying: z.boolean(),
@@ -83,12 +89,17 @@ export const roomDetailsSchema = z.object({
   temporaryItemsRevision: z.number().int().nonnegative().default(0),
   messages: z.array(roomMessageSchema).default([]),
   temporaryItems: z.array(roomTemporaryItemSchema).default([]),
+  backgroundImages: z.array(z.string().min(1)).max(10).default([]),
+  activeBackgroundUrl: z.string().nullable().default(null),
+  chatBackgroundImages: z.array(z.string().min(1)).max(5).default([]),
+  activeChatBackgroundUrl: z.string().nullable().default(null),
 });
 
 export const updateRoomDetailsSchema = z
   .object({
     name: z.string().trim().min(2, "Room name needs at least 2 characters.").max(44).optional(),
     theme: roomThemeSchema.optional(),
+    buttonColor: roomButtonColorSchema.optional(),
     youtubeUrl: z.string().trim().max(500).optional(),
     isPlaying: z.boolean().optional(),
     positionSeconds: z.number().finite().min(0).max(86400).optional(),
@@ -97,6 +108,8 @@ export const updateRoomDetailsSchema = z
     youtubeHistory: z.array(roomHistoryItemSchema).max(60).optional(),
     activePlaylistId: z.string().nullable().optional(),
     activeTrackIndex: z.number().int().nonnegative().nullable().optional(),
+    activeBackgroundUrl: z.string().nullable().optional(),
+    activeChatBackgroundUrl: z.string().nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one room setting is required.",
@@ -149,6 +162,7 @@ export const createRoomSchema = z.object({
 });
 
 export type RoomTheme = z.infer<typeof roomThemeSchema>;
+export type RoomButtonColor = z.infer<typeof roomButtonColorSchema>;
 export type RoomMessageReaction = z.infer<typeof roomMessageReactionSchema>;
 export type RoomMessage = z.infer<typeof roomMessageSchema>;
 export type RoomTemporaryItem = z.infer<typeof roomTemporaryItemSchema>;
