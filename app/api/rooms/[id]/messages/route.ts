@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { addRoomMessage, addRoomMessageReaction, clearRoomMessages, getReadableRoomError, listRoomMessages } from "@/lib/room-store";
+import { addRoomMessage, addRoomMessageReaction, clearRoomMessages, getReadableRoomError, getRoomAccess, listRoomMessages, normalizeRoomId } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,10 +22,16 @@ export async function GET(request: Request, context: RoomMessagesRouteContext) {
   }
 
   try {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const url = new URL(request.url);
     const before = url.searchParams.get("before");
     const limit = Number(url.searchParams.get("limit") ?? 40);
-    const data = await listRoomMessages(await readRoomId(context), { before, limit });
+    const data = await listRoomMessages(roomId, { before, limit });
 
     return NextResponse.json(data);
   } catch (error) {
@@ -41,8 +47,14 @@ export async function POST(request: Request, context: RoomMessagesRouteContext) 
   }
 
   try {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const body = await request.json();
-    const room = await addRoomMessage(await readRoomId(context), body, {
+    const room = await addRoomMessage(roomId, body, {
       name: session.user.name,
       email: session.user.email,
     });
@@ -61,8 +73,14 @@ export async function PATCH(request: Request, context: RoomMessagesRouteContext)
   }
 
   try {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const body = await request.json();
-    const room = await addRoomMessageReaction(await readRoomId(context), body, {
+    const room = await addRoomMessageReaction(roomId, body, {
       name: session.user.name,
       email: session.user.email,
     });
@@ -73,7 +91,7 @@ export async function PATCH(request: Request, context: RoomMessagesRouteContext)
   }
 }
 
-export async function DELETE(_request: Request, context: RoomMessagesRouteContext) {
+export async function DELETE(request: Request, context: RoomMessagesRouteContext) {
   const session = await auth();
 
   if (!session?.user) {
@@ -81,7 +99,14 @@ export async function DELETE(_request: Request, context: RoomMessagesRouteContex
   }
 
   try {
-    const room = await clearRoomMessages(await readRoomId(context), {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
+    void request;
+    const room = await clearRoomMessages(roomId, {
       name: session.user.name,
       email: session.user.email,
     });

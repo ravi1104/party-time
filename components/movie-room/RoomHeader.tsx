@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { signOut } from "next-auth/react";
-import { ListMusic, Loader2, LogOut, Music, Save, Settings, Upload, Users, X } from "lucide-react";
+import { Check, Copy, ListMusic, Loader2, LogOut, Music, Save, Settings, Upload, Users, X } from "lucide-react";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
 
@@ -16,6 +16,7 @@ interface RoomHeaderProps {
   roomNameDraft: string;
   settingsOpen: boolean;
   saving: boolean;
+  isOwner?: boolean;
   onRoomNameDraftChange: (value: string) => void;
   onSettingsOpenChange: (value: boolean) => void;
   onRoomNameSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -24,6 +25,8 @@ interface RoomHeaderProps {
   onBackgroundUpload: (file: File) => Promise<void>;
   onBackgroundSelect: (url: string | null) => void;
   onBackgroundRemove: (url: string) => void;
+  onApproveRequest: (requestId: string) => void;
+  onRejectRequest: (requestId: string) => void;
 }
 
 function RoomSettingsForm({
@@ -33,6 +36,7 @@ function RoomSettingsForm({
   roomNameDraft,
   saving,
   mobile = false,
+  isOwner = false,
   onRoomNameDraftChange,
   onRoomNameSubmit,
   onThemeChange,
@@ -40,6 +44,8 @@ function RoomSettingsForm({
   onBackgroundUpload,
   onBackgroundSelect,
   onBackgroundRemove,
+  onApproveRequest,
+  onRejectRequest,
 }: Pick<
   RoomHeaderProps,
   | "room"
@@ -47,6 +53,7 @@ function RoomSettingsForm({
   | "inputClass"
   | "roomNameDraft"
   | "saving"
+  | "isOwner"
   | "onRoomNameDraftChange"
   | "onRoomNameSubmit"
   | "onThemeChange"
@@ -54,6 +61,8 @@ function RoomSettingsForm({
   | "onBackgroundUpload"
   | "onBackgroundSelect"
   | "onBackgroundRemove"
+  | "onApproveRequest"
+  | "onRejectRequest"
 > & {
   mobile?: boolean;
 }) {
@@ -234,6 +243,35 @@ function RoomSettingsForm({
           {room.backgroundImages.length}/10 · oldest auto-removed when full
         </p>
       </div>
+
+      {isOwner && room.pendingRequests.length > 0 ? (
+        <div className="grid gap-2 border-t border-white/10 pt-3">
+          <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>
+            Join requests ({room.pendingRequests.length})
+          </p>
+          <div className="grid gap-2">
+            {room.pendingRequests.map((req) => (
+              <div key={req.requestId} className="flex items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold">{req.name}</span>
+                <button
+                  className="inline-flex h-7 items-center gap-1 rounded-md bg-teal-500/20 border border-teal-400/30 px-2 text-[10px] font-bold text-teal-300 transition hover:bg-teal-500/30"
+                  type="button"
+                  onClick={() => onApproveRequest(req.requestId)}
+                >
+                  <Check size={11} /> Approve
+                </button>
+                <button
+                  className="inline-flex h-7 items-center gap-1 rounded-md bg-red-500/20 border border-red-400/30 px-2 text-[10px] font-bold text-red-300 transition hover:bg-red-500/30"
+                  type="button"
+                  onClick={() => onRejectRequest(req.requestId)}
+                >
+                  <X size={11} /> Reject
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -247,6 +285,7 @@ export function RoomHeader({
   roomNameDraft,
   settingsOpen,
   saving,
+  isOwner = true,
   onRoomNameDraftChange,
   onSettingsOpenChange,
   onRoomNameSubmit,
@@ -255,7 +294,11 @@ export function RoomHeader({
   onBackgroundUpload,
   onBackgroundSelect,
   onBackgroundRemove,
+  onApproveRequest,
+  onRejectRequest,
 }: RoomHeaderProps) {
+  const [codeCopied, setCodeCopied] = useState(false);
+
   const settingsForm = (
     <RoomSettingsForm
       room={room}
@@ -263,6 +306,7 @@ export function RoomHeader({
       inputClass={inputClass}
       roomNameDraft={roomNameDraft}
       saving={saving}
+      isOwner={isOwner}
       onRoomNameDraftChange={onRoomNameDraftChange}
       onRoomNameSubmit={onRoomNameSubmit}
       onThemeChange={onThemeChange}
@@ -270,6 +314,8 @@ export function RoomHeader({
       onBackgroundUpload={onBackgroundUpload}
       onBackgroundSelect={onBackgroundSelect}
       onBackgroundRemove={onBackgroundRemove}
+      onApproveRequest={onApproveRequest}
+      onRejectRequest={onRejectRequest}
     />
   );
 
@@ -287,6 +333,19 @@ export function RoomHeader({
         </div>
 
         <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
+          <button
+            className={iconButtonClass}
+            title={codeCopied ? "Copied!" : "Copy room invite code"}
+            type="button"
+            onClick={() => {
+              void navigator.clipboard.writeText(room.id).then(() => {
+                setCodeCopied(true);
+                window.setTimeout(() => setCodeCopied(false), 2000);
+              });
+            }}
+          >
+            {codeCopied ? <Check size={16} /> : <Copy size={16} />}
+          </button>
           <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
             <Settings size={16} />
           </button>
@@ -319,6 +378,7 @@ export function RoomHeader({
           roomNameDraft={roomNameDraft}
           saving={saving}
           mobile
+          isOwner={isOwner}
           onRoomNameDraftChange={onRoomNameDraftChange}
           onRoomNameSubmit={onRoomNameSubmit}
           onThemeChange={onThemeChange}
@@ -326,6 +386,8 @@ export function RoomHeader({
           onBackgroundUpload={onBackgroundUpload}
           onBackgroundSelect={onBackgroundSelect}
           onBackgroundRemove={onBackgroundRemove}
+          onApproveRequest={onApproveRequest}
+          onRejectRequest={onRejectRequest}
         />
       ) : null}
     </>

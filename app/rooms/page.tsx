@@ -12,7 +12,7 @@ export default async function RoomsPage() {
     redirect("/");
   }
 
-  const rooms = await listRooms();
+  const rooms = await listRooms(session.user.id);
 
-  return <RoomLobby viewer={session.user} initialRooms={rooms} />;
+  return <RoomLobby viewer={{ id: session.user.id, name: session.user.name, email: session.user.email }} initialRooms={rooms} />;
 }

@@ -40,7 +40,7 @@ export function AuthForm() {
         redirect: false,
       });
       if (result?.error) throw new Error("Username or password is incorrect.");
-      router.push("/room/private");
+      router.push("/rooms");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -72,7 +72,7 @@ export function AuthForm() {
         redirect: false,
       });
       if (result?.error) throw new Error("Account created but automatic sign-in failed. Please sign in manually.");
-      router.push("/room/private");
+      router.push("/rooms");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {

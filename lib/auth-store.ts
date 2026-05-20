@@ -96,6 +96,16 @@ export async function findUserByUsername(username: string) {
   return userStoreSchema.parse({ users: [doc.data()] }).users[0];
 }
 
+export async function findUserById(id: string): Promise<StoredUser | null> {
+  const store = await getAuthUsersStore();
+  if (store.mode === "memory") {
+    return Array.from(store.users.values()).find((u) => u.id === id) ?? null;
+  }
+  const snap = await getFirestoreDb().collection(usersCollection).where("id", "==", id).limit(1).get();
+  if (snap.empty) return null;
+  try { return userStoreSchema.parse({ users: [snap.docs[0].data()] }).users[0]; } catch { return null; }
+}
+
 export async function verifyUserCredentials(username: string, password: string) {
   try {
     const user = await findUserByUsername(username);

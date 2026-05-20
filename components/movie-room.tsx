@@ -76,6 +76,7 @@ declare global {
 
 interface MovieRoomProps {
   viewer?: {
+    id?: string | null;
     name?: string | null;
     email?: string | null;
   };
@@ -1512,6 +1513,30 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     else if (data.room) setRoom(data.room);
   }
 
+  async function handleApproveRequest(requestId: string) {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId, action: "approve" }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) setError(data.error ?? "Failed to approve request.");
+    else if (data.room) setRoom(data.room);
+  }
+
+  async function handleRejectRequest(requestId: string) {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId, action: "reject" }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+    if (!response.ok) setError(data.error ?? "Failed to reject request.");
+    else if (data.room) setRoom(data.room);
+  }
+
+  const isOwner = !room.ownerId || room.ownerId === "" || room.ownerId === viewer?.id;
+
   return (
     <main
       className={cn("relative min-h-screen px-3 py-2 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
@@ -1536,6 +1561,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomNameDraft={roomNameDraft}
           settingsOpen={settingsOpen}
           saving={saving}
+          isOwner={isOwner}
           onRoomNameDraftChange={setRoomNameDraft}
           onSettingsOpenChange={setSettingsOpen}
           onRoomNameSubmit={handleRoomNameSubmit}
@@ -1544,6 +1570,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onBackgroundUpload={handleBackgroundUpload}
           onBackgroundSelect={handleBackgroundSelect}
           onBackgroundRemove={handleBackgroundRemove}
+          onApproveRequest={handleApproveRequest}
+          onRejectRequest={handleRejectRequest}
         />
 
         {notificationPromptOpen && notificationsPermission === "default" ? (

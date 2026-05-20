@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getFirebaseStorage } from "@/lib/firebase";
-import { getRoomDetails, normalizeRoomId, updateRoomChatBackgroundImages } from "@/lib/room-store";
+import { getRoomAccess, getRoomDetails, normalizeRoomId, updateRoomChatBackgroundImages } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +18,10 @@ export async function POST(request: Request, context: BgRouteContext) {
   try {
     const { id } = await context.params;
     const roomId = normalizeRoomId(id);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const current = await getRoomDetails(roomId);
 
     const formData = await request.formData();
@@ -87,6 +91,10 @@ export async function DELETE(request: Request, context: BgRouteContext) {
   try {
     const { id } = await context.params;
     const roomId = normalizeRoomId(id);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const current = await getRoomDetails(roomId);
 
     const { url } = (await request.json().catch(() => ({}))) as { url?: string };

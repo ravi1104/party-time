@@ -13,6 +13,8 @@ import {
   type CreateRoomMessageInput,
   type CreateRoomMessageReactionInput,
   type RoomDetails,
+  type RoomMember,
+  type RoomPendingRequest,
   type RoomMessage,
   type RoomMessageReaction,
   type RoomTemporaryItem,
@@ -97,6 +99,7 @@ type RoomStore =
 interface RoomActor {
   name?: string | null;
   email?: string | null;
+  id?: string | null;
 }
 
 type RoomDocument = Omit<RoomDetails, "messages" | "temporaryItems">;
@@ -157,6 +160,11 @@ function createDefaultRoom(roomId: string): RoomDetails {
     youtubeHistory: [],
     activePlaylistId: null,
     activeTrackIndex: null,
+    ownerId: "",
+    ownerName: "",
+    members: [],
+    pendingRequests: [],
+    memberIds: [],
     revision: 1,
     createdAt: now,
     updatedAt: now,
@@ -443,29 +451,58 @@ export async function listRoomTemporaryItems(roomId: string, since?: string | nu
   };
 }
 
-export async function listRooms() {
+export async function listRooms(userId?: string) {
   const store = await getRoomStore();
   await ensureRoom("private");
 
   if (store.mode === "memory") {
-    const rooms = await Promise.all(
+    const allRooms = await Promise.all(
       Array.from(store.rooms.values()).map((room) =>
         attachRoomMessages(store, roomDetailsSchema.parse(room))
       )
     );
-    return rooms.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const filtered = userId
+      ? allRooms.filter(
+          (room) =>
+            room.ownerId === userId ||
+            room.memberIds.includes(userId) ||
+            !room.ownerId
+        )
+      : allRooms;
+    return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  const snapshot = await getFirestoreDb()
-    .collection(roomsCollection)
-    .orderBy("updatedAt", "desc")
-    .limit(60)
-    .get();
+  if (!userId) {
+    const snapshot = await getFirestoreDb()
+      .collection(roomsCollection)
+      .orderBy("updatedAt", "desc")
+      .limit(60)
+      .get();
+    const rooms = snapshot.docs.map((doc) =>
+      roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+    );
+    return Promise.all(rooms.map((room) => attachRoomMessages(store, room)));
+  }
 
-  const rooms = snapshot.docs.map((doc) =>
-    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
-  );
-  return Promise.all(rooms.map((room) => attachRoomMessages(store, room)));
+  // Firebase mode with userId: run three queries and merge
+  const db = getFirestoreDb();
+  const [ownedSnap, memberSnap, legacySnap] = await Promise.all([
+    db.collection(roomsCollection).where("ownerId", "==", userId).get(),
+    db.collection(roomsCollection).where("memberIds", "array-contains", userId).get(),
+    db.collection(roomsCollection).where("ownerId", "==", "").get(),
+  ]);
+
+  const seenIds = new Set<string>();
+  const merged: RoomDetails[] = [];
+  for (const doc of [...ownedSnap.docs, ...memberSnap.docs, ...legacySnap.docs]) {
+    if (!seenIds.has(doc.id)) {
+      seenIds.add(doc.id);
+      merged.push(roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] }));
+    }
+  }
+  merged.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const limited = merged.slice(0, 60);
+  return Promise.all(limited.map((room) => attachRoomMessages(store, room)));
 }
 
 export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
@@ -473,7 +510,8 @@ export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
   const store = await getRoomStore();
   const now = new Date().toISOString();
   const id = await createUniqueRoomId(payload.id || payload.name, store);
-  const room = roomDetailsSchema.parse({
+
+  const baseRoom = roomDetailsSchema.parse({
     ...createDefaultRoom(id),
     name: payload.name,
     createdAt: now,
@@ -481,6 +519,25 @@ export async function createRoom(input: CreateRoomInput, actor: RoomActor) {
     updatedByName: actor.name ?? "Someone",
     updatedByEmail: actor.email ?? null,
   });
+
+  const room: RoomDetails = actor.id
+    ? {
+        ...baseRoom,
+        ownerId: actor.id,
+        ownerName: actor.name ?? "Owner",
+        members: [
+          {
+            userId: actor.id,
+            email: actor.email ?? null,
+            name: actor.name ?? "Owner",
+            joinedAt: now,
+            role: "owner" as const,
+          },
+        ],
+        pendingRequests: [],
+        memberIds: [actor.id],
+      }
+    : baseRoom;
 
   if (store.mode === "memory") {
     store.rooms.set(id, withoutEmbeddedMessages(room));
@@ -928,6 +985,204 @@ export async function updateRoomChatBackgroundImages(
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
   const room = await attachRoomMessages(store, roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] }));
   return { room, removedImages };
+}
+
+export async function getRoomAccess(
+  roomId: string,
+  userId: string
+): Promise<"owner" | "member" | "open" | "pending" | "none"> {
+  const id = normalizeRoomId(roomId);
+  const room = await getRoomDetails(id);
+  if (room.ownerId === userId) return "owner";
+  if (room.memberIds.includes(userId)) return "member";
+  if (room.pendingRequests.find((r) => r.userId === userId)) return "pending";
+  if (!room.ownerId || room.ownerId === "") return "open";
+  return "none";
+}
+
+export async function countOwnedRooms(userId: string): Promise<number> {
+  const store = await getRoomStore();
+  if (store.mode === "memory") {
+    return Array.from(store.rooms.values()).filter((r) => r.ownerId === userId).length;
+  }
+  const snap = await getFirestoreDb()
+    .collection(roomsCollection)
+    .where("ownerId", "==", userId)
+    .count()
+    .get();
+  return snap.data().count;
+}
+
+export async function addRoomJoinRequest(
+  roomId: string,
+  userId: string,
+  email: string | null,
+  name: string
+): Promise<RoomDetails> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+
+  const request: RoomPendingRequest = {
+    requestId: crypto.randomUUID(),
+    userId,
+    email,
+    name,
+    requestedAt: new Date().toISOString(),
+  };
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      pendingRequests: [...current.pendingRequests, request],
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return result;
+  }
+
+  await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .update({ pendingRequests: FieldValue.arrayUnion(request) });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
+}
+
+export async function approveRoomJoinRequest(
+  roomId: string,
+  requestId: string
+): Promise<RoomDetails> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+
+  const request = current.pendingRequests.find((r) => r.requestId === requestId);
+  if (!request) throw new Error("Join request not found.");
+
+  const now = new Date().toISOString();
+  const newMember: RoomMember = {
+    userId: request.userId,
+    email: request.email,
+    name: request.name,
+    joinedAt: now,
+    role: "member",
+  };
+
+  const nextPending = current.pendingRequests.filter((r) => r.requestId !== requestId);
+  const nextMembers = [...current.members, newMember];
+  const nextMemberIds = [...current.memberIds, request.userId];
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      pendingRequests: nextPending,
+      members: nextMembers,
+      memberIds: nextMemberIds,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return result;
+  }
+
+  await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .update({
+      pendingRequests: FieldValue.arrayRemove(request),
+      members: FieldValue.arrayUnion(newMember),
+      memberIds: FieldValue.arrayUnion(request.userId),
+    });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
+}
+
+export async function rejectRoomJoinRequest(
+  roomId: string,
+  requestId: string
+): Promise<RoomDetails> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+
+  const request = current.pendingRequests.find((r) => r.requestId === requestId);
+  if (!request) throw new Error("Join request not found.");
+
+  const nextPending = current.pendingRequests.filter((r) => r.requestId !== requestId);
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      pendingRequests: nextPending,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return result;
+  }
+
+  await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .update({ pendingRequests: FieldValue.arrayRemove(request) });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
+}
+
+export async function removeRoomMember(
+  roomId: string,
+  userId: string
+): Promise<RoomDetails> {
+  const id = normalizeRoomId(roomId);
+  const store = await getRoomStore();
+  const current = await ensureRoom(id);
+
+  const member = current.members.find((m) => m.userId === userId);
+  if (!member) throw new Error("Member not found.");
+  if (member.role === "owner") throw new Error("Cannot remove the room owner.");
+
+  const nextMembers = current.members.filter((m) => m.userId !== userId);
+  const nextMemberIds = current.memberIds.filter((mid) => mid !== userId);
+
+  if (store.mode === "memory") {
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      messages: [],
+      members: nextMembers,
+      memberIds: nextMemberIds,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    const result = await attachRoomMessages(store, nextRoom);
+    emitMemoryRoomEvent(id, { type: "room", room: result });
+    return result;
+  }
+
+  await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .update({
+      members: FieldValue.arrayRemove(member),
+      memberIds: FieldValue.arrayRemove(userId),
+    });
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
 }
 
 export async function subscribeToRoomStream(

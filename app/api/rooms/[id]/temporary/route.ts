@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { addRoomTemporaryItem, clearRoomTemporaryItems, getReadableRoomError, listRoomTemporaryItems } from "@/lib/room-store";
+import { addRoomTemporaryItem, clearRoomTemporaryItems, getReadableRoomError, getRoomAccess, listRoomTemporaryItems, normalizeRoomId } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +22,13 @@ export async function POST(request: Request, context: RoomTemporaryRouteContext)
   }
 
   try {
-    const room = await addRoomTemporaryItem(await readRoomId(context), await request.json(), {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
+    const room = await addRoomTemporaryItem(roomId, await request.json(), {
       name: session.user.name,
       email: session.user.email,
     });
@@ -40,8 +46,14 @@ export async function GET(request: Request, context: RoomTemporaryRouteContext) 
   }
 
   try {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
     const since = new URL(request.url).searchParams.get("since");
-    const data = await listRoomTemporaryItems(await readRoomId(context), since, {
+    const data = await listRoomTemporaryItems(roomId, since, {
       name: session.user.name,
       email: session.user.email,
     });
@@ -59,7 +71,13 @@ export async function DELETE(_request: Request, context: RoomTemporaryRouteConte
   }
 
   try {
-    const room = await clearRoomTemporaryItems(await readRoomId(context));
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
+    const room = await clearRoomTemporaryItems(roomId);
     return NextResponse.json({ room });
   } catch (error) {
     return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });

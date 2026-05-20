@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { getOnlineUsers, normalizeRoomId, pingRoomPresence, subscribeToRoomStream } from "@/lib/room-store";
+import { getRoomAccess, getOnlineUsers, normalizeRoomId, pingRoomPresence, subscribeToRoomStream } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +15,13 @@ export async function GET(request: Request, context: StreamRouteContext) {
   }
 
   const { id } = await context.params;
-  const actor = { name: session.user.name, email: session.user.email };
+  const actor = { name: session.user.name, email: session.user.email, id: session.user.id };
   const roomId = normalizeRoomId(id);
+
+  const access = await getRoomAccess(roomId, session.user.id ?? "");
+  if (access === "none" || access === "pending") {
+    return new Response("Access denied.", { status: 403 });
+  }
 
   const encoder = new TextEncoder();
   const abortController = new AbortController();

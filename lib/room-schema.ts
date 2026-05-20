@@ -67,6 +67,22 @@ export const roomHistoryItemSchema = z.object({
   playedAt: z.string().datetime(),
 });
 
+export const roomMemberSchema = z.object({
+  userId: z.string().min(1),
+  email: z.string().nullable().default(null),
+  name: z.string().min(1),
+  joinedAt: z.string().datetime(),
+  role: z.enum(["owner", "member"]).default("member"),
+});
+
+export const roomPendingRequestSchema = z.object({
+  requestId: z.string().min(1),
+  userId: z.string().min(1),
+  email: z.string().nullable().default(null),
+  name: z.string().min(1),
+  requestedAt: z.string().datetime(),
+});
+
 export const roomDetailsSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(2).max(44),
@@ -81,6 +97,11 @@ export const roomDetailsSchema = z.object({
   youtubeHistory: z.array(roomHistoryItemSchema).max(60).default([]),
   activePlaylistId: z.string().nullable().default(null),
   activeTrackIndex: z.number().int().nonnegative().nullable().default(null),
+  ownerId: z.string().default(""),
+  ownerName: z.string().default(""),
+  members: z.array(roomMemberSchema).default([]),
+  pendingRequests: z.array(roomPendingRequestSchema).default([]),
+  memberIds: z.array(z.string()).default([]),
   revision: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -161,6 +182,8 @@ export const createRoomSchema = z.object({
     .transform((value) => value || ""),
 });
 
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+export type RoomPendingRequest = z.infer<typeof roomPendingRequestSchema>;
 export type RoomTheme = z.infer<typeof roomThemeSchema>;
 export type RoomButtonColor = z.infer<typeof roomButtonColorSchema>;
 export type RoomMessageReaction = z.infer<typeof roomMessageReactionSchema>;
