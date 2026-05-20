@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent, RefObject } from "react";
 import { Check, FileText, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
@@ -25,6 +25,18 @@ function parseTextParts(text: string): Array<{ kind: "text" | "url"; value: stri
   }
   if (last < text.length) parts.push({ kind: "text", value: text.slice(last) });
   return parts;
+}
+
+function getDayLabel(dateStr: string): string {
+  const d = new Date(dateStr);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, today)) return "Today";
+  if (sameDay(d, yesterday)) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
 type ChatItem =
@@ -118,6 +130,11 @@ export function ChatPanel({
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(userProfile?.displayName ?? "");
   const [profileSaving, setProfileSaving] = useState(false);
+
+  // Sync nameDraft when userProfile changes
+  useEffect(() => {
+    setNameDraft(userProfile?.displayName ?? "");
+  }, [userProfile?.displayName]);
   const [chatBgUploading, setChatBgUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -127,6 +144,16 @@ export function ChatPanel({
     ...messages.map((message) => ({ kind: "text" as const, message })),
     ...mediaMessages.map((message) => ({ kind: "media" as const, message })),
   ].sort((left, right) => left.message.createdAt.localeCompare(right.message.createdAt));
+  const renderItems: Array<ChatItem | { kind: "day-separator"; label: string; key: string }> = [];
+  let lastDayLabel: string | null = null;
+  for (const item of chatItems) {
+    const dayLabel = getDayLabel(item.message.createdAt);
+    if (dayLabel !== lastDayLabel) {
+      renderItems.push({ kind: "day-separator", label: dayLabel, key: `sep-${dayLabel}` });
+      lastDayLabel = dayLabel;
+    }
+    renderItems.push(item);
+  }
   const reactionOptions = [
     { label: "Happy", emoji: "\u{1F60A}" },
     { label: "Fire", emoji: "\u{1F525}" },
@@ -204,7 +231,7 @@ export function ChatPanel({
           >
             <Settings size={16} />
           </button>
-          <button className={iconButtonClass} title="Delete media and notifications (keeps chat)" type="button" onClick={onClearTemporaryItems}>
+          <button className={iconButtonClass} title="Delete shared media files" type="button" onClick={onClearTemporaryItems}>
             <Trash2 size={16} />
           </button>
         </div>
@@ -218,7 +245,12 @@ export function ChatPanel({
 
           {/* Profile section */}
           <div className="grid gap-2">
-            <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Your Profile</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Your Profile</p>
+              {userProfile?.displayName ? (
+                <span className={cn("text-[10px]", theme.textMuted)}>Current: {userProfile.displayName}</span>
+              ) : null}
+            </div>
             <div className="flex items-center gap-2">
               {/* Avatar */}
               <label className="relative shrink-0 cursor-pointer">
@@ -312,11 +344,12 @@ export function ChatPanel({
 
             <div className="flex flex-wrap gap-1.5">
               <button
-                className={cn("h-10 w-12 rounded-md border text-[10px] font-bold transition", !room.activeChatBackgroundUrl ? theme.button : theme.softButton)}
+                className={cn("h-10 w-10 flex items-center justify-center rounded-full border text-[10px] font-bold transition", !room.activeChatBackgroundUrl ? theme.button : theme.softButton)}
                 type="button"
                 onClick={() => onChatBackgroundSelect(null)}
+                title="No background"
               >
-                None
+                <Plus size={16} />
               </button>
 
               {room.chatBackgroundImages.map((url, index) => (
@@ -388,7 +421,17 @@ export function ChatPanel({
         ) : null}
 
         {chatItems.length ? (
-          chatItems.map((item) => {
+          renderItems.map((item) => {
+            if (item.kind === "day-separator") {
+              return (
+                <div key={item.key} className="flex items-center gap-2 py-1">
+                  <div className="h-px flex-1 bg-white/10" />
+                  <span className={cn("text-[11px] font-semibold", theme.textMuted)}>{item.label}</span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+              );
+            }
+
             if (item.kind === "media") {
               const message = item.message;
               const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
@@ -787,7 +830,7 @@ export function ChatPanel({
                 if (file) onSendMedia(file);
               }
             }}
-            placeholder="Message or paste image/GIF"
+            placeholder="Message..."
             maxLength={500}
             aria-label="Chat message"
           />

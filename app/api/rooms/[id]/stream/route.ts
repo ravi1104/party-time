@@ -23,6 +23,9 @@ export async function GET(request: Request, context: StreamRouteContext) {
     return new Response("Access denied.", { status: 403 });
   }
 
+  const tag = `[stream] room=${roomId} user=${actor.name ?? actor.id}`;
+  console.log(`${tag} connected`);
+
   const encoder = new TextEncoder();
   const abortController = new AbortController();
 
@@ -39,6 +42,7 @@ export async function GET(request: Request, context: StreamRouteContext) {
         () => {
           abortController.abort();
           try { controller.close(); } catch { /* already closed */ }
+          console.log(`${tag} disconnected`);
         },
         { once: true }
       );
@@ -68,6 +72,7 @@ export async function GET(request: Request, context: StreamRouteContext) {
       } catch {
         send({ type: "error", message: "Failed to initialize room stream." });
         try { controller.close(); } catch { /* already closed */ }
+        console.log(`${tag} error — stream closed`);
       }
     },
   });

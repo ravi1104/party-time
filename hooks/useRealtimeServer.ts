@@ -56,7 +56,8 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
     if (!rid || !uid) return;
 
     try {
-      const ws = new WebSocket(url);
+      const wsUrl = url.endsWith("/ws") ? url : `${url}/ws`;
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {

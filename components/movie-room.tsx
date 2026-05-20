@@ -227,7 +227,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
-  const [onlineUsers, setOnlineUsers] = useState<PresenceUser[]>([]);
   const [saving, setSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
@@ -240,6 +239,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [playlistTrackInput, setPlaylistTrackInput] = useState("");
   const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
   const [pendingChatMessages, setPendingChatMessages] = useState<PendingRoomMessage[]>([]);
+  const [localNotices, setLocalNotices] = useState<PendingRoomMessage[]>([]);
   const [pendingMediaMessages, setPendingMediaMessages] = useState<EphemeralMediaMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -267,7 +267,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { onlineUsers: wsOnlineUsers, typingUsers, connected: wsConnected, sendTyping, sendStopTyping } = useRealtimeServer({
+  const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping } = useRealtimeServer({
     roomId,
     userId: viewer?.id ?? null,
     name: userProfile?.displayName ?? viewer?.name ?? null,
@@ -275,10 +275,86 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     avatarUrl: userProfile?.avatarUrl ?? null,
   });
 
-  const effectiveOnlineUsers: PresenceUser[] = wsConnected
-    ? wsOnlineUsers.map((u) => ({ id: u.userId, name: u.name, email: u.email, avatarUrl: u.avatarUrl }))
-    : onlineUsers;
+  const effectiveOnlineUsers: PresenceUser[] = useMemo(() => {
+    const mapped = wsOnlineUsers.map((u) => {
+      if (viewer?.id && u.userId === viewer.id) {
+        return {
+          id: u.userId,
+          name: userProfile?.displayName ?? viewer.name ?? u.name,
+          email: u.email,
+          avatarUrl: userProfile?.avatarUrl ?? u.avatarUrl,
+        };
+      }
+      return { id: u.userId, name: u.name, email: u.email, avatarUrl: u.avatarUrl };
+    });
+
+    // While WS is still connecting, show the current user so the presence bar isn't empty
+    if (viewer?.id && !mapped.some((u) => u.id === viewer.id)) {
+      return [
+        {
+          id: viewer.id,
+          name: userProfile?.displayName ?? viewer.name ?? "Guest",
+          email: viewer.email ?? null,
+          avatarUrl: userProfile?.avatarUrl ?? null,
+        },
+        ...mapped,
+      ];
+    }
+
+    return mapped;
+  }, [wsOnlineUsers, viewer?.id, viewer?.name, viewer?.email, userProfile]);
   const onlineCount = effectiveOnlineUsers.length;
+
+  const knownUsersRef = useRef<Map<string, string> | null>(null); // userId -> name
+  useEffect(() => {
+    if (effectiveOnlineUsers.length === 0) return;
+
+    const currentMap = new Map(effectiveOnlineUsers.map((u) => [u.id, u.name]));
+
+    if (knownUsersRef.current === null) {
+      knownUsersRef.current = currentMap;
+      return;
+    }
+
+    const notices: PendingRoomMessage[] = [];
+    const ts = new Date().toISOString();
+
+    for (const u of effectiveOnlineUsers) {
+      if (!knownUsersRef.current.has(u.id) && u.id !== viewer?.id) {
+        const name = u.name || "Someone";
+        if (notificationsPermission === "granted") {
+          new Notification(`${name} joined the room`, { body: room.name, silent: false });
+        }
+        notices.push({
+          id: `local-notice-join-${u.id}-${Date.now()}`,
+          authorName: "Room",
+          authorEmail: null,
+          text: `${name} joined the room`,
+          createdAt: ts,
+          reactions: [],
+          deliveryStatus: "sending",
+        });
+      }
+    }
+
+    for (const [prevId, prevName] of knownUsersRef.current) {
+      if (!currentMap.has(prevId) && prevId !== viewer?.id) {
+        notices.push({
+          id: `local-notice-leave-${prevId}-${Date.now()}`,
+          authorName: "Room",
+          authorEmail: null,
+          text: `${prevName || "Someone"} left the room`,
+          createdAt: ts,
+          reactions: [],
+          deliveryStatus: "sending",
+        });
+      }
+    }
+
+    if (notices.length > 0) setLocalNotices((prev) => [...prev, ...notices]);
+
+    knownUsersRef.current = currentMap;
+  }, [effectiveOnlineUsers, notificationsPermission, viewer?.id, room.name]);
 
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
@@ -311,7 +387,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.softButton
   );
 
-  const visibleMessages = [...chatMessages, ...pendingChatMessages];
+  const visibleMessages = [...chatMessages, ...pendingChatMessages, ...localNotices]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const mediaMessages = room.temporaryItems.filter((item): item is Extract<RoomTemporaryItem, { kind: "media" }> => item.kind === "media");
   const selectedPlaylist = useMemo(
     () => room.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? room.playlists[0] ?? null,
@@ -743,14 +820,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           room?: RoomDetails;
           item?: RoomTemporaryItem;
           message?: RoomMessage;
-          onlineUsers?: PresenceUser[];
         };
 
         switch (data.type) {
           case "init":
-            if (data.room) acceptRoom(data.room);
-            if (data.onlineUsers) setOnlineUsers(data.onlineUsers);
-            break;
           case "room":
             if (data.room) acceptRoom(data.room);
             break;
@@ -766,9 +839,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             if (data.message) {
               setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
             }
-            break;
-          case "heartbeat":
-            if (data.onlineUsers) setOnlineUsers(data.onlineUsers);
             break;
         }
       } catch { /* skip parse errors */ }
@@ -1437,7 +1507,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   async function handleClearTemporaryItems() {
-    if (!window.confirm("Delete shared media and system notifications from this chat? Your text messages will be kept.")) {
+    if (!window.confirm("Delete shared media files from this chat? Your text messages will be kept.")) {
       return;
     }
 
@@ -1453,8 +1523,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
       latestTemporaryItemTimeRef.current = "";
       seenTemporaryItemIdsRef.current.clear();
-      // Remove system notification messages from local state
-      setChatMessages((current) => current.filter((m) => m.authorName !== "Room"));
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Clear failed.");
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, RefObject } from "react";
+import { useMemo, type FormEvent, type RefObject } from "react";
 import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Users, Volume2, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -32,12 +32,10 @@ interface PlayerPanelProps {
   onlineCount: number;
   onlineUsers: PresenceUser[];
 }
-
 function formatTime(seconds: number) {
-  const safeSeconds = Math.max(0, Math.floor(seconds || 0));
-  const minutes = Math.floor(safeSeconds / 60);
-  const remainingSeconds = safeSeconds % 60;
-  return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 export function PlayerPanel({
@@ -67,6 +65,28 @@ export function PlayerPanel({
   onlineUsers,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
+
+  // Deduplicate online users by a canonical key (email if present, otherwise id),
+  // preferring entries that have an avatar or a non-empty name.
+  const shownUsers = useMemo(() => {
+    const map = new Map<string, PresenceUser>();
+    for (const u of onlineUsers) {
+      const emailKey = u.email ? u.email.trim().toLowerCase() : null;
+      const key = emailKey || u.id;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, u);
+        continue;
+      }
+
+      // Prefer entries that include an avatar; otherwise prefer one with a name.
+      if ((!existing.avatarUrl && u.avatarUrl) || (u.name && !existing.name)) {
+        map.set(key, u);
+      }
+    }
+
+    return Array.from(map.values());
+  }, [onlineUsers]);
 
   return (
     <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-3 xl:h-full", strongPanelClass)}>
@@ -222,44 +242,54 @@ export function PlayerPanel({
         </div>
       </div>
       <div className="mt-3">
-        <span className={cn("inline-flex h-7 max-w-[min(54vw,360px)] items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs font-semibold sm:h-8 sm:gap-2 sm:px-3", theme.chip)} title={`${onlineCount} online`}>
-          <Users className="shrink-0" size={16} />
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-            {onlineUsers.slice(0, 3).map((user, i) => {
+        <div className={cn("inline-flex h-11 max-w-[min(54vw,420px)] items-center gap-2.5 overflow-hidden rounded-xl border px-4 text-sm font-semibold sm:h-12", theme.chip)} title={`${shownUsers.length} online`}>
+          <Users className="shrink-0" size={18} />
+          <div className="flex min-w-0 items-center gap-3 overflow-x-auto">
+            {shownUsers.slice(0, 3).map((user, i) => {
               const colors = [
-                { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)" },
-                { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)" },
-                { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)" },
+                { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)", border: "rgb(110 231 183/0.3)" },
+                { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)", border: "rgb(147 197 253/0.3)" },
+                { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)", border: "rgb(216 180 254/0.3)" },
               ];
               const c = colors[i % colors.length];
-              const multi = onlineUsers.length > 1;
+              const multi = shownUsers.length > 1;
               return (
-                <span
+                <div
                   key={user.id}
-                  className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm px-1"
-                  style={multi ? { backgroundColor: c.bg } : undefined}
+                  className="inline-flex min-w-0 shrink items-center gap-2 rounded-full px-2.5 py-1.5 transition"
+                  style={multi ? { backgroundColor: c.bg, borderLeft: `2px solid ${c.border}` } : undefined}
                 >
-                  {user.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      className="h-4 w-4 shrink-0 rounded-full object-cover"
-                      src={user.avatarUrl}
-                      alt={user.name}
-                      style={{ display: "block", width: 16, height: 16, objectFit: "cover" }}
-                    />
-                  ) : (
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
-                    />
-                  )}
-                  <span className="max-w-20 truncate">{user.name}</span>
-                </span>
+                  <div className="relative flex shrink-0 items-center justify-center">
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        className="h-7 w-7 rounded-full border-2 object-cover"
+                        src={user.avatarUrl}
+                        alt={user.name}
+                        style={{ display: "block", width: 28, height: 28, objectFit: "cover", borderColor: c.dot }}
+                      />
+                    ) : (
+                      <>
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
+                        />
+                        <span
+                          className="absolute h-4 w-4 rounded-full"
+                          style={{ border: `1px solid ${c.dot}`, opacity: 0.5 }}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <span className="max-w-28 truncate text-sm">{user.name}</span>
+                </div>
               );
             })}
-            {onlineUsers.length > 3 ? <span className="shrink-0">+{onlineUsers.length - 3}</span> : null}
-          </span>
-        </span>
+            {shownUsers.length > 3 ? (
+              <span className="shrink-0 rounded-full bg-white/5 px-2 py-1 text-xs font-semibold">+{shownUsers.length - 3}</span>
+            ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );
