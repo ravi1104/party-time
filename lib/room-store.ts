@@ -1235,59 +1235,76 @@ export async function subscribeToRoomStream(
     });
   cleanups.push(unsubFirestore);
 
-  // RTDB: new messages since connection time
-  const connectionTime = new Date().toISOString();
-  const messagesRef = getRealtimeDb()
-    .ref(`rooms/${id}/messages`)
-    .orderByChild("createdAt")
-    .startAfter(connectionTime);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const messageHandler: any = messagesRef.on("child_added", (snap: { val(): unknown }) => {
-    if (!snap) return;
-    const val = snap.val() as Record<string, unknown>;
-    try {
-      const message = roomMessageSchema.parse({
-        authorEmail: null,
-        ...val,
-        reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
-      });
-      onEvent({ type: "message", message });
-    } catch { /* skip malformed */ }
-  });
-  cleanups.push(() => messagesRef.off("child_added", messageHandler));
+  // RTDB: real-time messages and media — wrapped in try-catch so RTDB quota exhaustion
+  // or unavailability does not kill Firestore updates or presence heartbeats.
+  try {
+    const rtdb = getRealtimeDb();
 
-  // RTDB: temporary items — detect new items and clears via value listener
-  const tempRef = getRealtimeDb().ref(`rooms/${id}/temporaryItems`);
-  let tempFirstCall = true;
-  const seenTempIds = new Set<string>(initial.temporaryItems.map((i) => i.id));
+    const connectionTime = new Date().toISOString();
+    const messagesRef = rtdb
+      .ref(`rooms/${id}/messages`)
+      .orderByChild("createdAt")
+      .startAfter(connectionTime);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tempHandler: any = tempRef.on("value", (snap: { val(): unknown; exists(): boolean }) => {
-    const val = snap?.val() as Record<string, unknown> | null;
-
-    if (tempFirstCall) {
-      tempFirstCall = false;
-      if (val) Object.keys(val).forEach((k) => seenTempIds.add(k));
-      return;
-    }
-
-    if (!val) {
-      seenTempIds.clear();
-      onEvent({ type: "temporaryItemsCleared" });
-      return;
-    }
-
-    for (const [key, rawItem] of Object.entries(val)) {
-      if (!seenTempIds.has(key)) {
-        seenTempIds.add(key);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const messageHandler: any = messagesRef.on(
+      "child_added",
+      (snap: { val(): unknown }) => {
+        if (!snap) return;
+        const val = snap.val() as Record<string, unknown>;
         try {
-          const item = roomTemporaryItemSchema.parse({ authorEmail: null, ...(rawItem as object) });
-          onEvent({ type: "temporaryItem", item });
+          const message = roomMessageSchema.parse({
+            authorEmail: null,
+            ...val,
+            reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
+          });
+          onEvent({ type: "message", message });
         } catch { /* skip malformed */ }
-      }
-    }
-  });
-  cleanups.push(() => tempRef.off("value", tempHandler));
+      },
+      (err: Error) => { console.warn("[room-store] RTDB messages listener error (presence still active):", err.message); }
+    );
+    cleanups.push(() => messagesRef.off("child_added", messageHandler));
+
+    const tempRef = rtdb.ref(`rooms/${id}/temporaryItems`);
+    let tempFirstCall = true;
+    const seenTempIds = new Set<string>(initial.temporaryItems.map((i) => i.id));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tempHandler: any = tempRef.on(
+      "value",
+      (snap: { val(): unknown; exists(): boolean }) => {
+        const val = snap?.val() as Record<string, unknown> | null;
+
+        if (tempFirstCall) {
+          tempFirstCall = false;
+          if (val) Object.keys(val).forEach((k) => seenTempIds.add(k));
+          return;
+        }
+
+        if (!val) {
+          seenTempIds.clear();
+          onEvent({ type: "temporaryItemsCleared" });
+          return;
+        }
+
+        for (const [key, rawItem] of Object.entries(val)) {
+          if (!seenTempIds.has(key)) {
+            seenTempIds.add(key);
+            try {
+              const item = roomTemporaryItemSchema.parse({ authorEmail: null, ...(rawItem as object) });
+              onEvent({ type: "temporaryItem", item });
+            } catch { /* skip malformed */ }
+          }
+        }
+      },
+      (err: Error) => { console.warn("[room-store] RTDB temp items listener error (presence still active):", err.message); }
+    );
+    cleanups.push(() => tempRef.off("value", tempHandler));
+  } catch (rtdbError) {
+    // RTDB unavailable (quota exceeded, misconfigured, etc.) — real-time media and new
+    // message push are degraded but room state and presence still work via Firestore + SSE.
+    console.warn("[room-store] RTDB unavailable, skipping real-time media/message listeners:", rtdbError);
+  }
 
   const cleanup = () => cleanups.forEach((fn) => fn());
   signal.addEventListener("abort", cleanup, { once: true });
