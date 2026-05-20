@@ -63,7 +63,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
   const [error, setError] = useState("");
 
   const ownedRooms = useMemo(
-    () => rooms.filter((r) => !r.ownerId || r.ownerId === "" || r.ownerId === viewer?.id),
+    () => rooms.filter((r) => r.ownerId === viewer?.id),
     [rooms, viewer?.id]
   );
   const ownedCount = ownedRooms.length;
@@ -304,7 +304,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                 </div>
               ) : (
                 rooms.map((room) => {
-                  const isOwner = !room.ownerId || room.ownerId === "" || room.ownerId === viewer?.id;
+                  const isOwner = room.ownerId === viewer?.id;
                   const hasPending = isOwner && room.pendingRequests.length > 0;
                   return (
                     <Link

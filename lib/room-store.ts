@@ -453,7 +453,6 @@ export async function listRoomTemporaryItems(roomId: string, since?: string | nu
 
 export async function listRooms(userId?: string) {
   const store = await getRoomStore();
-  await ensureRoom("private");
 
   if (store.mode === "memory") {
     const allRooms = await Promise.all(
@@ -462,12 +461,7 @@ export async function listRooms(userId?: string) {
       )
     );
     const filtered = userId
-      ? allRooms.filter(
-          (room) =>
-            room.ownerId === userId ||
-            room.memberIds.includes(userId) ||
-            !room.ownerId
-        )
+      ? allRooms.filter((room) => room.ownerId === userId || room.memberIds.includes(userId))
       : allRooms;
     return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
@@ -484,17 +478,16 @@ export async function listRooms(userId?: string) {
     return Promise.all(rooms.map((room) => attachRoomMessages(store, room)));
   }
 
-  // Firebase mode with userId: run three queries and merge
+  // Firebase mode with userId: owned + member rooms only (no ownerless ghost rooms)
   const db = getFirestoreDb();
-  const [ownedSnap, memberSnap, legacySnap] = await Promise.all([
+  const [ownedSnap, memberSnap] = await Promise.all([
     db.collection(roomsCollection).where("ownerId", "==", userId).get(),
     db.collection(roomsCollection).where("memberIds", "array-contains", userId).get(),
-    db.collection(roomsCollection).where("ownerId", "==", "").get(),
   ]);
 
   const seenIds = new Set<string>();
   const merged: RoomDetails[] = [];
-  for (const doc of [...ownedSnap.docs, ...memberSnap.docs, ...legacySnap.docs]) {
+  for (const doc of [...ownedSnap.docs, ...memberSnap.docs]) {
     if (!seenIds.has(doc.id)) {
       seenIds.add(doc.id);
       merged.push(roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] }));

@@ -1632,7 +1632,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     else if (data.room) setRoom(data.room);
   }
 
-  const isOwner = !room.ownerId || room.ownerId === "" || room.ownerId === viewer?.id;
+  const isOwner = !!viewer?.id && room.ownerId === viewer.id;
 
   return (
     <main
