@@ -117,7 +117,6 @@ export function ChatPanel({
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(userProfile?.displayName ?? "");
-  const [emojiDraft, setEmojiDraft] = useState(userProfile?.decoratorEmoji ?? "");
   const [profileSaving, setProfileSaving] = useState(false);
   const [chatBgUploading, setChatBgUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -255,22 +254,14 @@ export function ChatPanel({
                   }}
                 />
               </label>
-              {/* Name + emoji */}
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_60px] gap-1">
+              {/* Name (emojis welcome) */}
+              <div className="min-w-0 flex-1">
                 <input
-                  className={cn(inputClass, "min-h-8 px-2 py-1 text-xs")}
+                  className={cn(inputClass, "min-h-8 w-full px-2 py-1 text-xs")}
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
-                  placeholder="Your name"
+                  placeholder="Your name (emojis ok 🎵)"
                   maxLength={40}
-                />
-                <input
-                  className={cn(inputClass, "min-h-8 px-2 py-1 text-center text-sm")}
-                  value={emojiDraft}
-                  onChange={(e) => setEmojiDraft(e.target.value)}
-                  placeholder="🎵"
-                  maxLength={8}
-                  title="Decorator emoji"
                 />
               </div>
             </div>
@@ -282,7 +273,7 @@ export function ChatPanel({
                 setSettingsError("");
                 setProfileSaving(true);
                 try {
-                  await onProfileSave(nameDraft.trim() || null, emojiDraft.trim() || null);
+                  await onProfileSave(nameDraft.trim() || null, null);
                 } catch (err) {
                   setSettingsError(err instanceof Error ? err.message : "Save failed.");
                 } finally {

@@ -270,7 +270,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const { onlineUsers: wsOnlineUsers, typingUsers, connected: wsConnected, sendTyping, sendStopTyping } = useRealtimeServer({
     roomId,
     userId: viewer?.id ?? null,
-    name: viewer?.name ?? null,
+    name: userProfile?.displayName ?? viewer?.name ?? null,
     email: viewer?.email ?? null,
     avatarUrl: userProfile?.avatarUrl ?? null,
   });
@@ -1312,7 +1312,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     const pendingMessage: PendingRoomMessage = {
       id: makeLocalId("pending-message"),
-      authorName: viewer?.name || "Guest",
+      authorName: userProfile?.displayName ?? viewer?.name ?? "Guest",
       authorEmail: viewer?.email ?? null,
       text,
       createdAt: new Date().toISOString(),
@@ -1376,7 +1376,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const mediaId = makeLocalId("media");
     const pendingMedia: EphemeralMediaMessage = {
       id: mediaId,
-      authorName: viewer?.name || "Guest",
+      authorName: userProfile?.displayName ?? viewer?.name ?? "Guest",
       authorEmail: viewer?.email ?? null,
       fileName: file.name || "attachment",
       mimeType: file.type || "application/octet-stream",
