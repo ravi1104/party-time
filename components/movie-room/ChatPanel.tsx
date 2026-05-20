@@ -138,6 +138,7 @@ export function ChatPanel({
   const [chatBgUploading, setChatBgUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+  const [removingChatBg, setRemovingChatBg] = useState<string | null>(null);
   const longPressTimer = useRef<number | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const chatItems: ChatItem[] = [
@@ -238,7 +239,7 @@ export function ChatPanel({
       </div>
 
       {chatSettingsOpen ? (
-        <div className="relative z-10 border-b border-white/10 pb-3 pt-2 grid gap-3">
+        <div className="animate-slide-down relative z-10 border-b border-white/10 pb-3 pt-2 grid gap-3">
           {settingsError ? (
             <p className="rounded-md bg-red-500/20 px-2 py-1.5 text-[10px] font-semibold text-red-300">{settingsError}</p>
           ) : null}
@@ -353,11 +354,12 @@ export function ChatPanel({
               </button>
 
               {room.chatBackgroundImages.map((url, index) => (
-                <div key={url} className="relative shrink-0">
+                <div key={url} className="animate-pop-in relative shrink-0">
                   <button
                     className={cn(
                       "block h-10 w-14 overflow-hidden rounded-md border p-0 transition",
-                      room.activeChatBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100"
+                      room.activeChatBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100",
+                      removingChatBg === url && "pointer-events-none"
                     )}
                     type="button"
                     onClick={() => onChatBackgroundSelect(url)}
@@ -371,11 +373,17 @@ export function ChatPanel({
                       loading="lazy"
                       style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
                     />
+                    {removingChatBg === url ? (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60">
+                        <Loader2 className="animate-spin text-white" size={14} />
+                      </div>
+                    ) : null}
                   </button>
                   <button
-                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600"
+                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600 disabled:opacity-50"
                     type="button"
-                    onClick={() => onChatBackgroundRemove(url)}
+                    disabled={removingChatBg === url}
+                    onClick={() => { setRemovingChatBg(url); onChatBackgroundRemove(url); }}
                     title="Remove"
                   >
                     <X size={9} />

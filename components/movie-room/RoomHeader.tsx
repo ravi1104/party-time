@@ -68,13 +68,14 @@ function RoomSettingsForm({
 }) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [removingBg, setRemovingBg] = useState<string | null>(null);
 
   return (
     <form
       className={cn(
         mobile
-          ? "grid gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
-          : "absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
+          ? "animate-slide-down grid gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
+          : "animate-slide-down absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
         room.theme === "studio" && "border-slate-900/15 bg-white/95 text-slate-950 shadow-slate-900/20"
       )}
       onSubmit={onRoomNameSubmit}
@@ -208,11 +209,12 @@ function RoomSettingsForm({
           </button>
 
           {room.backgroundImages.map((url, index) => (
-            <div key={url} className="relative shrink-0">
+            <div key={url} className="animate-pop-in relative shrink-0">
               <button
                 className={cn(
                   "block h-10 w-14 overflow-hidden rounded-md border p-0 transition",
-                  room.activeBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100"
+                  room.activeBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100",
+                  removingBg === url && "pointer-events-none"
                 )}
                 type="button"
                 onClick={() => onBackgroundSelect(url)}
@@ -226,11 +228,17 @@ function RoomSettingsForm({
                   loading="lazy"
                   style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
                 />
+                {removingBg === url ? (
+                  <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60">
+                    <Loader2 className="animate-spin text-white" size={14} />
+                  </div>
+                ) : null}
               </button>
               <button
-                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600"
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600 disabled:opacity-50"
                 type="button"
-                onClick={() => onBackgroundRemove(url)}
+                disabled={removingBg === url}
+                onClick={() => { setRemovingBg(url); onBackgroundRemove(url); }}
                 title="Remove background"
               >
                 <X size={9} />

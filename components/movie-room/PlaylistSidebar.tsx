@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ListMusic, Play, Plus, Radio, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ListMusic, Loader2, Play, Plus, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 
@@ -57,12 +57,15 @@ export function PlaylistSidebar({
 }: PlaylistSidebarProps) {
   const [activeTab, setActiveTab] = useState<"playlists" | "history">("playlists");
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
   function confirmDelete() {
     if (!pendingDelete) return;
     if (pendingDelete.type === "playlist") {
+      setDeletingKey(`playlist-${pendingDelete.id}`);
       onDeletePlaylist(pendingDelete.id);
     } else {
+      setDeletingKey(`track-${pendingDelete.trackId}`);
       onDeletePlaylistTrack(pendingDelete.playlistId, pendingDelete.trackId);
     }
     setPendingDelete(null);
@@ -86,9 +89,9 @@ export function PlaylistSidebar({
   return (
     <aside className={cn("order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
       {pendingDelete ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setPendingDelete(null)}>
+        <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setPendingDelete(null)}>
           <div
-            className="w-full max-w-xs rounded-xl border border-white/20 bg-slate-950/95 p-5 shadow-xl backdrop-blur-xl text-white"
+            className="animate-pop-spring w-full max-w-xs rounded-xl border border-white/20 bg-slate-950/95 p-5 shadow-xl backdrop-blur-xl text-white"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="mb-1 text-sm font-bold">Are you sure?</p>
@@ -146,7 +149,7 @@ export function PlaylistSidebar({
       </div>
 
       {activeTab === "playlists" ? (
-      <section className="grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
+      <section className="animate-fade-in grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
         <div>
           <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
           <h2 className="text-sm font-bold">Playlists</h2>
@@ -162,8 +165,8 @@ export function PlaylistSidebar({
             aria-label="New playlist name"
           />
           <button className={compactActionClass} type="submit" disabled={saving}>
-            <Plus size={12} />
-            Add
+            {saving ? <Loader2 className="animate-spin" size={12} /> : <Plus size={12} />}
+            {saving ? "Adding…" : "Add"}
           </button>
         </form>
 
@@ -217,13 +220,19 @@ export function PlaylistSidebar({
                       Play
                     </button>
 
-                    <button className={compactIconButtonClass} title="Delete playlist" type="button" onClick={() => setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name })}>
-                      <Trash2 size={12} />
+                    <button
+                      className={compactIconButtonClass}
+                      title="Delete playlist"
+                      type="button"
+                      disabled={deletingKey === `playlist-${playlist.id}`}
+                      onClick={() => deletingKey !== `playlist-${playlist.id}` && setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name })}
+                    >
+                      {deletingKey === `playlist-${playlist.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                     </button>
                   </div>
 
                   {expanded ? (
-                    <div className="grid gap-1.5 border-t border-white/10 p-1.5">
+                    <div className="animate-slide-down grid gap-1.5 border-t border-white/10 p-1.5">
                       <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5" onSubmit={onAddPlaylistTrack}>
                         <input
                           className={compactInputClass}
@@ -233,8 +242,8 @@ export function PlaylistSidebar({
                           aria-label="Playlist YouTube link"
                         />
                         <button className={compactSoftActionClass} type="submit" disabled={saving}>
-                          <Plus size={12} />
-                          Add
+                          {saving ? <Loader2 className="animate-spin" size={12} /> : <Plus size={12} />}
+                          {saving ? "Adding…" : "Add"}
                         </button>
                       </form>
 
@@ -257,8 +266,14 @@ export function PlaylistSidebar({
                                   <span className="block truncate text-xs font-bold leading-4">{track.title}</span>
                                   <span className={cn("block truncate text-[11px] leading-4", theme.textMuted)}>{track.videoId}</span>
                                 </button>
-                                <button className={compactIconButtonClass} title="Remove song" type="button" onClick={() => setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title })}>
-                                  <Trash2 size={12} />
+                                <button
+                                  className={compactIconButtonClass}
+                                  title="Remove song"
+                                  type="button"
+                                  disabled={deletingKey === `track-${track.id}`}
+                                  onClick={() => deletingKey !== `track-${track.id}` && setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title })}
+                                >
+                                  {deletingKey === `track-${track.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                                 </button>
                               </div>
                             );
@@ -284,7 +299,7 @@ export function PlaylistSidebar({
       ) : null}
 
       {activeTab === "history" ? (
-      <section className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
+      <section className="animate-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Played</p>
