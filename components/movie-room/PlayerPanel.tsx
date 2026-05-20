@@ -239,10 +239,20 @@ export function PlayerPanel({
                   className="inline-flex min-w-0 shrink items-center gap-1 rounded-sm px-1"
                   style={multi ? { backgroundColor: c.bg } : undefined}
                 >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
-                  />
+                  {user.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      className="h-4 w-4 shrink-0 rounded-full object-cover"
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      style={{ display: "block", width: 16, height: 16, objectFit: "cover" }}
+                    />
+                  ) : (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
+                    />
+                  )}
                   <span className="max-w-20 truncate">{user.name}</span>
                 </span>
               );

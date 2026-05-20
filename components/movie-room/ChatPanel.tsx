@@ -5,8 +5,9 @@ import { useRef, useState } from "react";
 import type { FormEvent, PointerEvent, RefObject } from "react";
 import { Check, FileText, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
-import type { EphemeralMediaMessage, PendingRoomMessage } from "./types";
+import type { EphemeralMediaMessage, PendingRoomMessage, TypingUser } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
+import { TypingIndicator } from "./TypingIndicator";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
@@ -61,6 +62,9 @@ interface ChatPanelProps {
   onLoadUrlInPlayer: (url: string) => void;
   onLoadOlderMessages: () => void;
   onChatScroll: () => void;
+  typingUsers?: TypingUser[];
+  onTypingStart?: () => void;
+  onTypingStop?: () => void;
   userProfile?: { displayName?: string | null; decoratorEmoji?: string | null; avatarUrl?: string | null } | null;
   room: RoomDetails;
   onChatBackgroundUpload: (file: File) => Promise<void>;
@@ -99,6 +103,9 @@ export function ChatPanel({
   onLoadUrlInPlayer,
   onLoadOlderMessages,
   onChatScroll,
+  typingUsers,
+  onTypingStart,
+  onTypingStop,
   userProfile,
   room,
   onChatBackgroundUpload,
@@ -753,7 +760,9 @@ export function ChatPanel({
           ))}
         </div>
 
-        <form className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-2" onSubmit={onSendMessage}>
+        <TypingIndicator users={typingUsers ?? []} />
+
+        <form className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { onTypingStop?.(); onSendMessage(e); }}>
           <button className={iconButtonClass} title="More emojis" type="button" onClick={() => onEmojiOpenChange(!emojiOpen)}>
             <Plus size={16} />
           </button>
@@ -777,7 +786,7 @@ export function ChatPanel({
           <input
             className={inputClass}
             value={chatInput}
-            onChange={(event) => onChatInputChange(event.target.value)}
+            onChange={(event) => { onChatInputChange(event.target.value); onTypingStart?.(); }}
             onPaste={(event) => {
               const items = Array.from(event.clipboardData?.items ?? []);
               const imageItem = items.find((item) => item.type.startsWith("image/"));

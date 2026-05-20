@@ -1,6 +1,14 @@
 export type PresenceUser = {
   id: string;
   name: string;
+  email?: string | null;
+  avatarUrl?: string | null;
+};
+
+export type TypingUser = {
+  userId: string;
+  name: string;
+  avatarUrl?: string | null;
 };
 
 export type ScreenEmoji = {

@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { ChatPanel } from "@/components/movie-room/ChatPanel";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
@@ -227,7 +228,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [onlineUsers, setOnlineUsers] = useState<PresenceUser[]>([]);
-  const onlineCount = onlineUsers.length;
   const [saving, setSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
@@ -265,7 +265,34 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     initialRoom.temporaryItems.reduce((latest, item) => (item.createdAt > latest ? item.createdAt : latest), "")
   );
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
+  const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const { onlineUsers: wsOnlineUsers, typingUsers, connected: wsConnected, sendTyping, sendStopTyping } = useRealtimeServer({
+    roomId,
+    userId: viewer?.id ?? null,
+    name: viewer?.name ?? null,
+    email: viewer?.email ?? null,
+    avatarUrl: userProfile?.avatarUrl ?? null,
+  });
+
+  const effectiveOnlineUsers: PresenceUser[] = wsConnected
+    ? wsOnlineUsers.map((u) => ({ id: u.userId, name: u.name, email: u.email, avatarUrl: u.avatarUrl }))
+    : onlineUsers;
+  const onlineCount = effectiveOnlineUsers.length;
+
+  const handleTypingStart = useCallback(() => {
+    if (typingThrottleRef.current) return;
+    sendTyping();
+    typingThrottleRef.current = setTimeout(() => { typingThrottleRef.current = null; }, 3000);
+  }, [sendTyping]);
+
+  const handleTypingStop = useCallback(() => {
+    if (typingThrottleRef.current) {
+      clearTimeout(typingThrottleRef.current);
+      typingThrottleRef.current = null;
+    }
+    sendStopTyping();
+  }, [sendStopTyping]);
 
   const theme = useMemo(
     () => getTheme(room.theme, room.buttonColor),
@@ -1668,7 +1695,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               activeMediaItem={activeMediaItem}
               onClearActiveMedia={() => setActiveMediaItem(null)}
               onlineCount={onlineCount}
-              onlineUsers={onlineUsers}
+              onlineUsers={effectiveOnlineUsers}
             />
 
             <ChatPanel
@@ -1707,6 +1734,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onChatBackgroundRemove={handleChatBackgroundRemove}
               onProfileSave={handleProfileSave}
               onAvatarUpload={handleAvatarUpload}
+              typingUsers={typingUsers}
+              onTypingStart={handleTypingStart}
+              onTypingStop={handleTypingStop}
             />
           </section>
         </div>
