@@ -198,7 +198,7 @@ export function ChatPanel({
           >
             <Settings size={16} />
           </button>
-          <button className={iconButtonClass} title="Clear temporary items" type="button" onClick={onClearTemporaryItems}>
+          <button className={iconButtonClass} title="Delete media and notifications (keeps chat)" type="button" onClick={onClearTemporaryItems}>
             <Trash2 size={16} />
           </button>
         </div>

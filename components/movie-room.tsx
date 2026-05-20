@@ -1410,7 +1410,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   async function handleClearTemporaryItems() {
-    if (!window.confirm("Delete all stored media from this chat? This will free database space but keep your text chat history.")) {
+    if (!window.confirm("Delete shared media and system notifications from this chat? Your text messages will be kept.")) {
       return;
     }
 
@@ -1419,15 +1419,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
 
       if (!response.ok || !data.room) {
-        throw new Error(data.error ?? "Temporary items failed to clear.");
+        throw new Error(data.error ?? "Clear failed.");
       }
 
       acceptRoom(data.room);
       temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
       latestTemporaryItemTimeRef.current = "";
       seenTemporaryItemIdsRef.current.clear();
+      // Remove system notification messages from local state
+      setChatMessages((current) => current.filter((m) => m.authorName !== "Room"));
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Temporary items failed to clear.");
+      setError(caughtError instanceof Error ? caughtError.message : "Clear failed.");
     }
   }
 

@@ -739,6 +739,9 @@ export async function clearRoomTemporaryItems(roomId: string) {
 
   if (store.mode === "memory") {
     store.temporaryItems.set(id, []);
+    // Also remove system notification messages (authorName === "Room")
+    const existingMessages = store.messages.get(id) ?? current.messages;
+    store.messages.set(id, existingMessages.filter((m) => m.authorName !== "Room"));
     const nextRoom = roomDetailsSchema.parse({
       ...current,
       temporaryItemsRevision: current.temporaryItemsRevision + 1,
@@ -748,12 +751,25 @@ export async function clearRoomTemporaryItems(roomId: string) {
     return attachRoomMessages(store, nextRoom);
   }
 
+  // Firebase: delete temp items + all notification messages (authorName === "Room")
+  const messagesSnap = await getRealtimeDb().ref(`rooms/${id}/messages`).get();
+  const notificationKeys: string[] = [];
+  messagesSnap.forEach((child) => {
+    const val = child.val() as Record<string, unknown>;
+    if (val.authorName === "Room" || !val.authorEmail) {
+      notificationKeys.push(child.key!);
+    }
+  });
+
   await Promise.all([
     getRealtimeDb().ref(`rooms/${id}/temporaryItems`).remove(),
     getFirestoreDb()
       .collection(roomsCollection)
       .doc(id)
       .update({ temporaryItemsRevision: FieldValue.increment(1) }),
+    ...notificationKeys.map((key) =>
+      getRealtimeDb().ref(`rooms/${id}/messages/${key}`).remove()
+    ),
   ]);
 
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
