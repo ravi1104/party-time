@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { signOut } from "next-auth/react";
-import { Check, Copy, ListMusic, Loader2, LogOut, Music, Save, Settings, Upload, Users, X } from "lucide-react";
+import { Check, Copy, ListMusic, Loader2, LogOut, Music, Plus, Save, Settings, Upload, Users, X } from "lucide-react";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
 
@@ -199,12 +199,12 @@ function RoomSettingsForm({
 
         <div className="flex flex-wrap gap-1.5">
           <button
-            className={cn("h-10 w-12 rounded-md border text-[10px] font-bold transition", !room.activeBackgroundUrl ? theme.button : theme.softButton)}
+            className={cn("flex h-10 w-10 items-center justify-center rounded-full border font-bold transition", !room.activeBackgroundUrl ? theme.button : theme.softButton)}
             type="button"
             onClick={() => onBackgroundSelect(null)}
-            title="Use gradient background"
+            title="No background"
           >
-            None
+            <Plus size={16} />
           </button>
 
           {room.backgroundImages.map((url, index) => (

@@ -162,13 +162,6 @@ export function AuthForm() {
                   <span>Create or join any room with a name you choose.</span>
                 </div>
               </article>
-              <article className="auth-preview-card">
-                <Users size={18} />
-                <div>
-                  <strong>Family friendly</strong>
-                  <span>Guardian accounts can manage kids with safe access.</span>
-                </div>
-              </article>
             </div>
           </div>
         </div>
