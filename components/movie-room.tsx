@@ -137,6 +137,7 @@ function mergeMessages(currentMessages: RoomMessage[], nextMessages: RoomMessage
 const quickEmojiPack = [
   "\u{1FA75}",
   "\u2764\uFE0F",
+  "\u{1F49B}",
   "\u{1F496}",
   "\u{1F498}",
   "\u{1F49E}",
