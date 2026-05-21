@@ -6,7 +6,6 @@ import { type FormEvent, useMemo, useState } from "react";
 import { signOut } from "next-auth/react";
 import { AnimatedEntryButton } from "@/components/AnimatedEntryButton";
 import {
-  ArrowRight,
   Bell,
   Clock3,
   Crown,

@@ -205,18 +205,6 @@ async function fetchYouTubeTitle(url: string, videoId: string) {
   return `YouTube ${videoId}`;
 }
 
-function getCurrentTrackTitle(room: RoomDetails) {
-  if (room.activePlaylistId && room.activeTrackIndex !== null) {
-    const playlist = room.playlists.find((item) => item.id === room.activePlaylistId);
-    const track = playlist?.tracks[room.activeTrackIndex];
-
-    if (track?.title) {
-      return track.title;
-    }
-  }
-
-  return room.youtubeHistory[0]?.title || (getStoredEmbedUrl(room.youtubeUrl) ? "an embed" : "the current video");
-}
 
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const initialEmbedUrl = getStoredEmbedUrl(initialRoom.youtubeUrl);
@@ -229,7 +217,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const [playerReady, setPlayerReady] = useState(false);
+  const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
   const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
   const [error, setError] = useState("");
@@ -268,6 +256,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notificationsPermissionRef = useRef<NotificationPermission>("default");
+  const prevOnlineCountRef = useRef<number | null>(null);
   const [shuffleThemeIdx, setShuffleThemeIdx] = useState(0);
   const [shuffleColorIdx, setShuffleColorIdx] = useState<number | null>(null);
 
@@ -475,11 +465,22 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     if (typeof Notification !== "undefined") {
       setNotificationsPermission(Notification.permission);
+      notificationsPermissionRef.current = Notification.permission;
       if (Notification.permission === "default") {
         setNotificationPromptOpen(true);
       }
     }
   }, []);
+
+  useEffect(() => {
+    notificationsPermissionRef.current = notificationsPermission;
+  }, [notificationsPermission]);
+
+  useEffect(() => {
+    if (!error) return;
+    const id = setTimeout(() => setError(""), 3000);
+    return () => clearTimeout(id);
+  }, [error]);
 
   useEffect(() => {
     const scrollElement = chatScrollRef.current;
@@ -613,6 +614,22 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     },
     [roomId]
   );
+
+  // Auto-pause when everyone else leaves and the room empties to just the viewer
+  useEffect(() => {
+    if (prevOnlineCountRef.current === null) {
+      prevOnlineCountRef.current = onlineCount;
+      return;
+    }
+    const prev = prevOnlineCountRef.current;
+    prevOnlineCountRef.current = onlineCount;
+    if (prev >= 2 && onlineCount <= 1 && roomRef.current.isPlaying) {
+      void patchRoom(
+        { isPlaying: false, positionSeconds: safePlayerTime(playerRef.current, roomRef.current.positionSeconds) },
+        "pause"
+      );
+    }
+  }, [onlineCount, patchRoom]);
 
   const loadOlderMessages = useCallback(async () => {
     const firstMessage = chatMessages[0];
@@ -806,6 +823,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [playPlaylistTrack]
   );
 
+  const playPrevPlaylistTrack = useCallback(
+    (latestRoom: RoomDetails) => {
+      if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) return;
+      const playlist = latestRoom.playlists.find((item) => item.id === latestRoom.activePlaylistId);
+      const prevTrackIndex = latestRoom.activeTrackIndex - 1;
+      const prevTrack = playlist?.tracks[prevTrackIndex];
+      if (!playlist || !prevTrack) return;
+      playPlaylistTrack(playlist, prevTrack, prevTrackIndex);
+    },
+    [playPlaylistTrack]
+  );
+
   const handlePlayerStateChange = useCallback(
     (event: YouTubePlayerEvent) => {
       if (suppressPlayerEventsRef.current) {
@@ -861,6 +890,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           case "message":
             if (data.message) {
               setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
+              if (
+                notificationsPermissionRef.current === "granted" &&
+                data.message.authorEmail !== viewer?.email &&
+                document.hidden
+              ) {
+                new Notification(data.message.authorName || "Someone", { body: data.message.text });
+              }
               // Remove any pending from the same author+text so the confirmed message
               // doesn't briefly double-show alongside its still-in-flight pending copy.
               if (data.message.authorEmail) {
@@ -882,6 +918,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     return () => {
       source.close();
     };
+  // viewer?.email is stable for the session; adding it would reconnect SSE needlessly
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, acceptRoom, mergeTemporaryItems]);
 
   useEffect(() => {
@@ -945,7 +983,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
     // Only sync the player when playback-relevant fields change — not on every room update
     // (e.g. name, theme, background changes should never re-invoke the YouTube API).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applyRoomToPlayer, room.youtubeVideoId, room.isPlaying, room.positionSeconds, room.volume]);
 
   useEffect(() => {
@@ -1065,6 +1102,24 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       "load"
     );
   }
+
+  const handleLoadAndPlay = useCallback(async () => {
+    if (mediaInputMode === "embed") {
+      const embedInputUrl = normalizeEmbedUrl(linkInput);
+      if (!embedInputUrl) return;
+      destroyYouTubePlayer();
+      await patchRoom({ youtubeUrl: toStoredEmbedUrl(embedInputUrl), isPlaying: true, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
+      return;
+    }
+    const videoId = extractYouTubeVideoId(linkInput);
+    if (!videoId) return;
+    const url = linkInput.trim();
+    const title = await fetchYouTubeTitle(url, videoId);
+    await patchRoom(
+      { youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null },
+      "load"
+    );
+  }, [linkInput, mediaInputMode, destroyYouTubePlayer, patchRoom]);
 
   async function handleLoadUrlInPlayer(url: string) {
     setActiveMediaItem(null);
@@ -1787,10 +1842,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               theme={theme}
               strongPanelClass={strongPanelClass}
               inputClass={inputClass}
-              iconButtonClass={iconButtonClass}
               linkInput={linkInput}
               saving={saving}
-              playerReady={playerReady}
               localVolume={localVolume}
               playerMountRef={playerMountRef}
               embedUrl={embedUrl}
@@ -1798,9 +1851,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onMediaInputModeChange={setMediaInputMode}
               onLinkInputChange={setLinkInput}
               onLoadLink={handleLoadLink}
-              onSetPlaying={handleSetPlaying}
-              onSeek={handleSeek}
-              onSync={() => void patchRoom({ positionSeconds: safePlayerTime(playerRef.current, room.positionSeconds) }, "sync")}
               onLocalVolumeChange={(nextVolume) => {
                 setLocalVolume(nextVolume);
 
@@ -1813,8 +1863,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onCommitVolume={() => commitVolume()}
               activeMediaItem={activeMediaItem}
               onClearActiveMedia={() => setActiveMediaItem(null)}
-              onlineCount={onlineCount}
               onlineUsers={effectiveOnlineUsers}
+              canControl={isOwner}
+              onPlayPause={() => handleSetPlaying(!room.isPlaying)}
+              onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
+              onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
+              onLoadAndPlay={handleLoadAndPlay}
             />
 
             <ChatPanel

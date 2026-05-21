@@ -19,6 +19,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
     redirect("/");
   }
 
+  let room;
   try {
     const normalizedId = normalizeRoomId(roomId);
     const access = await getRoomAccess(normalizedId, session.user.id ?? "");
@@ -30,16 +31,15 @@ export default async function RoomPage({ params }: RoomPageProps) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       redirect(`/room/${roomId}/join?status=pending` as any);
     }
-
-    const room = await getRoomDetails(roomId);
-
-    return (
-      <div data-room-id={roomId}>
-        <MovieRoom viewer={session.user} roomId={roomId} initialRoom={room} />
-      </div>
-    );
+    room = await getRoomDetails(roomId);
   } catch (error) {
     console.error("[room page] failed to load room:", error);
     redirect("/rooms");
   }
+
+  return (
+    <div data-room-id={roomId}>
+      <MovieRoom viewer={session.user} roomId={roomId} initialRoom={room!} />
+    </div>
+  );
 }

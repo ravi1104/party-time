@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, ListMusic, Loader2, LogOut, Plus, Save, Settings, Upload, X } from "lucide-react";
+import { Check, Copy, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
@@ -310,6 +310,7 @@ export function RoomHeader({
   const router = useRouter();
   const [codeCopied, setCodeCopied] = useState(false);
   const [signOutPending, setSignOutPending] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   async function handleSignOut() {
     setSignOutPending(true);
@@ -339,7 +340,7 @@ export function RoomHeader({
 
   return (
     <>
-      <header className={cn("mb-1.5 grid gap-1.5 px-2.5 py-1.5 lg:sticky lg:top-2 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
+      <header className={cn("mb-1.5 flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 lg:sticky lg:top-2 lg:z-30 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
           <div className="loading-wave-sm">
             <div className="loading-bar" />
@@ -355,33 +356,91 @@ export function RoomHeader({
 
         <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
           <button
-            className={iconButtonClass}
-            title={codeCopied ? "Copied!" : "Copy room invite code"}
+            className={cn(iconButtonClass, "sm:hidden")}
+            title={mobileMenuOpen ? "Close menu" : "Open menu"}
             type="button"
-            onClick={() => {
-              void navigator.clipboard.writeText(room.id).then(() => {
-                setCodeCopied(true);
-                window.setTimeout(() => setCodeCopied(false), 2000);
-              });
-            }}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((open) => !open)}
           >
-            {codeCopied ? <Check size={16} /> : <Copy size={16} />}
+            <MoreHorizontal size={16} />
           </button>
-          <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
-            <Settings size={16} />
-          </button>
-          <Link className={iconButtonClass} href="/rooms" title="Rooms">
-            <ListMusic size={16} />
-          </Link>
-          <button
-            className={iconButtonClass}
-            title="Sign out"
-            type="button"
-            disabled={signOutPending}
-            onClick={() => void handleSignOut()}
-          >
-            {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
-          </button>
+
+          <div className="hidden sm:flex flex-wrap items-center gap-1.5 lg:justify-end">
+            <button
+              className={iconButtonClass}
+              title={codeCopied ? "Copied!" : "Copy room invite code"}
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(room.id).then(() => {
+                  setCodeCopied(true);
+                  window.setTimeout(() => setCodeCopied(false), 2000);
+                });
+              }}
+            >
+              {codeCopied ? <Check size={16} /> : <Copy size={16} />}
+            </button>
+            <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
+              <Settings size={16} />
+            </button>
+            <Link className={iconButtonClass} href="/rooms" title="Rooms">
+              <ListMusic size={16} />
+            </Link>
+            <button
+              className={iconButtonClass}
+              title="Sign out"
+              type="button"
+              disabled={signOutPending}
+              onClick={() => void handleSignOut()}
+            >
+              {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
+            </button>
+          </div>
+
+          {mobileMenuOpen ? (
+            <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-3xl border border-white/10 bg-slate-950/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl sm:hidden">
+              <button
+                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void navigator.clipboard.writeText(room.id).then(() => {
+                    setCodeCopied(true);
+                    window.setTimeout(() => setCodeCopied(false), 2000);
+                  });
+                }}
+              >
+                {codeCopied ? <Check size={16} /> : <Copy size={16} />}
+                <span className="truncate">Copy code</span>
+              </button>
+              <button
+                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onSettingsOpenChange(!settingsOpen);
+                }}
+              >
+                <Settings size={16} />
+                <span className="truncate">Settings</span>
+              </button>
+              <Link className={cn(iconButtonClass, "w-full justify-start px-3 py-2")} href="/rooms" title="Rooms">
+                <ListMusic size={16} />
+                <span className="truncate">Rooms</span>
+              </Link>
+              <button
+                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
+                type="button"
+                disabled={signOutPending}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void handleSignOut();
+                }}
+              >
+                {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
+                <span className="truncate">Sign out</span>
+              </button>
+            </div>
+          ) : null}
 
           {settingsOpen ? (
             <>
@@ -396,6 +455,51 @@ export function RoomHeader({
           ) : null}
         </div>
       </header>
+      <style jsx>{`
+        .loading-wave-sm {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-end;
+          width: 30px;
+          height: 18px;
+          min-width: 30px;
+          gap: 2px;
+        }
+
+        .loading-wave-sm .loading-bar {
+          width: 4px;
+          height: 10px;
+          background-color: #38bdf8;
+          border-radius: 9999px;
+          animation: loading-wave-animation 1s ease-in-out infinite;
+        }
+
+        .loading-wave-sm .loading-bar:nth-child(2) {
+          animation-delay: 0.1s;
+        }
+
+        .loading-wave-sm .loading-bar:nth-child(3) {
+          animation-delay: 0.2s;
+        }
+
+        .loading-wave-sm .loading-bar:nth-child(4) {
+          animation-delay: 0.3s;
+        }
+
+        @keyframes loading-wave-animation {
+          0% {
+            height: 10px;
+          }
+
+          50% {
+            height: 18px;
+          }
+
+          100% {
+            height: 10px;
+          }
+        }
+      `}</style>
 
       {settingsOpen ? (
         <RoomSettingsForm

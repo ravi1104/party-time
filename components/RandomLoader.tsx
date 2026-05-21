@@ -24,9 +24,8 @@ function useLoaderVariant() {
     const saved = window.localStorage.getItem(LOADER_STORAGE_KEY) as LoaderVariant | null;
     const value = saved && LOADER_VARIANTS.includes(saved as LoaderVariant) ? saved : pickVariant();
     window.localStorage.setItem(LOADER_STORAGE_KEY, value);
-    if (value !== variant) {
-      setVariant(value);
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVariant(value);
   }, []);
 
   return variant;

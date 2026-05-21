@@ -1,21 +1,22 @@
 "use client";
 
 import { useMemo, type FormEvent, type RefObject } from "react";
-import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Users, X } from "lucide-react";
+import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
 import VolumeHeartSlider from "./VolumeHeartSlider";
+import VolumeSwitch from "./VolumeSwitch";
+import UserProfileCard from "./OnlineStatusCard";
+import { MusicPlayerCard } from "./MusicPlayerCard";
 
 interface PlayerPanelProps {
   room: RoomDetails;
   theme: MovieRoomTheme;
   strongPanelClass: string;
   inputClass: string;
-  iconButtonClass: string;
   linkInput: string;
   saving: boolean;
-  playerReady: boolean;
   localVolume: number;
   playerMountRef: RefObject<HTMLDivElement | null>;
   embedUrl: string;
@@ -23,20 +24,25 @@ interface PlayerPanelProps {
   onMediaInputModeChange: (value: "youtube" | "embed") => void;
   onLinkInputChange: (value: string) => void;
   onLoadLink: (event: FormEvent<HTMLFormElement>) => void;
-  onSetPlaying: (value: boolean) => void;
-  onSeek: (deltaSeconds: number) => void;
-  onSync: () => void;
   onLocalVolumeChange: (value: number) => void;
   onCommitVolume: () => void;
   activeMediaItem?: { dataUrl: string; mimeType: string } | null;
   onClearActiveMedia?: () => void;
-  onlineCount: number;
   onlineUsers: PresenceUser[];
+  canControl: boolean;
+  onPlayPause: () => void;
+  onSkipNext: () => void;
+  onSkipPrev: () => void;
+  onLoadAndPlay: () => void;
 }
-function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
+
+function getTrackTitle(room: RoomDetails) {
+  if (room.activePlaylistId && room.activeTrackIndex !== null) {
+    const playlist = room.playlists.find((item) => item.id === room.activePlaylistId);
+    const track = playlist?.tracks[room.activeTrackIndex];
+    if (track?.title) return track.title;
+  }
+  return room.youtubeHistory[0]?.title || "the current track";
 }
 
 export function PlayerPanel({
@@ -44,10 +50,8 @@ export function PlayerPanel({
   theme,
   strongPanelClass,
   inputClass,
-  iconButtonClass,
   linkInput,
   saving,
-  playerReady,
   localVolume,
   playerMountRef,
   embedUrl,
@@ -55,17 +59,20 @@ export function PlayerPanel({
   onMediaInputModeChange,
   onLinkInputChange,
   onLoadLink,
-  onSetPlaying,
-  onSeek,
-  onSync,
   onLocalVolumeChange,
   onCommitVolume,
   activeMediaItem,
   onClearActiveMedia,
-  onlineCount,
   onlineUsers,
+  canControl,
+  onPlayPause,
+  onSkipNext,
+  onSkipPrev,
+  onLoadAndPlay,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
+  const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
+  const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
 
   // Deduplicate online users by a canonical key (email if present, otherwise id),
   // preferring entries that have an avatar or a non-empty name.
@@ -127,7 +134,7 @@ export function PlayerPanel({
             aria-label={inputLabel}
           />
         </div>
-        <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving}>
+        <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
           {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
           Load
         </button>
@@ -184,106 +191,54 @@ export function PlayerPanel({
           ) : null}
         </div>
 
-        <div className="grid gap-3 rounded-lg border border-white/10 bg-black/20 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-          <div className="flex items-center gap-2">
-            <button className={iconButtonClass} title="Back 10 seconds" type="button" onClick={() => onSeek(-10)} disabled={!room.youtubeVideoId || Boolean(embedUrl)}>
-              <SkipBack size={16} />
-            </button>
-            <button
-              className={cn("inline-flex h-10 min-h-0 min-w-22 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
-              type="button"
-              onClick={() => onSetPlaying(!room.isPlaying)}
-              disabled={!room.youtubeVideoId || Boolean(embedUrl)}
-            >
-              {room.isPlaying ? <Pause size={16} /> : <Play size={16} />}
-              {room.isPlaying ? "Pause" : "Play"}
-            </button>
-            <button className={iconButtonClass} title="Forward 10 seconds" type="button" onClick={() => onSeek(10)} disabled={!room.youtubeVideoId || Boolean(embedUrl)}>
-              <SkipForward size={16} />
-            </button>
-            <button
-              className={cn("inline-flex h-10 min-h-0 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
-              title="Sync everyone to this position"
-              type="button"
-              onClick={onSync}
-              disabled={!room.youtubeVideoId || Boolean(embedUrl)}
-            >
-              <RefreshCw size={16} />
-              Sync
-            </button>
-          </div>
-
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold">
-              <span className={theme.textMuted}>Position {formatTime(room.positionSeconds)}</span>
-              <span className={theme.textMuted}>{embedUrl ? "Embed loaded" : playerReady ? "Player ready" : room.youtubeVideoId ? "Loading player" : "No track"}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/15">
-              <div
-                className={cn("h-full rounded-full", theme.swatch)}
-                style={{ width: `${Math.min(100, (room.positionSeconds % 240) / 2.4)}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-1 items-center gap-4">
-            <VolumeHeartSlider
-              value={localVolume}
-              onChange={(nextVolume) => onLocalVolumeChange(nextVolume)}
-              onCommit={onCommitVolume}
+          <div className="grid grid-cols-2 gap-2 pt-4 sm:gap-3 sm:pt-5">
+            <MusicPlayerCard
+              isPlaying={room.isPlaying}
+              trackTitle={getTrackTitle(room)}
+              playlistName={room.playlists.find((p) => p.id === room.activePlaylistId)?.name}
+              canControl={canControl}
+              hasMedia={hasMedia}
+              canLoadAndPlay={canLoadAndPlay}
+              onPlayPause={onPlayPause}
+              onSkipNext={onSkipNext}
+              onSkipPrev={onSkipPrev}
+              onLoadAndPlay={onLoadAndPlay}
             />
-          </div>
-        </div>
-      </div>
-      <div className="mt-3">
-        <div className={cn("inline-flex h-11 max-w-[min(54vw,420px)] items-center gap-2.5 overflow-hidden rounded-xl border px-4 text-sm font-semibold sm:h-12", theme.chip)} title={`${shownUsers.length} online`}>
-          <Users className="shrink-0" size={18} />
-          <div className="flex min-w-0 items-center gap-3 overflow-x-auto">
-            {shownUsers.slice(0, 3).map((user, i) => {
-              const colors = [
-                { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)", border: "rgb(110 231 183/0.3)" },
-                { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)", border: "rgb(147 197 253/0.3)" },
-                { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)", border: "rgb(216 180 254/0.3)" },
-              ];
-              const c = colors[i % colors.length];
-              const multi = shownUsers.length > 1;
-              return (
-                <div
-                  key={user.id}
-                  className="inline-flex min-w-0 shrink items-center gap-2 rounded-full px-2.5 py-1.5 transition"
-                  style={multi ? { backgroundColor: c.bg, borderLeft: `2px solid ${c.border}` } : undefined}
-                >
-                  <div className="relative flex shrink-0 items-center justify-center">
-                    {user.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        className="h-7 w-7 rounded-full border-2 object-cover"
-                        src={user.avatarUrl}
-                        alt={user.name}
-                        style={{ display: "block", width: 28, height: 28, objectFit: "cover", borderColor: c.dot }}
-                      />
-                    ) : (
-                      <>
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: c.dot, boxShadow: `0 0 8px ${c.glow}` }}
-                        />
-                        <span
-                          className="absolute h-4 w-4 rounded-full"
-                          style={{ border: `1px solid ${c.dot}`, opacity: 0.5 }}
-                        />
-                      </>
-                    )}
-                  </div>
-                  <span className="max-w-28 truncate text-sm">{user.name}</span>
+            <div className="flex h-28 flex-col rounded-2xl border border-zinc-200 bg-white shadow-md shadow-black/20">
+              {/* Volume row */}
+              <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2">
+                <VolumeSwitch
+                  currentVolume={localVolume}
+                  onVolumeChange={onLocalVolumeChange}
+                />
+                <VolumeHeartSlider
+                  value={localVolume}
+                  onChange={onLocalVolumeChange}
+                  onCommit={onCommitVolume}
+                />
+              </div>
+              {/* Online users row */}
+              <div className="flex flex-1 items-center gap-2.5 overflow-hidden px-3 text-sm font-semibold text-zinc-800" title={`${shownUsers.length} online`}>
+                <Users className="shrink-0 text-zinc-500" size={16} />
+                <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+                  {shownUsers.slice(0, 3).map((user, i) => {
+                    const colors = [
+                      { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)", border: "rgb(110 231 183/0.3)" },
+                      { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)", border: "rgb(147 197 253/0.3)" },
+                      { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)", border: "rgb(216 180 254/0.3)" },
+                    ];
+                    const c = colors[i % colors.length];
+                    return (
+                      <UserProfileCard key={user.id} user={user} color={c} />
+                    );
+                  })}
+                  {shownUsers.length > 3 ? (
+                    <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">+{shownUsers.length - 3}</span>
+                  ) : null}
                 </div>
-              );
-            })}
-            {shownUsers.length > 3 ? (
-              <span className="shrink-0 rounded-full bg-white/5 px-2 py-1 text-xs font-semibold">+{shownUsers.length - 3}</span>
-            ) : null}
+              </div>
+            </div>
           </div>
-        </div>
       </div>
     </div>
   );
