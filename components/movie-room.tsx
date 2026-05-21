@@ -171,7 +171,7 @@ const quickEmojiPack = [
   "\u{1F483}",
 ];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
-const maxEphemeralMediaBytes = 3 * 1024 * 1024;
+const maxEphemeralMediaBytes = 100 * 1024 * 1024;
 
 type EmojiPartyAnimation = (typeof emojiPartyAnimations)[number];
 
@@ -1475,7 +1475,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   async function handleSendMedia(file: File) {
     if (file.size > maxEphemeralMediaBytes) {
-      setError("Media must be 3 MB or smaller.");
+      setError("Media must be 100 MB or smaller.");
       return;
     }
 
@@ -1501,20 +1501,24 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     setPendingMediaMessages((currentMessages) => [...currentMessages, pendingMedia]);
 
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ""));
-      reader.onerror = () => reject(new Error("Media failed to read."));
-      reader.readAsDataURL(file);
-    }).catch((caughtError) => {
-      setError(caughtError instanceof Error ? caughtError.message : "Media failed to read.");
-      return "";
-    });
+    // Upload file to Cloudinary via server-side API route
+    const uploadForm = new FormData();
+    uploadForm.append("file", file);
+    const uploadResponse = await fetch("/api/upload", {
+      method: "POST",
+      body: uploadForm,
+    }).catch(() => null);
 
-    if (!dataUrl) {
-      setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
+    if (!uploadResponse?.ok) {
+      const errData = uploadResponse
+        ? ((await uploadResponse.json().catch(() => ({}))) as { error?: string })
+        : {};
+      setError(errData.error ?? "Media upload failed.");
+      setPendingMediaMessages((currentMessages) => currentMessages.filter((m) => m.id !== mediaId));
       return;
     }
+
+    const { url } = (await uploadResponse.json()) as { url: string };
 
     if (canceledMediaIdsRef.current.has(mediaId)) {
       canceledMediaIdsRef.current.delete(mediaId);
@@ -1523,7 +1527,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     const media: EphemeralMediaMessage = {
       ...pendingMedia,
-      dataUrl,
+      dataUrl: url,
       deliveryStatus: "sending",
     };
 

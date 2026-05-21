@@ -2208,6 +2208,185 @@ h3 {
   }
 }
 
+/* ── Page Loading Wave ─────────────────────────────────────── */
+.loading-wave {
+  width: 300px;
+  height: 100px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.loading-bar {
+  width: 20px;
+  height: 10px;
+  margin: 0 5px;
+  background-color: #3498db;
+  border-radius: 5px;
+  animation: loading-wave-animation 1s ease-in-out infinite;
+}
+
+.loading-bar:nth-child(2) { animation-delay: 0.1s; }
+.loading-bar:nth-child(3) { animation-delay: 0.2s; }
+.loading-bar:nth-child(4) { animation-delay: 0.3s; }
+
+.loading-wave-sm {
+  width: 36px;
+  height: 22px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.loading-wave-sm .loading-bar {
+  width: 4px;
+  height: 4px;
+  margin: 0 1.5px;
+  border-radius: 2px;
+}
+
+@keyframes loading-wave-animation-sm {
+  0%   { height: 4px; }
+  50%  { height: 16px; }
+  100% { height: 4px; }
+}
+
+.loading-wave-sm .loading-bar {
+  animation-name: loading-wave-animation-sm;
+}
+
+@keyframes loading-wave-animation {
+  0%   { height: 10px; }
+  50%  { height: 50px; }
+  100% { height: 10px; }
+}
+
+/* ── Animated Entry Button ─────────────────────────────────── */
+.aeb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 36px;
+  border: 4px solid transparent;
+  font-size: 15px;
+  background-color: transparent;
+  border-radius: 100px;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px #ffffff;
+  cursor: pointer;
+  overflow: hidden;
+  transition: all 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.aeb-full {
+  width: 100%;
+  justify-content: center;
+}
+
+.aeb .aeb-arr {
+  position: absolute;
+  width: 22px;
+  fill: #ffffff;
+  z-index: 9;
+  transition: all 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.aeb .aeb-arr-1 {
+  right: 16px;
+}
+
+.aeb .aeb-arr-2 {
+  left: -25%;
+}
+
+.aeb .aeb-circle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  background-color: #c5e5e4;
+  border-radius: 50%;
+  opacity: 0;
+  transition: all 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.aeb .aeb-text {
+  position: relative;
+  z-index: 1;
+  transform: translateX(-12px);
+  transition: all 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aeb:hover {
+  box-shadow: 0 0 0 12px transparent;
+  color: #212121;
+  border-radius: 12px;
+}
+
+.aeb:hover .aeb-arr-1 { right: -25%; }
+.aeb:hover .aeb-arr-2 { left: 16px; }
+.aeb:hover .aeb-text  { transform: translateX(12px); }
+.aeb:hover .aeb-arr   { fill: #1f387e; }
+
+.aeb:hover .aeb-circle {
+  width: 220px;
+  height: 220px;
+  opacity: 1;
+}
+
+.aeb:active {
+  scale: 0.95;
+  box-shadow: 0 0 0 4px greenyellow;
+}
+
+.aeb:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.aeb:disabled .aeb-arr,
+.aeb:disabled .aeb-circle {
+  display: none;
+}
+
+.aeb:disabled .aeb-text {
+  transform: none;
+}
+
+/* Dark-surface variant — uses the page's --theme-accent CSS variable */
+.aeb-dark {
+  color: var(--theme-accent, #1f387e);
+  box-shadow: 0 0 0 2px var(--theme-accent, #1f387e);
+}
+
+.aeb-dark .aeb-arr {
+  fill: var(--theme-accent, #1f387e);
+}
+
+.aeb-dark .aeb-circle {
+  background-color: color-mix(in srgb, var(--theme-accent, #1f387e) 20%, white);
+}
+
+.aeb-dark:hover {
+  color: #212121;
+}
+
+.aeb-dark:hover .aeb-arr {
+  fill: var(--theme-accent, #1f387e);
+}
+
 .movie-room-shell {
   max-width: 1100px;
   width: min(100%, 1100px);

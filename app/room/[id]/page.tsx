@@ -19,22 +19,27 @@ export default async function RoomPage({ params }: RoomPageProps) {
     redirect("/");
   }
 
-  const normalizedId = normalizeRoomId(roomId);
-  const access = await getRoomAccess(normalizedId, session.user.id ?? "");
-  if (access === "none") {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    redirect(`/room/${roomId}/join` as any);
-  }
-  if (access === "pending") {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    redirect(`/room/${roomId}/join?status=pending` as any);
-  }
+  try {
+    const normalizedId = normalizeRoomId(roomId);
+    const access = await getRoomAccess(normalizedId, session.user.id ?? "");
+    if (access === "none") {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      redirect(`/room/${roomId}/join` as any);
+    }
+    if (access === "pending") {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      redirect(`/room/${roomId}/join?status=pending` as any);
+    }
 
-  const room = await getRoomDetails(roomId);
+    const room = await getRoomDetails(roomId);
 
-  return (
-    <div data-room-id={roomId}>
-      <MovieRoom viewer={session.user} roomId={roomId} initialRoom={room} />
-    </div>
-  );
+    return (
+      <div data-room-id={roomId}>
+        <MovieRoom viewer={session.user} roomId={roomId} initialRoom={room} />
+      </div>
+    );
+  } catch (error) {
+    console.error("[room page] failed to load room:", error);
+    redirect("/rooms");
+  }
 }

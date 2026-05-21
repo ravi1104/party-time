@@ -25,7 +25,7 @@ interface Options {
   avatarUrl: string | null | undefined;
 }
 
-const PING_INTERVAL = 30_000;
+const PING_INTERVAL = 15_000;
 const MAX_RECONNECT_DELAY = 30_000;
 
 export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Options) {
@@ -121,8 +121,26 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
   useEffect(() => {
     mountedRef.current = true;
     connect();
+
+    // On mobile, browsers throttle/suspend timers when backgrounded.
+    // When the tab becomes visible again, send an immediate ping so
+    // the server doesn't mark this user as offline from the gap.
+    function handleVisibilityChange() {
+      if (document.visibilityState !== "visible") return;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify({ type: "ping" }));
+      } else {
+        // WebSocket dropped while backgrounded — reconnect now
+        clearReconnect();
+        connect();
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
       mountedRef.current = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       clearPing();
       clearReconnect();
       const ws = wsRef.current;

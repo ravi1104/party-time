@@ -32,7 +32,7 @@ export const roomTemporaryItemSchema = z.discriminatedUnion("kind", [
     authorEmail: z.string().nullable(),
     fileName: z.string().min(1).max(180),
     mimeType: z.string().min(1).max(120),
-    size: z.number().int().positive().max(3 * 1024 * 1024),
+    size: z.number().int().positive().max(100 * 1024 * 1024),
     dataUrl: z.string().min(1),
     createdAt: z.string().datetime(),
   }),
@@ -154,7 +154,7 @@ export const createRoomTemporaryMediaSchema = z.object({
   kind: z.literal("media"),
   fileName: z.string().trim().min(1).max(180),
   mimeType: z.string().trim().min(1).max(120),
-  size: z.number().int().positive().max(3 * 1024 * 1024),
+  size: z.number().int().positive().max(100 * 1024 * 1024),
   dataUrl: z.string().min(1),
 });
 

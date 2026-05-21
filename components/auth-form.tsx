@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
-import { ArrowRight, KeyRound, Mail, Sparkles, UserRound, Users } from "lucide-react";
+import { KeyRound, Mail, Sparkles, UserRound } from "lucide-react";
+import { AnimatedEntryButton } from "@/components/AnimatedEntryButton";
+import RandomLoader from "@/components/RandomLoader";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -215,10 +217,11 @@ export function AuthForm() {
 
             {error ? <p className="auth-error">{error}</p> : null}
 
-            <button className="primary-button auth-submit" type="submit" disabled={pending}>
-              {pending ? "Please wait…" : isSignIn ? "Enter Room" : "Create Account"}
-              {!pending ? <ArrowRight size={16} /> : null}
-            </button>
+            <AnimatedEntryButton type="submit" disabled={pending} full className="aeb-dark mt-1.5">
+              {pending ? (
+                <><RandomLoader size={18} label="Working" /> Please wait…</>
+              ) : isSignIn ? "Enter Room" : "Create Account"}
+            </AnimatedEntryButton>
           </form>
 
           <p className="auth-switch">

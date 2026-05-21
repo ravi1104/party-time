@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, type FormEvent, type RefObject } from "react";
-import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Users, Volume2, X } from "lucide-react";
+import { Link as LinkIcon, Loader2, Music, Pause, Play, Radio, RefreshCw, SkipBack, SkipForward, Users, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
+import VolumeHeartSlider from "./VolumeHeartSlider";
 
 interface PlayerPanelProps {
   room: RoomDetails;
@@ -225,18 +226,11 @@ export function PlayerPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Volume2 size={16} />
-            <input
-              className="h-2 w-full min-w-28 accent-current sm:w-28"
-              type="range"
-              min={0}
-              max={100}
+          <div className="flex flex-1 items-center gap-4">
+            <VolumeHeartSlider
               value={localVolume}
-              aria-label="Volume"
-              onChange={(event) => onLocalVolumeChange(Number(event.target.value))}
-              onPointerUp={onCommitVolume}
-              onBlur={onCommitVolume}
+              onChange={(nextVolume) => onLocalVolumeChange(nextVolume)}
+              onCommit={onCommitVolume}
             />
           </div>
         </div>

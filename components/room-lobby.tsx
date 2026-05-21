@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
 import { signOut } from "next-auth/react";
+import { AnimatedEntryButton } from "@/components/AnimatedEntryButton";
 import {
   ArrowRight,
   Bell,
@@ -21,6 +22,7 @@ import {
   Users,
   UserPlus,
 } from "lucide-react";
+import RandomLoader from "@/components/RandomLoader";
 import type { RoomDetails } from "@/lib/room-schema";
 
 interface RoomLobbyProps {
@@ -59,6 +61,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
   const [customId, setCustomId] = useState("");
   const [joinId, setJoinId] = useState("");
   const [pending, setPending] = useState(false);
+  const [signOutPending, setSignOutPending] = useState(false);
   const [joinStatus, setJoinStatus] = useState<"idle" | "sent">("idle");
   const [error, setError] = useState("");
 
@@ -115,6 +118,12 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
     }
   }
 
+  async function handleSignOut() {
+    setSignOutPending(true);
+    await signOut({ callbackUrl: "/", redirect: false });
+    router.push("/");
+  }
+
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,rgba(45,212,191,0.28),transparent_34%),radial-gradient(circle_at_top_right,rgba(251,191,36,0.22),transparent_30%),linear-gradient(135deg,#07111f,#101827_52%,#111111)] px-4 py-5 text-white sm:px-6 lg:px-8">
       <section className="mx-auto grid min-h-[calc(100vh-40px)] max-w-6xl content-start gap-5">
@@ -139,12 +148,13 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
               {ownedCount}/3 rooms
             </span>
             <button
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-white/10 text-white transition hover:bg-white/15"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-white/10 text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-70"
               title="Sign out"
               type="button"
-              onClick={() => void signOut({ callbackUrl: "/" })}
+              disabled={signOutPending}
+              onClick={() => void handleSignOut()}
             >
-              <LogOut size={17} />
+              {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={17} />}
             </button>
           </div>
         </header>
@@ -221,14 +231,9 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                     />
                   </label>
                   {error ? <p className="rounded-md border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm font-semibold text-red-50">{error}</p> : null}
-                  <button
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-teal-200 px-4 text-sm font-bold text-slate-950 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    type="submit"
-                    disabled={pending}
-                  >
-                    {pending ? <Loader2 className="animate-spin" size={17} /> : <Plus size={17} />}
-                    Create and enter
-                  </button>
+                  <AnimatedEntryButton type="submit" disabled={pending} full>
+                    {pending ? <><Loader2 className="animate-spin" size={16} /> Creating…</> : "Create and enter"}
+                  </AnimatedEntryButton>
                 </form>
               )
             ) : (
@@ -257,14 +262,9 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                       />
                     </label>
                     {error ? <p className="rounded-md border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm font-semibold text-red-50">{error}</p> : null}
-                    <button
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-teal-200 px-4 text-sm font-bold text-slate-950 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
-                      type="submit"
-                      disabled={pending}
-                    >
-                      {pending ? <Loader2 className="animate-spin" size={17} /> : <ArrowRight size={17} />}
-                      Request to join
-                    </button>
+                    <AnimatedEntryButton type="submit" disabled={pending} full>
+                      {pending ? <><Loader2 className="animate-spin" size={16} /> Sending…</> : "Request to join"}
+                    </AnimatedEntryButton>
                   </form>
                 )}
               </div>
@@ -349,10 +349,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                           <span>{room.messages.length} chat messages</span>
                         </div>
                       </div>
-                      <span className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-white px-4 text-sm font-bold text-slate-950 transition group-hover:bg-teal-100">
-                        Enter
-                        <ArrowRight size={17} />
-                      </span>
+                      <AnimatedEntryButton asSpan>Enter</AnimatedEntryButton>
                     </Link>
                   );
                 })

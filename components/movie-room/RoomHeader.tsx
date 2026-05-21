@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, ListMusic, Loader2, LogOut, Music, Plus, Save, Settings, Upload, Users, X } from "lucide-react";
+import { Check, Copy, ListMusic, Loader2, LogOut, Plus, Save, Settings, Upload, X } from "lucide-react";
+import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
 
@@ -75,7 +77,7 @@ function RoomSettingsForm({
       className={cn(
         mobile
           ? "animate-slide-down grid gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
-          : "animate-slide-down absolute right-0 top-[calc(100%+0.5rem)] z-[100] hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
+          : "animate-slide-down absolute right-0 top-[calc(100%+0.5rem)] z-100 hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
         room.theme === "studio" && "border-slate-900/15 bg-white/95 text-slate-950 shadow-slate-900/20"
       )}
       onSubmit={onRoomNameSubmit}
@@ -305,7 +307,15 @@ export function RoomHeader({
   onApproveRequest,
   onRejectRequest,
 }: RoomHeaderProps) {
+  const router = useRouter();
   const [codeCopied, setCodeCopied] = useState(false);
+  const [signOutPending, setSignOutPending] = useState(false);
+
+  async function handleSignOut() {
+    setSignOutPending(true);
+    await signOut({ callbackUrl: "/", redirect: false });
+    router.push("/");
+  }
 
   const settingsForm = (
     <RoomSettingsForm
@@ -331,8 +341,11 @@ export function RoomHeader({
     <>
       <header className={cn("mb-1.5 grid gap-1.5 px-2.5 py-1.5 lg:sticky lg:top-2 lg:z-30 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
-          <div className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", theme.button)}>
-            <Music size={14} className="animate-[musicPulse_1.8s_ease-in-out_infinite]" />
+          <div className="loading-wave-sm">
+            <div className="loading-bar" />
+            <div className="loading-bar" />
+            <div className="loading-bar" />
+            <div className="loading-bar" />
           </div>
           <div className="flex min-w-0 items-baseline gap-2">
             <h1 className="truncate text-sm font-bold">{room.name}</h1>
@@ -360,14 +373,20 @@ export function RoomHeader({
           <Link className={iconButtonClass} href="/rooms" title="Rooms">
             <ListMusic size={16} />
           </Link>
-          <button className={iconButtonClass} title="Sign out" type="button" onClick={() => void signOut({ callbackUrl: "/" })}>
-            <LogOut size={16} />
+          <button
+            className={iconButtonClass}
+            title="Sign out"
+            type="button"
+            disabled={signOutPending}
+            onClick={() => void handleSignOut()}
+          >
+            {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
           </button>
 
           {settingsOpen ? (
             <>
               <button
-                className="fixed inset-0 z-[99] cursor-default bg-transparent"
+                className="fixed inset-0 z-99 cursor-default bg-transparent"
                 type="button"
                 aria-label="Close settings"
                 onClick={() => onSettingsOpenChange(false)}

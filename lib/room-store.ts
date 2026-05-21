@@ -36,7 +36,7 @@ const inMemoryRoomTemporaryItems = new Map<string, RoomTemporaryItem[]>();
 
 // Presence: roomId -> (userKey -> { name, lastSeen })
 const presenceByRoom = new Map<string, Map<string, { name: string; lastSeen: number }>>();
-const PRESENCE_TTL_MS = 35_000;
+const PRESENCE_TTL_MS = 90_000;
 
 function pingPresence(roomId: string, actor: RoomActor) {
   const key = actor.email ?? actor.name ?? "guest";
