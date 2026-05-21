@@ -249,6 +249,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
   const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
+  const [clearingMedia, setClearingMedia] = useState(false);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const loadedVideoIdRef = useRef("");
@@ -1548,6 +1549,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
+    setClearingMedia(true);
     try {
       const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, { method: "DELETE" });
       const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
@@ -1556,12 +1558,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         throw new Error(data.error ?? "Clear failed.");
       }
 
-      acceptRoom(data.room);
+      setRoom((r) => ({ ...r, temporaryItems: [] }));
+      setPendingMediaMessages([]);
       temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
       latestTemporaryItemTimeRef.current = "";
       seenTemporaryItemIdsRef.current.clear();
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Clear failed.");
+    } finally {
+      setClearingMedia(false);
     }
   }
 
@@ -1828,6 +1833,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onSendMedia={handleSendMedia}
               onCancelMedia={handleCancelMedia}
               onClearTemporaryItems={handleClearTemporaryItems}
+              clearingMedia={clearingMedia}
               onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
               onLoadUrlInPlayer={handleLoadUrlInPlayer}
               onLoadOlderMessages={() => void loadOlderMessages()}

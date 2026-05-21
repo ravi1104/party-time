@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, PointerEvent, RefObject } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
 import { Check, FileText, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage, TypingUser } from "./types";
@@ -12,6 +12,34 @@ import { TypingIndicator } from "./TypingIndicator";
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
+
+const EMOJI_SHORTCODES: [string, string][] = [
+  ["smile", "😊"], ["grin", "😁"], ["joy", "😂"], ["rofl", "🤣"], ["lol", "😂"],
+  ["heart_eyes", "😍"], ["wink", "😉"], ["blush", "😊"], ["sunglasses", "😎"],
+  ["thinking", "🤔"], ["nerd", "🤓"], ["cool", "😎"], ["rage", "😡"],
+  ["cry", "😢"], ["sob", "😭"], ["sad", "😢"], ["pleading", "🥺"],
+  ["scared", "😨"], ["flushed", "😳"], ["shocked", "😲"], ["exploding", "🤯"],
+  ["unamused", "😒"], ["neutral", "😐"], ["expressionless", "😑"],
+  ["sweat", "😅"], ["nervous", "😬"], ["yawn", "🥱"], ["sleep", "😴"],
+  ["sick", "🤒"], ["vomit", "🤮"], ["party", "🥳"], ["love", "❤️"],
+  ["heart", "❤️"], ["broken_heart", "💔"], ["purple_heart", "💜"],
+  ["blue_heart", "💙"], ["green_heart", "💚"], ["yellow_heart", "💛"],
+  ["white_heart", "🤍"], ["fire", "🔥"], ["star", "⭐"], ["sparkles", "✨"],
+  ["thumbsup", "👍"], ["thumbsdown", "👎"], ["clap", "👏"], ["pray", "🙏"],
+  ["muscle", "💪"], ["wave", "👋"], ["point", "👉"], ["ok", "👌"],
+  ["peace", "✌️"], ["salute", "🫡"], ["facepalm", "🤦"], ["shrug", "🤷"],
+  ["dance", "💃"], ["robot", "🤖"], ["ghost", "👻"], ["skull", "💀"],
+  ["cat", "🐱"], ["dog", "🐶"], ["pizza", "🍕"], ["cake", "🎂"],
+  ["music", "🎵"], ["trophy", "🏆"], ["rocket", "🚀"], ["tada", "🎉"],
+  ["confetti", "🎊"], ["balloon", "🎈"], ["gift", "🎁"], ["poop", "💩"],
+  ["rainbow", "🌈"], ["sun", "☀️"], ["moon", "🌙"], ["snowflake", "❄️"],
+  ["lightning", "⚡"], ["zap", "⚡"], ["100", "💯"], ["check", "✅"],
+  ["x", "❌"], ["warning", "⚠️"], ["eyes", "👀"], ["money", "💰"],
+  ["crown", "👑"], ["gem", "💎"], ["key", "🔑"], ["lock", "🔒"],
+  ["book", "📚"], ["pencil", "✏️"], ["computer", "💻"], ["phone", "📱"],
+  ["camera", "📷"], ["hourglass", "⏳"], ["tada", "🎉"], ["gg", "🎮"],
+  ["strong", "💪"], ["handshake", "🤝"], ["monocle", "🧐"], ["sigh", "😮‍💨"],
+];
 
 function parseTextParts(text: string): Array<{ kind: "text" | "url"; value: string }> {
   const parts: Array<{ kind: "text" | "url"; value: string }> = [];
@@ -70,6 +98,7 @@ interface ChatPanelProps {
   onSendMedia: (file: File) => void;
   onCancelMedia: (mediaId: string) => void;
   onClearTemporaryItems: () => void;
+  clearingMedia?: boolean;
   onPlayInPlayer: (dataUrl: string, mimeType: string) => void;
   onLoadUrlInPlayer: (url: string) => void;
   onLoadOlderMessages: () => void;
@@ -111,6 +140,7 @@ export function ChatPanel({
   onSendMedia,
   onCancelMedia,
   onClearTemporaryItems,
+  clearingMedia = false,
   onPlayInPlayer,
   onLoadUrlInPlayer,
   onLoadOlderMessages,
@@ -128,6 +158,11 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  const [emojiSuggestions, setEmojiSuggestions] = useState<[string, string][]>([]);
+  const [activeEmojiIdx, setActiveEmojiIdx] = useState(0);
+  const [emojiQueryStart, setEmojiQueryStart] = useState(0);
+  const [pendingCursor, setPendingCursor] = useState<number | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
   const [nameDraft, setNameDraft] = useState(userProfile?.displayName ?? "");
   const [profileSaving, setProfileSaving] = useState(false);
 
@@ -135,6 +170,64 @@ export function ChatPanel({
   useEffect(() => {
     setNameDraft(userProfile?.displayName ?? "");
   }, [userProfile?.displayName]);
+
+  useEffect(() => {
+    if (pendingCursor !== null && chatInputRef.current) {
+      chatInputRef.current.setSelectionRange(pendingCursor, pendingCursor);
+      setPendingCursor(null);
+    }
+  }, [pendingCursor]);
+
+  function selectEmojiSuggestion(emoji: string) {
+    const cursor = chatInputRef.current?.selectionStart ?? chatInput.length;
+    const before = chatInput.slice(0, emojiQueryStart);
+    const after = chatInput.slice(cursor);
+    const newVal = `${before}${emoji} ${after}`;
+    onChatInputChange(newVal);
+    setEmojiSuggestions([]);
+    setPendingCursor(before.length + emoji.length + 1);
+    chatInputRef.current?.focus();
+  }
+
+  function handleChatInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const newVal = event.target.value;
+    const cursor = event.target.selectionStart ?? newVal.length;
+    onChatInputChange(newVal);
+    onTypingStart?.();
+
+    const textBeforeCursor = newVal.slice(0, cursor);
+    const match = textBeforeCursor.match(/:(\w+)$/);
+    if (match && match[1].length >= 1) {
+      const query = match[1].toLowerCase();
+      const matches = EMOJI_SHORTCODES
+        .filter(([name]) => name.startsWith(query) || name.includes(query))
+        .sort((a, b) => (a[0].startsWith(query) ? 0 : 1) - (b[0].startsWith(query) ? 0 : 1))
+        .slice(0, 8);
+      if (matches.length > 0) {
+        setEmojiSuggestions(matches);
+        setEmojiQueryStart(match.index!);
+        setActiveEmojiIdx(0);
+        return;
+      }
+    }
+    setEmojiSuggestions([]);
+  }
+
+  function handleChatInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (emojiSuggestions.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveEmojiIdx((i) => Math.min(i + 1, emojiSuggestions.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveEmojiIdx((i) => Math.max(i - 1, 0));
+    } else if (event.key === "Enter" || event.key === "Tab") {
+      event.preventDefault();
+      selectEmojiSuggestion(emojiSuggestions[activeEmojiIdx][1]);
+    } else if (event.key === "Escape") {
+      setEmojiSuggestions([]);
+    }
+  }
   const [chatBgUploading, setChatBgUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -232,8 +325,14 @@ export function ChatPanel({
           >
             <Settings size={16} />
           </button>
-          <button className={iconButtonClass} title="Delete shared media files" type="button" onClick={onClearTemporaryItems}>
-            <Trash2 size={16} />
+          <button
+            className={iconButtonClass}
+            title="Delete shared media files"
+            type="button"
+            disabled={clearingMedia}
+            onClick={onClearTemporaryItems}
+          >
+            {clearingMedia ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
           </button>
         </div>
       </div>
@@ -825,23 +924,47 @@ export function ChatPanel({
           <button className={iconButtonClass} title="Share media" type="button" onClick={() => mediaInputRef.current?.click()}>
             <Paperclip size={16} />
           </button>
-          <input
-            className={inputClass}
-            value={chatInput}
-            onChange={(event) => { onChatInputChange(event.target.value); onTypingStart?.(); }}
-            onPaste={(event) => {
-              const items = Array.from(event.clipboardData?.items ?? []);
-              const imageItem = items.find((item) => item.type.startsWith("image/"));
-              if (imageItem) {
-                event.preventDefault();
-                const file = imageItem.getAsFile();
-                if (file) onSendMedia(file);
-              }
-            }}
-            placeholder="Message..."
-            maxLength={500}
-            aria-label="Chat message"
-          />
+          <div className="relative min-w-0">
+            {emojiSuggestions.length > 0 ? (
+              <div className="absolute bottom-[calc(100%+0.4rem)] left-0 right-0 z-30 overflow-hidden rounded-lg border border-white/15 bg-slate-950/95 shadow-2xl shadow-black/40 backdrop-blur-xl">
+                {emojiSuggestions.map(([name, emoji], idx) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm text-white transition",
+                      idx === activeEmojiIdx ? "bg-white/15" : "hover:bg-white/10"
+                    )}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => selectEmojiSuggestion(emoji)}
+                  >
+                    <span className="text-xl leading-none">{emoji}</span>
+                    <span className="text-xs text-white/70">:{name}:</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <input
+              ref={chatInputRef}
+              className={cn(inputClass, "w-full")}
+              value={chatInput}
+              onChange={handleChatInputChange}
+              onKeyDown={handleChatInputKeyDown}
+              onBlur={() => setTimeout(() => setEmojiSuggestions([]), 120)}
+              onPaste={(event) => {
+                const items = Array.from(event.clipboardData?.items ?? []);
+                const imageItem = items.find((item) => item.type.startsWith("image/"));
+                if (imageItem) {
+                  event.preventDefault();
+                  const file = imageItem.getAsFile();
+                  if (file) onSendMedia(file);
+                }
+              }}
+              placeholder="Message..."
+              maxLength={500}
+              aria-label="Chat message"
+            />
+          </div>
           <button className={iconButtonClass} title="Send message" type="submit">
             <Send size={16} />
           </button>
