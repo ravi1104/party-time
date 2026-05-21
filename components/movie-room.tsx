@@ -7,7 +7,7 @@ import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
-import { cn, getTheme } from "@/components/movie-room/theme";
+import { buttonColors, cn, getTheme, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
@@ -267,6 +267,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [shuffleThemeIdx, setShuffleThemeIdx] = useState(0);
+  const [shuffleColorIdx, setShuffleColorIdx] = useState<number | null>(null);
 
   const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping } = useRealtimeServer({
     roomId,
@@ -371,10 +373,29 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     sendStopTyping();
   }, [sendStopTyping]);
 
-  const theme = useMemo(
-    () => getTheme(room.theme, room.buttonColor),
-    [room.theme, room.buttonColor]
-  );
+  const realThemes = useMemo(() => roomThemes.filter((t) => t.id !== "shuffle"), []);
+
+  useEffect(() => {
+    if (room.theme !== "shuffle") return;
+    const id = setInterval(() => {
+      setShuffleThemeIdx((i) => (i + 1) % realThemes.length);
+      setShuffleColorIdx((i) => {
+        const next = (i === null ? 0 : i + 1) % buttonColors.length;
+        return next;
+      });
+    }, 20000);
+    return () => clearInterval(id);
+  }, [room.theme, realThemes.length]);
+
+  const theme = useMemo(() => {
+    if (room.theme === "shuffle") {
+      const baseTheme = realThemes[shuffleThemeIdx % realThemes.length];
+      const color = shuffleColorIdx !== null ? buttonColors[shuffleColorIdx % buttonColors.length] : null;
+      if (!color) return baseTheme;
+      return { ...baseTheme, button: color.button, swatch: color.swatch, focus: color.focus };
+    }
+    return getTheme(room.theme, room.buttonColor);
+  }, [room.theme, room.buttonColor, shuffleThemeIdx, shuffleColorIdx, realThemes]);
 
   const panelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panel);
   const strongPanelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panelStrong);
@@ -472,7 +493,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     } else if (chatShouldStickRef.current) {
       scrollElement.scrollTop = scrollElement.scrollHeight;
     }
-  }, [chatMessages.length]);
+  }, [chatMessages.length, pendingChatMessages.length]);
 
   useEffect(() => {
     if (!room.playlists.length) {

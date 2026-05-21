@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio"]);
+export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio", "shuffle"]);
 
 export const roomButtonColorSchema = z
   .enum(["cyan", "rose", "violet", "amber", "emerald", "sky", "lime", "pink"])

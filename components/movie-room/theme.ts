@@ -100,6 +100,20 @@ export const roomThemes: MovieRoomTheme[] = [
     swatch: "bg-slate-900",
     focus: "focus:ring-slate-900/25",
   },
+  {
+    id: "shuffle",
+    label: "Shuffle",
+    page: "shuffle-page-bg text-white",
+    panel: "border-white/12 bg-white/10 shadow-black/40 backdrop-blur-xl",
+    panelStrong: "border-white/15 bg-white/15 shadow-black/45 backdrop-blur-xl",
+    input: "border-white/15 bg-slate-950/30 text-white placeholder:text-white/60",
+    chip: "border-white/12 bg-white/10 text-white/90",
+    button: "shuffle-btn-bg shadow-lg shadow-fuchsia-300/20",
+    softButton: "border-white/15 bg-white/10 text-white hover:bg-white/15",
+    textMuted: "text-white/70",
+    swatch: "shuffle-swatch",
+    focus: "focus:ring-fuchsia-300/50",
+  },
 ];
 
 export type ButtonColorOption = {

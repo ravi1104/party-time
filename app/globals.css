@@ -2309,3 +2309,31 @@ h3 {
 .animate-pop-in      { animation: pop-in      200ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .animate-pop-spring  { animation: pop-spring  300ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .animate-fade-in     { animation: fade-in     180ms ease-out both; }
+
+@keyframes gradient-flow {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.animate-gradient-flow {
+  background-size: 300% 300%;
+  animation: gradient-flow 8s ease infinite;
+}
+
+/* Shuffle theme — rich multi-stop gradients that look good when flowing */
+.shuffle-page-bg {
+  background-image: linear-gradient(135deg, #581c87, #0c1a6b, #164e63, #14532d, #7c2d12, #4c0519, #581c87);
+  background-size: 300% 300%;
+  animation: gradient-flow 8s ease infinite;
+}
+.shuffle-btn-bg {
+  background-image: linear-gradient(90deg, #f0abfc, #67e8f9, #fde68a, #86efac, #f9a8d4, #f0abfc);
+  background-size: 300% 300%;
+  animation: gradient-flow 6s ease infinite;
+  color: #0f172a;
+}
+.shuffle-swatch {
+  background-image: linear-gradient(90deg, #f0abfc, #67e8f9, #fde68a, #86efac, #f9a8d4);
+  background-size: 200% 200%;
+  animation: gradient-flow 4s ease infinite;
+}
