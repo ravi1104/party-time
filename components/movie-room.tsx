@@ -839,6 +839,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           case "message":
             if (data.message) {
               setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
+              // Remove any pending from the same author+text so the confirmed message
+              // doesn't briefly double-show alongside its still-in-flight pending copy.
+              if (data.message.authorEmail) {
+                setPendingChatMessages((current) =>
+                  current.filter(
+                    (p) =>
+                      !(p.deliveryStatus === "sending" &&
+                        p.authorEmail === data.message!.authorEmail &&
+                        p.text === data.message!.text)
+                  )
+                );
+              }
             }
             break;
         }
@@ -907,9 +919,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   useEffect(() => {
     if (playerRef.current && room.youtubeVideoId) {
-      applyRoomToPlayer(room);
+      applyRoomToPlayer(roomRef.current);
     }
-  }, [applyRoomToPlayer, room]);
+    // Only sync the player when playback-relevant fields change — not on every room update
+    // (e.g. name, theme, background changes should never re-invoke the YouTube API).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applyRoomToPlayer, room.youtubeVideoId, room.isPlaying, room.positionSeconds, room.volume]);
 
   useEffect(() => {
     return () => {
