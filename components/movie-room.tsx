@@ -245,7 +245,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string }>>([]);
+  const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string; left: number; top: number }>>([]);
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
   const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
@@ -1339,7 +1339,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const icons = Array.from({ length: fragmentCount }, (_, index) => buildFragment(index));
 
     // Add a few quick pop bursts to amplify the effect
-    const burstIds = Array.from({ length: emojiProfile.burstCount }, () => ({ id: makeLocalId("emoji"), emoji }));
+    const burstIds = Array.from({ length: emojiProfile.burstCount }, () => ({
+      id: makeLocalId("emoji"),
+      emoji,
+      left: 8 + Math.random() * 84,
+      top: 10 + Math.random() * 75,
+    }));
     setEmojiBursts((currentBursts) => [...currentBursts.slice(-12), ...burstIds]);
     window.setTimeout(() => {
       setEmojiBursts((currentBursts) => currentBursts.filter((b) => !burstIds.find((bb) => bb.id === b.id)));
@@ -1356,7 +1361,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     if (animated) {
       launchEmojiParty(emoji);
-      const burst = { id: makeLocalId("emoji"), emoji };
+      const burst = { id: makeLocalId("emoji"), emoji, left: 8 + Math.random() * 84, top: 10 + Math.random() * 75 };
       setEmojiBursts((currentBursts) => [...currentBursts.slice(-5), burst]);
       window.setTimeout(() => {
         setEmojiBursts((currentBursts) => currentBursts.filter((item) => item.id !== burst.id));

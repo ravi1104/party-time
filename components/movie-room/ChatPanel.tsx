@@ -83,7 +83,7 @@ interface ChatPanelProps {
   mediaMessages: EphemeralMediaMessage[];
   chatInput: string;
   emojiOpen: boolean;
-  emojiBursts: Array<{ id: string; emoji: string }>;
+  emojiBursts: Array<{ id: string; emoji: string; left: number; top: number }>;
   quickEmojiPack: string[];
   hasMoreMessages: boolean;
   loadingOlderMessages: boolean;
@@ -876,15 +876,15 @@ export function ChatPanel({
           </>
         ) : null}
 
-        {emojiBursts.length ? (
-          <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center gap-1.5 sm:absolute sm:bottom-16 sm:z-10 sm:gap-2">
-            {emojiBursts.map((burst) => (
-              <span key={burst.id} className="emoji-burst text-3xl sm:text-4xl">
-                {burst.emoji}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        {emojiBursts.map((burst) => (
+          <span
+            key={burst.id}
+            className="emoji-burst pointer-events-none fixed z-30 text-4xl"
+            style={{ left: `${burst.left}%`, top: `${burst.top}%`, transform: "translate(-50%, -50%)" }}
+          >
+            {burst.emoji}
+          </span>
+        ))}
 
         <div className="mb-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {quickEmojiPack.map((emoji) => (
