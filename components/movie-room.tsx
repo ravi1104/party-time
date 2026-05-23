@@ -1,21 +1,13 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { LottieBurstLayer, type LottieBurst } from "@/components/movie-room/LottieBurstLayer";
-
-const ChatPanel = dynamic(
-  () => import("@/components/movie-room/ChatPanel").then((m) => ({ default: m.ChatPanel })),
-  { ssr: false }
-);
-const PlaylistSidebar = dynamic(
-  () => import("@/components/movie-room/PlaylistSidebar").then((m) => ({ default: m.PlaylistSidebar })),
-  { ssr: false }
-);
+import { ChatPanel } from "@/components/movie-room/ChatPanel";
+import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
 import { buttonColors, cn, getTheme, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
