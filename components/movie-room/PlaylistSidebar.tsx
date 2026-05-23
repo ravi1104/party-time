@@ -105,7 +105,7 @@ export function PlaylistSidebar({
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/15 ring-1 ring-red-500/20">
               <Trash2 className="h-4 w-4 text-red-400" />
             </div>
-            <p className="text-sm font-bold">Are you sure?</p>
+            <p className="text-sm font-bold text-white">Are you sure?</p>
           </div>
           <p className={cn("mb-3 text-xs leading-relaxed", theme.textMuted)}>
             {pendingDelete?.type === "playlist"
@@ -252,7 +252,7 @@ export function PlaylistSidebar({
                       title="Delete playlist"
                       type="button"
                       disabled={deletingKey === `playlist-${playlist.id}`}
-                      onClick={(e) => { if (deletingKey !== `playlist-${playlist.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name, pos: { top: r.bottom + 8, right: window.innerWidth - r.right } }); } }}
+                      onClick={(e) => { if (deletingKey !== `playlist-${playlist.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name, pos: { top: r.bottom + 8 + window.scrollY, right: window.innerWidth - r.right } }); } }}
                     >
                       {deletingKey === `playlist-${playlist.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                     </button>
@@ -313,7 +313,7 @@ export function PlaylistSidebar({
                                   title="Remove song"
                                   type="button"
                                   disabled={deletingKey === `track-${track.id}`}
-                                  onClick={(e) => { if (deletingKey !== `track-${track.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title, pos: { top: r.bottom + 8, right: window.innerWidth - r.right } }); } }}
+                                  onClick={(e) => { if (deletingKey !== `track-${track.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title, pos: { top: r.bottom + 8 + window.scrollY, right: window.innerWidth - r.right } }); } }}
                                 >
                                   {deletingKey === `track-${track.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                                 </button>

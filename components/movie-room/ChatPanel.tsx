@@ -302,7 +302,7 @@ export function ChatPanel({
     const spaceBelow = window.innerHeight - rect.bottom;
     const top = spaceBelow >= menuH + 8 ? rect.bottom + 6 : rect.top - menuH - 6;
     const left = Math.min(Math.max(4, rect.left), window.innerWidth - menuW - 4);
-    setReactionMenuPos({ top, left });
+    setReactionMenuPos({ top: top + window.scrollY, left: left + window.scrollX });
     setActiveReactionMessageId(messageId);
   }
 
@@ -879,42 +879,37 @@ export function ChatPanel({
           document.body
         ) : null}
 
-        {gifOpen ? createPortal(
-          <>
-          <button
-            className="fixed inset-0 z-48 cursor-default bg-transparent"
-            type="button"
-            aria-label="Close GIF picker"
-            onClick={() => { setGifOpen(false); setGifSearch(""); }}
-          />
-          <div className="fixed z-50 flex flex-col overflow-hidden rounded-lg border border-white/10 bg-slate-950 shadow-2xl" style={{ top: pickerPos.top, left: pickerPos.left, width: 320, height: 350 }}>
-            <div className="shrink-0 border-b border-white/10 p-2">
-              <input
-                className="w-full rounded-md bg-white/10 px-3 py-1.5 text-sm text-white placeholder:text-white/50 outline-none focus:bg-white/15"
-                placeholder="Search GIFs…"
-                value={gifSearch}
-                onChange={(e) => setGifSearch(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <Grid
-                key={gifSearch}
-                width={318}
-                columns={3}
-                fetchGifs={(offset) =>
-                  gifSearch.trim()
-                    ? gf.search(gifSearch, { offset, limit: 20 })
-                    : gf.trending({ offset, limit: 20 })
-                }
-                noLink
-                onGifClick={(gif, e) => { e.preventDefault(); handleGifSelect(gif); }}
-              />
-            </div>
+        <DropdownMenu
+          open={gifOpen}
+          onClose={() => { setGifOpen(false); setGifSearch(""); }}
+          position={pickerPos}
+          panelClass="bg-slate-950 border-white/10 text-white"
+          className="flex h-[350px] w-80 flex-col"
+        >
+          <div className="shrink-0 border-b border-white/10 p-2">
+            <input
+              className="w-full rounded-md bg-white/10 px-3 py-1.5 text-sm text-white placeholder:text-white/50 outline-none focus:bg-white/15"
+              placeholder="Search GIFs…"
+              value={gifSearch}
+              onChange={(e) => setGifSearch(e.target.value)}
+              autoFocus
+            />
           </div>
-          </>,
-          document.body
-        ) : null}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <Grid
+              key={gifSearch}
+              width={318}
+              columns={3}
+              fetchGifs={(offset) =>
+                gifSearch.trim()
+                  ? gf.search(gifSearch, { offset, limit: 20 })
+                  : gf.trending({ offset, limit: 20 })
+              }
+              noLink
+              onGifClick={(gif, e) => { e.preventDefault(); handleGifSelect(gif); }}
+            />
+          </div>
+        </DropdownMenu>
 
         {emojiBursts.map((burst) => (
           <span
@@ -953,7 +948,7 @@ export function ChatPanel({
           <button className={iconButtonClass} title="More emojis" type="button" onClick={() => {
             if (!emojiOpen && bottomBarRef.current) {
               const r = bottomBarRef.current.getBoundingClientRect();
-              setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+              setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
             }
             onEmojiOpenChange(!emojiOpen);
           }}>
@@ -979,7 +974,7 @@ export function ChatPanel({
           <button className={iconButtonClass} title="Pick a GIF" type="button" onClick={() => {
             if (!gifOpen && bottomBarRef.current) {
               const r = bottomBarRef.current.getBoundingClientRect();
-              setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+              setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
             }
             setGifOpen((open) => !open);
             onEmojiOpenChange(false);

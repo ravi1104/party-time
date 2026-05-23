@@ -371,7 +371,7 @@ export function RoomHeader({
             onClick={() => {
               if (!mobileMenuOpen && mobileMenuButtonRef.current) {
                 const r = mobileMenuButtonRef.current.getBoundingClientRect();
-                setMobileMenuPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+                setMobileMenuPos({ top: r.bottom + 8 + window.scrollY, right: window.innerWidth - r.right });
               }
               setMobileMenuOpen((open) => !open);
             }}
@@ -401,7 +401,7 @@ export function RoomHeader({
               onClick={() => {
                 if (!settingsOpen && settingsButtonRef.current) {
                   const r = settingsButtonRef.current.getBoundingClientRect();
-                  setSettingsPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+                  setSettingsPos({ top: r.bottom + 8 + window.scrollY, right: window.innerWidth - r.right });
                 }
                 onSettingsOpenChange(!settingsOpen);
               }}
