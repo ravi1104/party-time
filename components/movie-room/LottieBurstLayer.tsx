@@ -1,6 +1,6 @@
 "use client";
 
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
+// import { DotLottieReact } from "@lottiefiles/dotlottie-react";
 
 export type LottieBurst = {
   id: string;
@@ -25,7 +25,7 @@ export function LottieBurstLayer({ bursts }: LottieBurstLayerProps) {
           className="absolute -translate-x-1/2 -translate-y-1/2"
           style={{ left: `${burst.left}%`, top: `${burst.top}%`, width: burst.size, height: burst.size }}
         >
-          <DotLottieReact src={burst.src} autoplay loop={false} />
+          {/* <DotLottieReact src={burst.src} autoplay loop={false} /> */}
         </div>
       ))}
     </div>

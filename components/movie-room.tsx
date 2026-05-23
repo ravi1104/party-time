@@ -254,6 +254,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
   const [pendingChatMessages, setPendingChatMessages] = useState<PendingRoomMessage[]>([]);
   const [localNotices, setLocalNotices] = useState<PendingRoomMessage[]>([]);
+  const [hiddenNoticesBefore, setHiddenNoticesBefore] = useState<string | null>(null);
   const [pendingMediaMessages, setPendingMediaMessages] = useState<EphemeralMediaMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -427,6 +428,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
 
   const visibleMessages = [...chatMessages, ...pendingChatMessages, ...localNotices]
+    .filter((m) => {
+      if (!hiddenNoticesBefore) return true;
+      const isNotice = m.authorName === "Room" && m.authorEmail === null;
+      return !(isNotice && m.createdAt <= hiddenNoticesBefore);
+    })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const mediaMessages = room.temporaryItems.filter((item): item is Extract<RoomTemporaryItem, { kind: "media" }> => item.kind === "media");
   const selectedPlaylist = useMemo(
@@ -1738,6 +1744,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   function handleClearNotifications() {
     setLocalNotices([]);
+    setHiddenNoticesBefore(new Date().toISOString());
   }
 
   function handleQuickEmojiClick(emoji: string) {
@@ -1860,6 +1867,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       ) : null}
       <ScreenEmojiLayer emojis={screenEmojis} />
       <LottieBurstLayer bursts={lottieBursts} />
+      {emojiBursts.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-99998 overflow-hidden" aria-hidden="true">
+          {emojiBursts.map((burst) => (
+            <span
+              key={burst.id}
+              className="emoji-burst absolute text-4xl"
+              style={{ left: `${burst.left}%`, top: `${burst.top}%`, transform: "translate(-50%, -50%)" }}
+            >
+              {burst.emoji}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="mx-auto flex min-h-[calc(100vh-18px)] w-full max-w-none flex-col gap-1.5 sm:gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
         <RoomHeader
@@ -1987,7 +2007,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             mediaMessages={[...mediaMessages, ...pendingMediaMessages]}
             chatInput={chatInput}
             emojiOpen={emojiOpen}
-            emojiBursts={emojiBursts}
             quickEmojiPack={quickEmojiPack}
             hasMoreMessages={hasMoreMessages}
             loadingOlderMessages={loadingOlderMessages}
