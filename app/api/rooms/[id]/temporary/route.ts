@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { addRoomTemporaryItem, clearRoomTemporaryItems, getReadableRoomError, getRoomAccess, listRoomTemporaryItems, normalizeRoomId } from "@/lib/room-store";
+import { addRoomTemporaryItem, addRoomTemporaryItemReaction, clearRoomTemporaryItems, getReadableRoomError, getRoomAccess, listRoomTemporaryItems, normalizeRoomId } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +33,30 @@ export async function POST(request: Request, context: RoomTemporaryRouteContext)
       email: session.user.email,
     });
     return NextResponse.json({ room }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });
+  }
+}
+
+export async function PATCH(request: Request, context: RoomTemporaryRouteContext) {
+  const session = await auth();
+
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  try {
+    const rawId = await readRoomId(context);
+    const roomId = normalizeRoomId(rawId);
+    const access = await getRoomAccess(roomId, session.user.id ?? "");
+    if (access === "none" || access === "pending") {
+      return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    }
+    const room = await addRoomTemporaryItemReaction(roomId, await request.json(), {
+      name: session.user.name,
+      email: session.user.email,
+    });
+    return NextResponse.json({ room });
   } catch (error) {
     return NextResponse.json({ error: getReadableRoomError(error) }, { status: 400 });
   }

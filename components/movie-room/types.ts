@@ -37,6 +37,7 @@ export type EphemeralMediaMessage = {
   dataUrl: string;
   createdAt: string;
   deliveryStatus?: "preparing" | "sending" | "sent";
+  reactions?: Array<{ id: string; emoji: string; authorName: string; authorEmail: string | null; createdAt: string }>;
 };
 
 export type PendingRoomMessage = {

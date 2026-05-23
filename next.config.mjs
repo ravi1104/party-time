@@ -8,6 +8,10 @@ const __dirname = path.dirname(__filename);
 const nextConfig = {
   typedRoutes: true,
   outputFileTracingRoot: __dirname,
+  experimental: {
+    // Tree-shake icon libraries so only used icons ship to the client
+    optimizePackageImports: ["lucide-react"],
+  },
 };
 
 export default nextConfig;

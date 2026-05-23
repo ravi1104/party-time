@@ -35,6 +35,7 @@ export const roomTemporaryItemSchema = z.discriminatedUnion("kind", [
     size: z.number().int().positive().max(100 * 1024 * 1024),
     dataUrl: z.string().min(1),
     createdAt: z.string().datetime(),
+    reactions: z.array(roomMessageReactionSchema).max(20).default([]),
   }),
   z.object({
     id: z.string().min(1),
@@ -150,6 +151,12 @@ export const createRoomMessageReactionSchema = z.object({
   remove: z.boolean().optional().default(false),
 });
 
+export const createRoomTemporaryItemReactionSchema = z.object({
+  itemId: z.string().min(1),
+  emoji: z.string().trim().min(1, "Reaction cannot be empty.").max(16, "Reaction is too long."),
+  remove: z.boolean().optional().default(false),
+});
+
 export const createRoomTemporaryMediaSchema = z.object({
   kind: z.literal("media"),
   fileName: z.string().trim().min(1).max(180),
@@ -197,4 +204,5 @@ export type UpdateRoomDetailsInput = z.infer<typeof updateRoomDetailsSchema>;
 export type CreateRoomMessageInput = z.infer<typeof createRoomMessageSchema>;
 export type CreateRoomMessageReactionInput = z.infer<typeof createRoomMessageReactionSchema>;
 export type CreateRoomTemporaryItemInput = z.infer<typeof createRoomTemporaryItemSchema>;
+export type CreateRoomTemporaryItemReactionInput = z.infer<typeof createRoomTemporaryItemReactionSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;

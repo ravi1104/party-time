@@ -2516,3 +2516,47 @@ h3 {
   background-size: 200% 200%;
   animation: gradient-flow 4s ease infinite;
 }
+
+/* ─── Mobile: kill decorative infinite animations that burn CPU/GPU ───────── */
+/* filter:blur + continuous animation is the most expensive combo on phones.   */
+@media (max-width: 640px) {
+  .page-orb-one,
+  .page-orb-two {
+    animation: none;
+    filter: none;
+    opacity: 0.18;
+  }
+
+  .top-nav-shell::before {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .top-nav-mark::after {
+    animation: none;
+  }
+
+  .primary-button {
+    animation: none;
+    background-position: 0% 50%;
+  }
+
+  .shuffle-page-bg,
+  .shuffle-btn-bg,
+  .shuffle-swatch,
+  .animate-gradient-flow {
+    animation: none;
+    background-position: 0% 50%;
+  }
+}
+
+/* ─── Respect user's reduce-motion preference everywhere ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

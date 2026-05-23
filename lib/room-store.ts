@@ -6,6 +6,7 @@ import {
   createRoomMessageSchema,
   createRoomMessageReactionSchema,
   createRoomTemporaryItemSchema,
+  createRoomTemporaryItemReactionSchema,
   roomDetailsSchema,
   roomMessageSchema,
   roomTemporaryItemSchema,
@@ -19,6 +20,7 @@ import {
   type RoomMessageReaction,
   type RoomTemporaryItem,
   type CreateRoomTemporaryItemInput,
+  type CreateRoomTemporaryItemReactionInput,
   updateRoomDetailsSchema,
   type UpdateRoomDetailsInput,
 } from "@/lib/room-schema";
@@ -319,7 +321,10 @@ async function getFirebaseTemporaryItems(roomId: string, since?: string | null) 
   const items: RoomTemporaryItem[] = [];
   snapshot.forEach((child) => {
     const val = child.val() as Record<string, unknown>;
-    items.push(roomTemporaryItemSchema.parse({ authorEmail: null, ...val }));
+    const parsed = val.kind === "media"
+      ? { authorEmail: null, ...val, reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined) }
+      : { authorEmail: null, ...val };
+    items.push(roomTemporaryItemSchema.parse(parsed));
   });
 
   items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -875,6 +880,106 @@ export async function addRoomMessageReaction(
   );
 }
 
+export async function addRoomTemporaryItemReaction(
+  roomId: string,
+  input: CreateRoomTemporaryItemReactionInput,
+  actor: RoomActor
+) {
+  const id = normalizeRoomId(roomId);
+  const payload = createRoomTemporaryItemReactionSchema.parse(input);
+  const store = await getRoomStore();
+  const now = new Date().toISOString();
+  const current = await ensureRoom(id);
+
+  if (store.mode === "memory") {
+    const items = store.temporaryItems.get(id) ?? current.temporaryItems;
+    const itemIndex = items.findIndex((item) => item.id === payload.itemId && item.kind === "media");
+    if (itemIndex < 0) throw new Error("Media item was not found.");
+
+    const item = items[itemIndex] as Extract<RoomTemporaryItem, { kind: "media" }>;
+    const actorEmail = actor.email ?? null;
+    const actorName = actor.name ?? "Guest";
+    const isActorReaction = (r: RoomMessageReaction) =>
+      actorEmail ? r.authorEmail === actorEmail : r.authorName === actorName;
+
+    let nextReactions: RoomMessageReaction[];
+    if (payload.remove) {
+      nextReactions = (item.reactions ?? []).filter((r) => !(isActorReaction(r) && r.emoji === payload.emoji));
+    } else {
+      const reaction: RoomMessageReaction = {
+        id: crypto.randomUUID(),
+        emoji: payload.emoji,
+        authorName: actorName,
+        authorEmail: actorEmail,
+        createdAt: now,
+      };
+      nextReactions = [...(item.reactions ?? []).filter((r) => !isActorReaction(r)), reaction].slice(-20);
+    }
+
+    const updatedItem = roomTemporaryItemSchema.parse({ ...item, reactions: nextReactions });
+    const nextItems = [...items];
+    nextItems[itemIndex] = updatedItem;
+    store.temporaryItems.set(id, nextItems);
+
+    const nextRoom = roomDetailsSchema.parse({
+      ...current,
+      temporaryItemsRevision: current.temporaryItemsRevision + 1,
+    });
+    store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
+    emitMemoryRoomEvent(id, { type: "temporaryItem", item: updatedItem });
+    return attachRoomMessages(store, nextRoom);
+  }
+
+  const itemSnap = await getRealtimeDb().ref(`rooms/${id}/temporaryItems/${payload.itemId}`).get();
+  if (!itemSnap.exists()) throw new Error("Media item was not found.");
+
+  const val = itemSnap.val() as Record<string, unknown>;
+  if (val.kind !== "media") throw new Error("Reactions are only supported on media items.");
+
+  const item = roomTemporaryItemSchema.parse({
+    authorEmail: null,
+    ...val,
+    reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
+  }) as Extract<RoomTemporaryItem, { kind: "media" }>;
+
+  const actorEmail = actor.email ?? null;
+  const actorName = actor.name ?? "Guest";
+  const isActorReaction = (r: RoomMessageReaction) =>
+    actorEmail ? r.authorEmail === actorEmail : r.authorName === actorName;
+
+  let nextReactions: RoomMessageReaction[];
+  if (payload.remove) {
+    nextReactions = (item.reactions ?? []).filter((r) => !(isActorReaction(r) && r.emoji === payload.emoji));
+  } else {
+    const reaction: RoomMessageReaction = {
+      id: crypto.randomUUID(),
+      emoji: payload.emoji,
+      authorName: actorName,
+      authorEmail: actorEmail,
+      createdAt: now,
+    };
+    nextReactions = [...(item.reactions ?? []).filter((r) => !isActorReaction(r)), reaction].slice(-20);
+  }
+
+  await Promise.all([
+    getRealtimeDb()
+      .ref(`rooms/${id}/temporaryItems/${payload.itemId}/reactions`)
+      .set(reactionsToRecord(nextReactions)),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .update({
+        temporaryItemsRevision: FieldValue.increment(1),
+      }),
+  ]);
+
+  const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
+  return attachRoomMessages(
+    store,
+    roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
+  );
+}
+
 export async function clearRoomMessages(roomId: string, actor: RoomActor) {
   const id = normalizeRoomId(roomId);
   const store = await getRoomStore();
@@ -1261,6 +1366,11 @@ export async function subscribeToRoomStream(
     const tempRef = rtdb.ref(`rooms/${id}/temporaryItems`);
     let tempFirstCall = true;
     const seenTempIds = new Set<string>(initial.temporaryItems.map((i) => i.id));
+    const seenTempReactions = new Map<string, string>(
+      initial.temporaryItems
+        .filter((i) => i.kind === "media")
+        .map((i) => [i.id, JSON.stringify((i as Extract<RoomTemporaryItem, { kind: "media" }>).reactions)])
+    );
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tempHandler: any = tempRef.on(
@@ -1276,15 +1386,26 @@ export async function subscribeToRoomStream(
 
         if (!val) {
           seenTempIds.clear();
+          seenTempReactions.clear();
           onEvent({ type: "temporaryItemsCleared" });
           return;
         }
 
         for (const [key, rawItem] of Object.entries(val)) {
-          if (!seenTempIds.has(key)) {
-            seenTempIds.add(key);
+          const raw = rawItem as Record<string, unknown>;
+          const isNew = !seenTempIds.has(key);
+          const reactionsJson = raw.kind === "media" ? JSON.stringify(raw.reactions ?? null) : null;
+          const reactionsChanged = !isNew && raw.kind === "media" && seenTempReactions.get(key) !== reactionsJson;
+
+          if (isNew) seenTempIds.add(key);
+          if (raw.kind === "media") seenTempReactions.set(key, reactionsJson!);
+
+          if (isNew || reactionsChanged) {
             try {
-              const item = roomTemporaryItemSchema.parse({ authorEmail: null, ...(rawItem as object) });
+              const parsed = raw.kind === "media"
+                ? { authorEmail: null, ...raw, reactions: reactionsFromRecord(raw.reactions as Record<string, unknown> | null | undefined) }
+                : { authorEmail: null, ...raw };
+              const item = roomTemporaryItemSchema.parse(parsed);
               onEvent({ type: "temporaryItem", item });
             } catch { /* skip malformed */ }
           }

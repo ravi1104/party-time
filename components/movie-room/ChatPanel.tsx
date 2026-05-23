@@ -284,10 +284,10 @@ export function ChatPanel({
     setActiveReactionMessageId(null);
   }
 
-  function getReactionSummary(message: RoomMessage) {
+  function getReactionSummary(reactions: Array<{ emoji: string }> | undefined) {
     const summary = new Map<string, number>();
 
-    for (const reaction of message.reactions ?? []) {
+    for (const reaction of reactions ?? []) {
       summary.set(reaction.emoji, (summary.get(reaction.emoji) ?? 0) + 1);
     }
 
@@ -300,7 +300,7 @@ export function ChatPanel({
 
   return (
     <aside
-      className={cn("relative order-2 flex h-[78svh] max-h-[78svh] min-h-0 flex-col overflow-hidden p-3 sm:h-[72svh] xl:h-full xl:max-h-none", panelClass)}
+      className={cn("relative order-2 flex h-[60svh] max-h-[60svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 xl:h-full xl:max-h-none", panelClass)}
       style={room.activeChatBackgroundUrl ? {
         backgroundImage: `url("${room.activeChatBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -506,7 +506,7 @@ export function ChatPanel({
 
       <div
         ref={chatScrollRef}
-        className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1 no-scrollbar"
+        className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pr-1 no-scrollbar sm:space-y-3 sm:py-3"
         style={{ WebkitOverflowScrolling: "touch" }}
         onScroll={() => {
           closeReactionMenu();
@@ -687,7 +687,7 @@ export function ChatPanel({
             const isLocalNotice = message.id.startsWith("local-notice");
             const isSystemNotice = message.authorName === "Room" && message.authorEmail === null;
             const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
-            const reactionSummary = getReactionSummary(message);
+            const reactionSummary = getReactionSummary("reactions" in message ? message.reactions : undefined);
 
             if (isLocalNotice || isSystemNotice) {
               return (
@@ -855,7 +855,7 @@ export function ChatPanel({
         <div ref={chatEndRef} />
       </div>
 
-      <div className="relative z-10 border-t border-white/10 pt-3">
+      <div className="relative z-10 border-t border-white/10 pt-2 sm:pt-3">
         {emojiOpen ? (
           <>
           <button
@@ -886,7 +886,7 @@ export function ChatPanel({
           </span>
         ))}
 
-        <div className="mb-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mb-2 sm:gap-2">
           {quickEmojiPack.map((emoji) => (
             <button
               key={emoji}

@@ -1,12 +1,20 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
-import { ChatPanel } from "@/components/movie-room/ChatPanel";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
-import { PlaylistSidebar } from "@/components/movie-room/PlaylistSidebar";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
+
+const ChatPanel = dynamic(
+  () => import("@/components/movie-room/ChatPanel").then((m) => ({ default: m.ChatPanel })),
+  { ssr: false }
+);
+const PlaylistSidebar = dynamic(
+  () => import("@/components/movie-room/PlaylistSidebar").then((m) => ({ default: m.PlaylistSidebar })),
+  { ssr: false }
+);
 import { buttonColors, cn, getTheme, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
@@ -1449,23 +1457,45 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       launchEmojiParty(emoji);
     }
 
+    const isMediaItem = room.temporaryItems.some((item) => item.id === messageId && item.kind === "media");
+
     try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId, emoji, remove }),
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        room?: RoomDetails;
-        error?: string;
-      };
+      if (isMediaItem) {
+        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId: messageId, emoji, remove }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          room?: RoomDetails;
+          error?: string;
+        };
 
-      if (!response.ok || !data.room) {
-        throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
+        if (!response.ok || !data.room) {
+          throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
+        }
+
+        if (data.room.temporaryItems.length) {
+          mergeTemporaryItems(data.room.temporaryItems);
+        }
+      } else {
+        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId, emoji, remove }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          room?: RoomDetails;
+          error?: string;
+        };
+
+        if (!response.ok || !data.room) {
+          throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
+        }
+
+        setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
+        setRoom(data.room);
       }
-
-      setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
-      setRoom(data.room);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : remove ? "Reaction removal failed." : "Reaction failed.");
     }
@@ -1742,7 +1772,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   return (
     <main
-      className={cn("relative min-h-screen px-3 py-2 sm:px-5 lg:h-screen lg:overflow-hidden lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
+      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-hidden lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
       style={room.activeBackgroundUrl ? {
         backgroundImage: `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -1754,7 +1784,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       ) : null}
       <ScreenEmojiLayer emojis={screenEmojis} />
 
-      <div className="mx-auto flex min-h-[calc(100vh-24px)] w-full max-w-none flex-col gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
+      <div className="mx-auto flex min-h-[calc(100vh-18px)] w-full max-w-none flex-col gap-1.5 sm:gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
         <RoomHeader
           room={room}
           theme={theme}
@@ -1778,7 +1808,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         />
 
         {notificationPromptOpen && notificationsPermission === "default" ? (
-          <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl">
+          <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-semibold text-slate-100">Enable room notifications</p>
@@ -1812,7 +1842,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           </div>
         ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-2 sm:gap-3 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
           <PlaylistSidebar
             room={room}
             theme={theme}
@@ -1836,7 +1866,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onPlayHistoryItem={playHistoryItem}
           />
 
-          <section className="order-1 grid min-h-0 gap-3 lg:order-2 xl:h-full xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="order-1 grid min-h-0 gap-2 sm:gap-3 lg:order-2 xl:h-full xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <PlayerPanel
               room={room}
               theme={theme}

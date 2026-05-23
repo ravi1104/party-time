@@ -97,8 +97,8 @@ export function PlayerPanel({
   }, [onlineUsers]);
 
   return (
-    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-3 xl:h-full", strongPanelClass)}>
-      <form className="grid gap-2" onSubmit={onLoadLink}>
+    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 xl:h-full", strongPanelClass)}>
+      <form className="grid gap-1.5 sm:gap-2" onSubmit={onLoadLink}>
         <div className={cn("grid grid-cols-2 gap-1 rounded-lg border p-1", theme.chip)}>
           {[
             { value: "youtube" as const, label: "YouTube" },
@@ -141,8 +141,8 @@ export function PlayerPanel({
         </div>
       </form>
 
-      <div className="mt-3 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3">
-        <div className="relative flex h-[42svh] min-h-56 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 lg:h-auto lg:min-h-0">
+      <div className="mt-2 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-2 sm:mt-3 sm:gap-3">
+        <div className="relative flex h-[36svh] min-h-44 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[42svh] sm:min-h-56 lg:h-auto lg:min-h-0">
           <div
             ref={playerMountRef}
             className={cn(
@@ -191,7 +191,7 @@ export function PlayerPanel({
           ) : null}
         </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-4 sm:gap-3 sm:pt-5">
+          <div className="grid grid-cols-2 gap-1.5 pt-2 sm:gap-3 sm:pt-4">
             <MusicPlayerCard
               isPlaying={room.isPlaying}
               trackTitle={getTrackTitle(room)}
@@ -204,7 +204,7 @@ export function PlayerPanel({
               onSkipPrev={onSkipPrev}
               onLoadAndPlay={onLoadAndPlay}
             />
-            <div className="flex h-28 flex-col rounded-2xl border border-zinc-200 bg-white shadow-md shadow-black/20">
+            <div className="flex h-24 flex-col rounded-2xl border border-zinc-200 bg-white shadow-md shadow-black/20 sm:h-28">
               {/* Volume row */}
               <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2">
                 <VolumeSwitch
