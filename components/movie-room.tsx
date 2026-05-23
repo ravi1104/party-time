@@ -490,9 +490,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setPlaylistTrackInput((currentValue) => (currentValue.trim() || !currentPlayableUrl ? currentValue : currentPlayableUrl));
   }, [currentPlayableUrl]);
 
-  useEffect(() => {
-    setLocalVolume(room.volume);
-  }, [room.volume]);
 
   useEffect(() => {
     if (typeof Notification !== "undefined") {
@@ -906,7 +903,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
       }
 
-      player.setVolume(Math.round(nextRoom.volume));
+      player.setVolume(Math.round(localVolume));
     } catch {
       // The iframe can reject commands while it is still initializing.
     }
@@ -1752,8 +1749,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     broadcastEmojiParty(emoji);
   }
 
-  function commitVolume(nextVolume = localVolume) {
-    void patchRoom({ volume: nextVolume }, "volume");
+  function commitVolume(_nextVolume = localVolume) {
+    // Volume is local-only; not synced to the room.
   }
 
   async function handleBackgroundUpload(file: File) {
@@ -1855,7 +1852,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   return (
     <main
-      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-hidden lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
+      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
       style={room.activeBackgroundUrl ? {
         backgroundImage: `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -1868,7 +1865,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       <ScreenEmojiLayer emojis={screenEmojis} />
       <LottieBurstLayer bursts={lottieBursts} />
       {emojiBursts.length > 0 && (
-        <div className="pointer-events-none fixed inset-0 z-99998 overflow-hidden" aria-hidden="true">
+        <div className="pointer-events-none fixed inset-0 z-99998 overflow-clip" aria-hidden="true">
           {emojiBursts.map((burst) => (
             <span
               key={burst.id}

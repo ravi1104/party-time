@@ -14,7 +14,7 @@ export function ScreenEmojiLayer({ emojis }: ScreenEmojiLayerProps) {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-99999 overflow-hidden" aria-hidden="true">
+    <div className="pointer-events-none fixed inset-0 z-99999 overflow-clip" aria-hidden="true">
       {emojis.map((item) => {
         const animation = item.animation ?? "zigzag";
 
