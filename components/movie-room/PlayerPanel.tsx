@@ -98,27 +98,27 @@ export function PlayerPanel({
 
   return (
     <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>
-      <form className="grid w-full gap-2 sm:grid-cols-[auto_1fr] sm:items-center" onSubmit={onLoadLink}>
-        <div className="flex items-center gap-2 justify-between">
-          <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
-          <button className={cn("inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
-            {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
-            Load
-          </button>
-        </div>
-        <label className="sr-only" htmlFor="youtube-url">
-          {inputLabel}
-        </label>
-        <div className="relative min-w-0 w-full">
-          <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={16} />
+      <form className="flex w-full flex-col gap-2 sm:flex-row sm:items-center" onSubmit={onLoadLink}>
+        <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
+        <label className="sr-only" htmlFor="youtube-url">{inputLabel}</label>
+        <div className="relative flex w-full items-center sm:flex-1">
+          <LinkIcon className={cn("pointer-events-none absolute left-3 z-10", theme.textMuted)} size={15} />
           <input
             id="youtube-url"
-            className={cn(inputClass, "w-full rounded-xl pl-10")}
+            className={cn(inputClass, "w-full rounded-xl py-2.5 pl-9 pr-24")}
             value={linkInput}
             onChange={(event) => onLinkInputChange(event.target.value)}
-            placeholder={mediaInputMode === "youtube" ? "Paste YouTube link" : "Paste iframe or embed URL"}
+            placeholder={mediaInputMode === "youtube" ? "Paste YouTube link…" : "Paste embed URL…"}
             aria-label={inputLabel}
           />
+          <button
+            className={cn("absolute right-1.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", theme.button)}
+            type="submit"
+            disabled={saving || !linkInput.trim()}
+          >
+            {saving ? <Loader2 className="animate-spin" size={13} /> : <Radio size={13} />}
+            Load
+          </button>
         </div>
       </form>
 

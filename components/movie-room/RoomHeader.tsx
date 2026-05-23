@@ -428,7 +428,7 @@ export function RoomHeader({
             onClose={() => setMobileMenuOpen(false)}
             position={mobileMenuPos}
             panelClass={theme.panelStrong}
-            className="w-48 sm:hidden p-1"
+            className="w-48 sm:hidden p-1 text-white"
           >
             <button
               className={cn("flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50")}
