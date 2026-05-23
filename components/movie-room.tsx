@@ -6,6 +6,7 @@ import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
+import { LottieBurstLayer, type LottieBurst } from "@/components/movie-room/LottieBurstLayer";
 
 const ChatPanel = dynamic(
   () => import("@/components/movie-room/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -180,6 +181,9 @@ const quickEmojiPack = [
 ];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
 const maxEphemeralMediaBytes = 100 * 1024 * 1024;
+const lottieBurstSrcs: string[] = [
+  "https://lottie.host/53718bde-7b10-4ccc-b0d7-db30825738cf/r4eQy0NPCf.lottie",
+];
 
 type EmojiPartyAnimation = (typeof emojiPartyAnimations)[number];
 
@@ -243,6 +247,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string; left: number; top: number }>>([]);
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
+  const [lottieBursts, setLottieBursts] = useState<LottieBurst[]>([]);
   const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
   const [clearingMedia, setClearingMedia] = useState(false);
@@ -521,6 +526,156 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }, [expandedPlaylistId, room.playlists, selectedPlaylistId]);
 
+  const launchEmojiParty = useCallback((emoji: string) => {
+    const partyId = makeLocalId("party");
+    const animation: EmojiPartyAnimation = emojiPartyAnimations[Math.floor(Math.random() * emojiPartyAnimations.length)];
+    const emojiProfile = getEmojiProfile();
+    const burstCenterLeft = animation === "meteor" ? 52 : 50;
+    const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : 50;
+
+    // Lottie burst at the projectile launch origin
+    if (lottieBurstSrcs.length > 0) {
+      const src = lottieBurstSrcs[Math.floor(Math.random() * lottieBurstSrcs.length)];
+      const burstId = `${partyId}-lottie`;
+      const originTop = animation === "explode" ? 78 : burstCenterTop;
+      setLottieBursts((prev) => [...prev.slice(-8), { id: burstId, src, left: burstCenterLeft, top: originTop, size: 220 }]);
+      window.setTimeout(() => {
+        setLottieBursts((prev) => prev.filter((b) => b.id !== burstId));
+      }, 2000);
+    }
+    const projectile = {
+      id: `${partyId}-projectile`,
+      emoji,
+      left: burstCenterLeft,
+      top: animation === "explode" ? 18 : burstCenterTop,
+      startLeft: burstCenterLeft,
+      startTop: animation === "explode" ? 78 : burstCenterTop,
+      variant: "projectile" as const,
+      animation,
+      delay: 0,
+      duration: animation === "explode" ? 1.15 : 1.35,
+      size: (animation === "meteor" ? 76 : 92) * emojiProfile.projectileScale,
+      drift: 0,
+      spin: 0,
+    };
+    const buildFragment = (index: number): ScreenEmoji => {
+      const isHero = index % 8 === 0;
+      const angle = (index / 96) * Math.PI * 2;
+      const ring = index % 3;
+      const wave = index % 2 === 0 ? 1 : -1;
+      const baseSize = (isHero ? 34 + Math.random() * 26 : 17 + Math.random() * 18) * emojiProfile.fragmentScale;
+
+      if (animation === "explode") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: Math.max(4, Math.min(96, 50 + Math.cos(angle) * (20 + Math.random() * 44))),
+          top: Math.max(4, Math.min(76, 24 + Math.sin(angle) * (16 + Math.random() * 36))),
+          startLeft: burstCenterLeft,
+          startTop: 18,
+          variant: "fragment",
+          animation,
+          delay: 0.82 + Math.random() * 0.18,
+          duration: 2.4 + Math.random() * 1.1,
+          size: baseSize,
+          drift: Math.cos(angle) * (80 + Math.random() * 140),
+          spin: -180 + Math.random() * 360,
+        };
+      }
+
+      if (animation === "fountain") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 8 + Math.random() * 84,
+          top: 6 + Math.random() * 54,
+          startLeft: 50 + (Math.random() - 0.5) * 10,
+          startTop: 82,
+          variant: "fragment",
+          animation,
+          delay: 0.2 + Math.random() * 0.42,
+          duration: 2.9 + Math.random() * 1.2,
+          size: baseSize,
+          drift: -120 + Math.random() * 240,
+          spin: -180 + Math.random() * 360,
+        };
+      }
+
+      if (animation === "spiral") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 50 + Math.cos(angle) * (8 + ring * 12 + Math.random() * 16),
+          top: 48 + Math.sin(angle) * (8 + ring * 10 + Math.random() * 14),
+          startLeft: burstCenterLeft,
+          startTop: burstCenterTop,
+          variant: "fragment",
+          animation,
+          delay: 0.44 + index * 0.006,
+          duration: 2.7 + Math.random() * 1.1,
+          size: baseSize,
+          drift: 72 + ring * 34,
+          spin: 220 + Math.random() * 320,
+        };
+      }
+
+      if (animation === "meteor") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 2 + Math.random() * 96,
+          top: 20 + Math.random() * 76,
+          startLeft: 82 + Math.random() * 22,
+          startTop: -10 - Math.random() * 24,
+          variant: "fragment",
+          animation,
+          delay: 0.22 + Math.random() * 0.72,
+          duration: 1.9 + Math.random() * 0.95,
+          size: baseSize,
+          drift: -90 + Math.random() * 180,
+          spin: -130 + Math.random() * 260,
+        };
+      }
+
+      return {
+        id: `${partyId}-${index}`,
+        emoji,
+        left: 3 + Math.random() * 94,
+        top: 4 + Math.random() * 88,
+        startLeft: burstCenterLeft,
+        startTop: burstCenterTop,
+        variant: "fragment",
+        animation,
+        delay: 1.04 + Math.random() * 0.24,
+        duration: 2.7 + Math.random() * 1.5,
+        size: baseSize,
+        drift: wave * (48 + Math.random() * 132),
+        spin: -120 + Math.random() * 240,
+      };
+    };
+    const fragmentCount = animation === "meteor"
+      ? Math.max(36, Math.round(emojiProfile.fragmentCount * 0.86))
+      : emojiProfile.fragmentCount;
+    const icons = Array.from({ length: fragmentCount }, (_, index) => buildFragment(index));
+
+    // Add a few quick pop bursts to amplify the effect
+    const burstIds = Array.from({ length: emojiProfile.burstCount }, () => ({
+      id: makeLocalId("emoji"),
+      emoji,
+      left: 8 + Math.random() * 84,
+      top: 10 + Math.random() * 75,
+    }));
+    setEmojiBursts((currentBursts) => [...currentBursts.slice(-12), ...burstIds]);
+    window.setTimeout(() => {
+      setEmojiBursts((currentBursts) => currentBursts.filter((b) => !burstIds.find((bb) => bb.id === b.id)));
+    }, 1400);
+
+    setScreenEmojis((currentIcons) => [...currentIcons.slice(-160), projectile, ...icons]);
+    window.setTimeout(() => {
+      setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
+    }, 4800);
+  }, []);
+
   const acceptRoom = useCallback((nextRoom: RoomDetails) => {
     if (nextRoom.messages.length) {
       setChatMessages((currentMessages) => mergeMessages(currentMessages, nextRoom.messages));
@@ -545,7 +700,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           }
         : currentRoom
     );
-  }, [viewer?.email]);
+  }, [launchEmojiParty, viewer?.email]);
 
   const mergeTemporaryItems = useCallback(
     (temporaryItems: RoomTemporaryItem[]) => {
@@ -578,7 +733,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         };
       });
     },
-    [viewer?.email]
+    [launchEmojiParty, viewer?.email]
   );
 
   const requestNotifications = useCallback(async () => {
@@ -1208,6 +1363,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
+    if (targetPlaylist.tracks.some((t) => t.videoId === videoId)) {
+      setError("This song is already in the playlist.");
+      return;
+    }
+
     const trackNumber = targetPlaylist.tracks.length + 1;
     const fetchedTitle = await fetchYouTubeTitle(url, videoId);
     const title = fetchedTitle ? fetchedTitle.slice(0, 80) : `Song ${trackNumber}`;
@@ -1278,145 +1438,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       },
       "history-play"
     );
-  }
-
-  function launchEmojiParty(emoji: string) {
-    const partyId = makeLocalId("party");
-    const animation: EmojiPartyAnimation = emojiPartyAnimations[Math.floor(Math.random() * emojiPartyAnimations.length)];
-    const emojiProfile = getEmojiProfile();
-    const burstCenterLeft = animation === "meteor" ? 52 : 50;
-    const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : 50;
-    const projectile = {
-      id: `${partyId}-projectile`,
-      emoji,
-      left: burstCenterLeft,
-      top: animation === "explode" ? 18 : burstCenterTop,
-      startLeft: burstCenterLeft,
-      startTop: animation === "explode" ? 78 : burstCenterTop,
-      variant: "projectile" as const,
-      animation,
-      delay: 0,
-      duration: animation === "explode" ? 1.15 : 1.35,
-      size: (animation === "meteor" ? 76 : 92) * emojiProfile.projectileScale,
-      drift: 0,
-      spin: 0,
-    };
-    const buildFragment = (index: number): ScreenEmoji => {
-      const isHero = index % 8 === 0;
-      const angle = (index / 96) * Math.PI * 2;
-      const ring = index % 3;
-      const wave = index % 2 === 0 ? 1 : -1;
-      const baseSize = (isHero ? 34 + Math.random() * 26 : 17 + Math.random() * 18) * emojiProfile.fragmentScale;
-
-      if (animation === "explode") {
-        return {
-          id: `${partyId}-${index}`,
-          emoji,
-          left: Math.max(4, Math.min(96, 50 + Math.cos(angle) * (20 + Math.random() * 44))),
-          top: Math.max(4, Math.min(76, 24 + Math.sin(angle) * (16 + Math.random() * 36))),
-          startLeft: burstCenterLeft,
-          startTop: 18,
-          variant: "fragment",
-          animation,
-          delay: 0.82 + Math.random() * 0.18,
-          duration: 2.4 + Math.random() * 1.1,
-          size: baseSize,
-          drift: Math.cos(angle) * (80 + Math.random() * 140),
-          spin: -180 + Math.random() * 360,
-        };
-      }
-
-      if (animation === "fountain") {
-        return {
-          id: `${partyId}-${index}`,
-          emoji,
-          left: 8 + Math.random() * 84,
-          top: 6 + Math.random() * 54,
-          startLeft: 50 + (Math.random() - 0.5) * 10,
-          startTop: 82,
-          variant: "fragment",
-          animation,
-          delay: 0.2 + Math.random() * 0.42,
-          duration: 2.9 + Math.random() * 1.2,
-          size: baseSize,
-          drift: -120 + Math.random() * 240,
-          spin: -180 + Math.random() * 360,
-        };
-      }
-
-      if (animation === "spiral") {
-        return {
-          id: `${partyId}-${index}`,
-          emoji,
-          left: 50 + Math.cos(angle) * (8 + ring * 12 + Math.random() * 16),
-          top: 48 + Math.sin(angle) * (8 + ring * 10 + Math.random() * 14),
-          startLeft: burstCenterLeft,
-          startTop: burstCenterTop,
-          variant: "fragment",
-          animation,
-          delay: 0.44 + index * 0.006,
-          duration: 2.7 + Math.random() * 1.1,
-          size: baseSize,
-          drift: 72 + ring * 34,
-          spin: 220 + Math.random() * 320,
-        };
-      }
-
-      if (animation === "meteor") {
-        return {
-          id: `${partyId}-${index}`,
-          emoji,
-          left: 2 + Math.random() * 96,
-          top: 20 + Math.random() * 76,
-          startLeft: 82 + Math.random() * 22,
-          startTop: -10 - Math.random() * 24,
-          variant: "fragment",
-          animation,
-          delay: 0.22 + Math.random() * 0.72,
-          duration: 1.9 + Math.random() * 0.95,
-          size: baseSize,
-          drift: -90 + Math.random() * 180,
-          spin: -130 + Math.random() * 260,
-        };
-      }
-
-      return {
-        id: `${partyId}-${index}`,
-        emoji,
-        left: 3 + Math.random() * 94,
-        top: 4 + Math.random() * 88,
-        startLeft: burstCenterLeft,
-        startTop: burstCenterTop,
-        variant: "fragment",
-        animation,
-        delay: 1.04 + Math.random() * 0.24,
-        duration: 2.7 + Math.random() * 1.5,
-        size: baseSize,
-        drift: wave * (48 + Math.random() * 132),
-        spin: -120 + Math.random() * 240,
-      };
-    };
-    const fragmentCount = animation === "meteor"
-      ? Math.max(36, Math.round(emojiProfile.fragmentCount * 0.86))
-      : emojiProfile.fragmentCount;
-    const icons = Array.from({ length: fragmentCount }, (_, index) => buildFragment(index));
-
-    // Add a few quick pop bursts to amplify the effect
-    const burstIds = Array.from({ length: emojiProfile.burstCount }, () => ({
-      id: makeLocalId("emoji"),
-      emoji,
-      left: 8 + Math.random() * 84,
-      top: 10 + Math.random() * 75,
-    }));
-    setEmojiBursts((currentBursts) => [...currentBursts.slice(-12), ...burstIds]);
-    window.setTimeout(() => {
-      setEmojiBursts((currentBursts) => currentBursts.filter((b) => !burstIds.find((bb) => bb.id === b.id)));
-    }, 1400);
-
-    setScreenEmojis((currentIcons) => [...currentIcons.slice(-160), projectile, ...icons]);
-    window.setTimeout(() => {
-      setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
-    }, 4800);
   }
 
   function addEmojiToMessage(emoji: string, animated = false) {
@@ -1633,6 +1654,23 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }
 
+  async function handleSendGif(gif: { url: string; title?: string | null }) {
+    setError("");
+
+    const fileName = `${gif.title?.trim().slice(0, 60) || "gif"}.gif`;
+    try {
+      await createTemporaryItem({
+        kind: "media",
+        fileName,
+        mimeType: "image/gif",
+        size: 1,
+        dataUrl: gif.url,
+      });
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "GIF failed to send.");
+    }
+  }
+
   function handleCancelMedia(mediaId: string) {
     canceledMediaIdsRef.current.add(mediaId);
     setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
@@ -1662,6 +1700,31 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     } finally {
       setClearingMedia(false);
     }
+  }
+
+  async function handleClearMessages() {
+    if (!window.confirm("Delete all chat messages from this room? This cannot be undone.")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+
+      if (!response.ok || !data.room) {
+        throw new Error(data.error ?? "Delete messages failed.");
+      }
+
+      setRoom(data.room);
+      setChatMessages([]);
+      setPendingChatMessages([]);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : "Delete messages failed.");
+    }
+  }
+
+  function handleClearNotifications() {
+    setLocalNotices([]);
   }
 
   function handleQuickEmojiClick(emoji: string) {
@@ -1783,6 +1846,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
       ) : null}
       <ScreenEmojiLayer emojis={screenEmojis} />
+      <LottieBurstLayer bursts={lottieBursts} />
 
       <div className="mx-auto flex min-h-[calc(100vh-18px)] w-full max-w-none flex-col gap-1.5 sm:gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
         <RoomHeader
@@ -1924,8 +1988,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onReactEmoji={handleReactEmoji}
               onSendMessage={handleSendMessage}
               onSendMedia={handleSendMedia}
+              onSendGif={handleSendGif}
               onCancelMedia={handleCancelMedia}
               onClearTemporaryItems={handleClearTemporaryItems}
+              onClearMessages={handleClearMessages}
+              onClearNotifications={handleClearNotifications}
               clearingMedia={clearingMedia}
               onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
               onLoadUrlInPlayer={handleLoadUrlInPlayer}

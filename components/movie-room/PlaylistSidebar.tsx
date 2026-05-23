@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ListMusic, Loader2, Play, Plus, Radio, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ListMusic, Loader2, Play, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 
@@ -81,38 +81,57 @@ export function PlaylistSidebar({
     "inline-flex h-8 min-h-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:h-3 [&>svg]:w-3",
     theme.button
   );
-  const compactSoftActionClass = cn(
-    "inline-flex h-8 min-h-0 items-center justify-center gap-1 rounded-md border px-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:h-3 [&>svg]:w-3",
-    theme.softButton
-  );
+  const swatchColorMap: Record<string, string> = {
+    "bg-cyan-300": "#67e8f9", "bg-teal-300": "#5eead4", "bg-amber-300": "#fcd34d",
+    "bg-sky-300": "#7dd3fc", "bg-lime-300": "#bef264", "bg-slate-900": "#0f172a",
+    "bg-rose-400": "#fb7185", "bg-violet-400": "#a78bfa", "bg-emerald-300": "#6ee7b7",
+    "bg-pink-300": "#f9a8d4", "shuffle-swatch": "#e879f9",
+  };
+  const accentColor = swatchColorMap[theme.swatch] ?? "#67e8f9";
+  const isLightTheme = theme.page.includes("text-slate-950");
 
   return (
-    <aside className={cn("order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
+    <aside className={cn("relative order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
       {pendingDelete ? (
-        <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setPendingDelete(null)}>
+        <div
+          className={cn("absolute inset-0 z-10 flex items-center justify-center p-4", isLightTheme ? "bg-white/50" : "bg-black/50")}
+          onClick={() => setPendingDelete(null)}
+        >
           <div
-            className="animate-pop-spring w-full max-w-xs rounded-xl border border-white/20 bg-slate-950/95 p-5 shadow-xl backdrop-blur-xl text-white"
+            className={cn(
+              "animate-pop-spring w-full max-w-sm rounded-2xl border p-6 shadow-2xl",
+              theme.panelStrong,
+              isLightTheme ? "text-slate-900" : "text-white"
+            )}
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="mb-1 text-sm font-bold">Are you sure?</p>
-            <p className={cn("mb-4 text-xs", theme.textMuted)}>
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/15 ring-1 ring-red-500/20">
+                <Trash2 className="h-5 w-5 text-red-400" />
+              </div>
+              <p className="text-sm font-bold">
+                Are you sure?
+              </p>
+            </div>
+            <p className={cn("mb-5 text-xs leading-relaxed", theme.textMuted)}>
               {pendingDelete.type === "playlist"
                 ? `Delete playlist "${pendingDelete.name}"? This cannot be undone.`
                 : `Remove "${pendingDelete.title}" from the playlist?`}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
-                className={cn("inline-flex h-9 items-center justify-center rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
+                className={cn("inline-flex h-9 items-center justify-center rounded-xl border px-3 text-xs font-bold transition", theme.softButton)}
                 type="button"
                 onClick={() => setPendingDelete(null)}
               >
                 Cancel
               </button>
               <button
-                className="inline-flex h-9 items-center justify-center rounded-md bg-red-600 px-3 text-xs font-bold text-white transition hover:bg-red-700 active:bg-red-800"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-3 text-xs font-bold text-white shadow-lg shadow-red-500/25 transition hover:bg-red-400 active:scale-95 active:bg-red-600"
                 type="button"
                 onClick={confirmDelete}
               >
+                <Trash2 className="h-3.5 w-3.5" />
                 Delete
               </button>
             </div>
@@ -164,9 +183,24 @@ export function PlaylistSidebar({
             maxLength={40}
             aria-label="New playlist name"
           />
-          <button className={compactActionClass} type="submit" disabled={saving}>
-            {saving ? <Loader2 className="animate-spin" size={12} /> : <Plus size={12} />}
-            {saving ? "Adding…" : "Add"}
+          <button
+            className="group cursor-pointer outline-none hover:rotate-90 duration-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:rotate-0 flex items-center justify-center"
+            type="submit"
+            disabled={saving}
+            title={saving ? "Adding…" : "Add playlist"}
+          >
+            {saving ? (
+              <Loader2 style={{ color: accentColor }} className="animate-spin" size={28} />
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" width="32px" height="32px" viewBox="0 0 24 24"
+                style={{ stroke: accentColor }}
+                className="fill-none group-hover:fill-white/15 group-active:opacity-70 duration-300"
+              >
+                <path d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z" strokeWidth="1.5" />
+                <path d="M8 12H16" strokeWidth="1.5" />
+                <path d="M12 16V8" strokeWidth="1.5" />
+              </svg>
+            )}
           </button>
         </form>
 
@@ -241,9 +275,24 @@ export function PlaylistSidebar({
                           placeholder={currentPlayableUrl || `Add YouTube link to ${playlist.name}`}
                           aria-label="Playlist YouTube link"
                         />
-                        <button className={compactSoftActionClass} type="submit" disabled={saving}>
-                          {saving ? <Loader2 className="animate-spin" size={12} /> : <Plus size={12} />}
-                          {saving ? "Adding…" : "Add"}
+                        <button
+                          className="group cursor-pointer outline-none hover:rotate-90 duration-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:rotate-0 flex items-center justify-center"
+                          type="submit"
+                          disabled={saving}
+                          title={saving ? "Adding…" : "Add to playlist"}
+                        >
+                          {saving ? (
+                            <Loader2 style={{ color: accentColor }} className="animate-spin" size={24} />
+                          ) : (
+                            <svg xmlns="http://www.w3.org/2000/svg" width="28px" height="28px" viewBox="0 0 24 24"
+                              style={{ stroke: accentColor }}
+                              className="fill-none group-hover:fill-white/15 group-active:opacity-70 duration-300"
+                            >
+                              <path d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z" strokeWidth="1.5" />
+                              <path d="M8 12H16" strokeWidth="1.5" />
+                              <path d="M12 16V8" strokeWidth="1.5" />
+                            </svg>
+                          )}
                         </button>
                       </form>
 

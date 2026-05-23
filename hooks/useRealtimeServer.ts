@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type RealtimeUser = {
   userId: string;
@@ -34,12 +34,15 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
   const [connected, setConnected] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const connectRef = useRef<() => void>(() => {});
   const pingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelay = useRef(2000);
   const mountedRef = useRef(true);
   const optionsRef = useRef({ roomId, userId, name, email, avatarUrl });
-  optionsRef.current = { roomId, userId, name, email, avatarUrl };
+  useLayoutEffect(() => {
+    optionsRef.current = { roomId, userId, name, email, avatarUrl };
+  });
 
   const clearPing = () => {
     if (pingRef.current) { clearInterval(pingRef.current); pingRef.current = null; }
@@ -105,7 +108,7 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
         // Exponential backoff reconnect
         reconnectRef.current = setTimeout(() => {
           reconnectDelay.current = Math.min(reconnectDelay.current * 2, MAX_RECONNECT_DELAY);
-          connect();
+          connectRef.current();
         }, reconnectDelay.current);
       };
 
@@ -116,6 +119,9 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
       // WebSocket constructor can throw if URL is invalid
     }
   }, []); // stable — reads from optionsRef
+  useLayoutEffect(() => {
+    connectRef.current = connect;
+  });
 
   // Connect on mount, clean up on unmount
   useEffect(() => {

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { createPortal } from "react-dom";
+import React, { type FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Check, Copy, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
-import { buttonColors, cn, type MovieRoomTheme, roomThemes } from "./theme";
+import { buttonColors, cn, getSwatchColor, type MovieRoomTheme, roomThemes } from "./theme";
 
 interface RoomHeaderProps {
   room: RoomDetails;
@@ -71,14 +72,16 @@ function RoomSettingsForm({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [removingBg, setRemovingBg] = useState<string | null>(null);
+  const isLightTheme = theme.page.includes("text-slate-950");
+  const textClass = isLightTheme ? "text-slate-950" : "text-white";
 
   return (
     <form
       className={cn(
-        mobile
-          ? "animate-slide-down grid gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:hidden"
-          : "animate-slide-down absolute right-0 top-[calc(100%+0.5rem)] z-100 hidden w-[min(88vw,380px)] gap-3 rounded-lg border border-white/20 bg-slate-950/95 p-3 text-white shadow-2xl shadow-black/55 backdrop-blur-2xl sm:grid",
-        room.theme === "studio" && "border-slate-900/15 bg-white/95 text-slate-950 shadow-slate-900/20"
+        "animate-slide-down grid gap-3 rounded-xl border p-3 shadow-2xl",
+        mobile ? "sm:hidden" : "w-[min(88vw,380px)]",
+        theme.panelStrong,
+        textClass
       )}
       onSubmit={onRoomNameSubmit}
     >
@@ -311,6 +314,8 @@ export function RoomHeader({
   const [codeCopied, setCodeCopied] = useState(false);
   const [signOutPending, setSignOutPending] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settingsPos, setSettingsPos] = useState({ top: 0, right: 0 });
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
 
   async function handleSignOut() {
     setSignOutPending(true);
@@ -342,7 +347,7 @@ export function RoomHeader({
     <>
       <header className={cn("mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-30 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
-          <div className="loading-wave-sm">
+          <div className="loading-wave-sm" style={{ "--wave-color": getSwatchColor(theme.swatch) } as React.CSSProperties}>
             <div className="loading-bar" />
             <div className="loading-bar" />
             <div className="loading-bar" />
@@ -379,7 +384,20 @@ export function RoomHeader({
             >
               {codeCopied ? <Check size={16} /> : <Copy size={16} />}
             </button>
-            <button className={iconButtonClass} title="Room settings" type="button" onClick={() => onSettingsOpenChange(!settingsOpen)} aria-expanded={settingsOpen}>
+            <button
+              ref={settingsButtonRef}
+              className={iconButtonClass}
+              title="Room settings"
+              type="button"
+              onClick={() => {
+                if (!settingsOpen && settingsButtonRef.current) {
+                  const r = settingsButtonRef.current.getBoundingClientRect();
+                  setSettingsPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+                }
+                onSettingsOpenChange(!settingsOpen);
+              }}
+              aria-expanded={settingsOpen}
+            >
               <Settings size={16} />
             </button>
             <Link className={iconButtonClass} href="/rooms" title="Rooms">
@@ -442,16 +460,21 @@ export function RoomHeader({
             </div>
           ) : null}
 
-          {settingsOpen ? (
+          {settingsOpen ? createPortal(
             <>
-              <button
-                className="fixed inset-0 z-99 cursor-default bg-transparent"
-                type="button"
-                aria-label="Close settings"
+              <div
+                className="fixed inset-0 z-9998 cursor-default"
                 onClick={() => onSettingsOpenChange(false)}
+                aria-hidden="true"
               />
-              {settingsForm}
-            </>
+              <div
+                className="fixed z-9999 hidden sm:block"
+                style={{ top: settingsPos.top, right: settingsPos.right }}
+              >
+                {settingsForm}
+              </div>
+            </>,
+            document.body
           ) : null}
         </div>
       </header>
@@ -469,7 +492,7 @@ export function RoomHeader({
         .loading-wave-sm .loading-bar {
           width: 4px;
           height: 10px;
-          background-color: #38bdf8;
+          background-color: var(--wave-color, #38bdf8);
           border-radius: 9999px;
           animation: loading-wave-animation 1s ease-in-out infinite;
         }

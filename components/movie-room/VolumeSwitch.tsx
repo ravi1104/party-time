@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 
 interface VolumeSwitchProps {
   currentVolume: number;
@@ -8,17 +8,23 @@ interface VolumeSwitchProps {
 }
 
 export default function VolumeSwitch({ currentVolume, onVolumeChange }: VolumeSwitchProps) {
-  const [previousVolume, setPreviousVolume] = useState(100);
+  const previousVolumeRef = useRef(currentVolume > 0 ? currentVolume : 100);
   const isMuted = currentVolume === 0;
+
+  useEffect(() => {
+    if (currentVolume > 0) {
+      previousVolumeRef.current = currentVolume;
+    }
+  }, [currentVolume]);
 
   const handleClick = () => {
     if (isMuted) {
       // Unmute: restore to previous volume or 100
-      const volumeToRestore = previousVolume > 0 ? previousVolume : 100;
+      const volumeToRestore = previousVolumeRef.current > 0 ? previousVolumeRef.current : 100;
       onVolumeChange(volumeToRestore);
     } else {
       // Mute: save current volume and set to 0
-      setPreviousVolume(currentVolume);
+      previousVolumeRef.current = currentVolume;
       onVolumeChange(0);
     }
   };

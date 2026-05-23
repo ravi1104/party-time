@@ -3,12 +3,13 @@
 import { useMemo, type FormEvent, type RefObject } from "react";
 import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
 import type { RoomDetails } from "@/lib/room-schema";
-import { cn, type MovieRoomTheme } from "./theme";
+import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
-import VolumeHeartSlider from "./VolumeHeartSlider";
-import VolumeSwitch from "./VolumeSwitch";
+import VolumeSlider from "./VolumeSlider";
 import UserProfileCard from "./OnlineStatusCard";
 import { MusicPlayerCard } from "./MusicPlayerCard";
+import { CapybaraLoader } from "./CapybaraLoader";
+import { MediaModeToggle } from "./MediaModeToggle";
 
 interface PlayerPanelProps {
   room: RoomDetails;
@@ -98,47 +99,26 @@ export function PlayerPanel({
 
   return (
     <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 xl:h-full", strongPanelClass)}>
-      <form className="grid gap-1.5 sm:gap-2" onSubmit={onLoadLink}>
-        <div className={cn("grid grid-cols-2 gap-1 rounded-lg border p-1", theme.chip)}>
-          {[
-            { value: "youtube" as const, label: "YouTube" },
-            { value: "embed" as const, label: "Embed" },
-          ].map((item) => (
-            <button
-              key={item.value}
-              className={cn(
-                "min-h-10 rounded-md px-3 text-sm font-black transition",
-                mediaInputMode === item.value ? theme.button : "text-current hover:bg-white/10"
-              )}
-              type="button"
-              onClick={() => onMediaInputModeChange(item.value)}
-              aria-pressed={mediaInputMode === item.value}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <form className="flex items-center gap-2" onSubmit={onLoadLink}>
+        <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
         <label className="sr-only" htmlFor="youtube-url">
           {inputLabel}
         </label>
-        <div className="relative min-w-0">
+        <div className="relative min-w-0 flex-1">
           <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={16} />
           <input
             id="youtube-url"
-            className={cn(inputClass, "w-full pl-10")}
+            className={cn(inputClass, "w-full rounded-xl pl-10")}
             value={linkInput}
             onChange={(event) => onLinkInputChange(event.target.value)}
             placeholder={mediaInputMode === "youtube" ? "Paste YouTube link" : "Paste iframe or embed URL"}
             aria-label={inputLabel}
           />
         </div>
-        <button className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
+        <button className={cn("inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
           {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
           Load
         </button>
-        </div>
       </form>
 
       <div className="mt-2 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-2 sm:mt-3 sm:gap-3">
@@ -180,13 +160,17 @@ export function PlayerPanel({
             />
           ) : !room.youtubeVideoId ? (
             <div className="grid w-full place-items-center px-6 text-center text-white">
-              <div>
-                <Music className="mx-auto" size={42} />
-                <h2 className="mt-4 text-2xl font-bold">Drop a YouTube song</h2>
-                <p className="mt-2 max-w-md text-sm text-white/60">
-                  YouTube links sync with controls. Iframe embeds play directly in the room.
-                </p>
-              </div>
+              {saving ? (
+                <CapybaraLoader />
+              ) : (
+                <div>
+                  <Music className="mx-auto" size={42} />
+                  <h2 className="mt-4 text-2xl font-bold">Drop a YouTube song</h2>
+                  <p className="mt-2 max-w-md text-sm text-white/60">
+                    YouTube links sync with controls. Iframe embeds play directly in the room.
+                  </p>
+                </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -206,15 +190,12 @@ export function PlayerPanel({
             />
             <div className="flex h-24 flex-col rounded-2xl border border-zinc-200 bg-white shadow-md shadow-black/20 sm:h-28">
               {/* Volume row */}
-              <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2">
-                <VolumeSwitch
-                  currentVolume={localVolume}
-                  onVolumeChange={onLocalVolumeChange}
-                />
-                <VolumeHeartSlider
+              <div className="flex items-center border-b border-zinc-100 px-3 py-2">
+                <VolumeSlider
                   value={localVolume}
                   onChange={onLocalVolumeChange}
                   onCommit={onCommitVolume}
+                  accentColor={getSwatchColor(theme.swatch)}
                 />
               </div>
               {/* Online users row */}

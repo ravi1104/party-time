@@ -195,3 +195,21 @@ export function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
+const swatchColorMap: Record<string, string> = {
+  "bg-cyan-300": "#67e8f9",
+  "bg-teal-300": "#5eead4",
+  "bg-amber-300": "#fcd34d",
+  "bg-sky-300": "#7dd3fc",
+  "bg-lime-300": "#bef264",
+  "bg-slate-900": "#475569",
+  "shuffle-swatch": "#e879f9",
+  "bg-rose-400": "#fb7185",
+  "bg-violet-400": "#a78bfa",
+  "bg-emerald-300": "#6ee7b7",
+  "bg-pink-300": "#f9a8d4",
+};
+
+export function getSwatchColor(swatch: string): string {
+  return swatchColorMap[swatch] ?? "#67e8f9";
+}
+

@@ -10,6 +10,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@giphy/js-fetch-api": "^5.8.0",
+    "@giphy/react-components": "^10.1.2",
+    "@lottiefiles/dotlottie-react": "^0.19.4",
     "@tailwindcss/postcss": "^4.3.0",
     "bcryptjs": "^3.0.3",
     "emoji-picker-react": "^4.19.1",
