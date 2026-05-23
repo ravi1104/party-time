@@ -1906,7 +1906,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           </div>
         ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-2 sm:gap-3 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-2 sm:gap-3 lg:grid-cols-[1.5fr_3fr_1.5fr]">
           <PlaylistSidebar
             room={room}
             theme={theme}
@@ -1930,86 +1930,84 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onPlayHistoryItem={playHistoryItem}
           />
 
-          <section className="order-1 grid min-h-0 gap-2 sm:gap-3 lg:order-2 xl:h-full xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
-            <PlayerPanel
-              room={room}
-              theme={theme}
-              strongPanelClass={strongPanelClass}
-              inputClass={inputClass}
-              linkInput={linkInput}
-              saving={saving}
-              localVolume={localVolume}
-              playerMountRef={playerMountRef}
-              embedUrl={embedUrl}
-              mediaInputMode={mediaInputMode}
-              onMediaInputModeChange={setMediaInputMode}
-              onLinkInputChange={setLinkInput}
-              onLoadLink={handleLoadLink}
-              onLocalVolumeChange={(nextVolume) => {
-                setLocalVolume(nextVolume);
+          <PlayerPanel
+            room={room}
+            theme={theme}
+            strongPanelClass={strongPanelClass}
+            inputClass={inputClass}
+            linkInput={linkInput}
+            saving={saving}
+            localVolume={localVolume}
+            playerMountRef={playerMountRef}
+            embedUrl={embedUrl}
+            mediaInputMode={mediaInputMode}
+            onMediaInputModeChange={setMediaInputMode}
+            onLinkInputChange={setLinkInput}
+            onLoadLink={handleLoadLink}
+            onLocalVolumeChange={(nextVolume) => {
+              setLocalVolume(nextVolume);
 
-                try {
-                  playerRef.current?.setVolume(nextVolume);
-                } catch {
-                  // Volume state is committed on release/blur.
-                }
-              }}
-              onCommitVolume={() => commitVolume()}
-              activeMediaItem={activeMediaItem}
-              onClearActiveMedia={() => setActiveMediaItem(null)}
-              onlineUsers={effectiveOnlineUsers}
-              canControl={isOwner}
-              onPlayPause={() => handleSetPlaying(!room.isPlaying)}
-              onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
-              onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
-              onLoadAndPlay={handleLoadAndPlay}
-            />
+              try {
+                playerRef.current?.setVolume(nextVolume);
+              } catch {
+                // Volume state is committed on release/blur.
+              }
+            }}
+            onCommitVolume={() => commitVolume()}
+            activeMediaItem={activeMediaItem}
+            onClearActiveMedia={() => setActiveMediaItem(null)}
+            onlineUsers={effectiveOnlineUsers}
+            canControl={isOwner}
+            onPlayPause={() => handleSetPlaying(!room.isPlaying)}
+            onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
+            onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
+            onLoadAndPlay={handleLoadAndPlay}
+          />
 
-            <ChatPanel
-              viewer={viewer}
-              theme={theme}
-              panelClass={panelClass}
-              inputClass={inputClass}
-              iconButtonClass={iconButtonClass}
-              messages={visibleMessages}
-              mediaMessages={[...mediaMessages, ...pendingMediaMessages]}
-              chatInput={chatInput}
-              emojiOpen={emojiOpen}
-              emojiBursts={emojiBursts}
-              quickEmojiPack={quickEmojiPack}
-              hasMoreMessages={hasMoreMessages}
-              loadingOlderMessages={loadingOlderMessages}
-              chatScrollRef={chatScrollRef}
-              chatEndRef={chatEndRef}
-              onChatInputChange={setChatInput}
-              onEmojiOpenChange={setEmojiOpen}
-              onEmojiClick={addEmojiToMessage}
-              onQuickEmojiClick={handleQuickEmojiClick}
-              onReactEmoji={handleReactEmoji}
-              onSendMessage={handleSendMessage}
-              onSendMedia={handleSendMedia}
-              onSendGif={handleSendGif}
-              onCancelMedia={handleCancelMedia}
-              onClearTemporaryItems={handleClearTemporaryItems}
-              onClearMessages={handleClearMessages}
-              onClearNotifications={handleClearNotifications}
-              clearingMedia={clearingMedia}
-              onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
-              onLoadUrlInPlayer={handleLoadUrlInPlayer}
-              onLoadOlderMessages={() => void loadOlderMessages()}
-              onChatScroll={handleChatScroll}
-              userProfile={userProfile}
-              room={room}
-              onChatBackgroundUpload={handleChatBackgroundUpload}
-              onChatBackgroundSelect={handleChatBackgroundSelect}
-              onChatBackgroundRemove={handleChatBackgroundRemove}
-              onProfileSave={handleProfileSave}
-              onAvatarUpload={handleAvatarUpload}
-              typingUsers={typingUsers}
-              onTypingStart={handleTypingStart}
-              onTypingStop={handleTypingStop}
-            />
-          </section>
+          <ChatPanel
+            viewer={viewer}
+            theme={theme}
+            panelClass={panelClass}
+            inputClass={inputClass}
+            iconButtonClass={iconButtonClass}
+            messages={visibleMessages}
+            mediaMessages={[...mediaMessages, ...pendingMediaMessages]}
+            chatInput={chatInput}
+            emojiOpen={emojiOpen}
+            emojiBursts={emojiBursts}
+            quickEmojiPack={quickEmojiPack}
+            hasMoreMessages={hasMoreMessages}
+            loadingOlderMessages={loadingOlderMessages}
+            chatScrollRef={chatScrollRef}
+            chatEndRef={chatEndRef}
+            onChatInputChange={setChatInput}
+            onEmojiOpenChange={setEmojiOpen}
+            onEmojiClick={addEmojiToMessage}
+            onQuickEmojiClick={handleQuickEmojiClick}
+            onReactEmoji={handleReactEmoji}
+            onSendMessage={handleSendMessage}
+            onSendMedia={handleSendMedia}
+            onSendGif={handleSendGif}
+            onCancelMedia={handleCancelMedia}
+            onClearTemporaryItems={handleClearTemporaryItems}
+            onClearMessages={handleClearMessages}
+            onClearNotifications={handleClearNotifications}
+            clearingMedia={clearingMedia}
+            onPlayInPlayer={(dataUrl, mimeType) => setActiveMediaItem({ dataUrl, mimeType })}
+            onLoadUrlInPlayer={handleLoadUrlInPlayer}
+            onLoadOlderMessages={() => void loadOlderMessages()}
+            onChatScroll={handleChatScroll}
+            userProfile={userProfile}
+            room={room}
+            onChatBackgroundUpload={handleChatBackgroundUpload}
+            onChatBackgroundSelect={handleChatBackgroundSelect}
+            onChatBackgroundRemove={handleChatBackgroundRemove}
+            onProfileSave={handleProfileSave}
+            onAvatarUpload={handleAvatarUpload}
+            typingUsers={typingUsers}
+            onTypingStart={handleTypingStart}
+            onTypingStop={handleTypingStop}
+          />
         </div>
       </div>
     </main>

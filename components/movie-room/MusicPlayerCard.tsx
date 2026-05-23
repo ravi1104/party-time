@@ -1,5 +1,8 @@
 "use client";
 
+import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
+import VolumeSlider from "./VolumeSlider";
+
 interface MusicPlayerCardProps {
   isPlaying: boolean;
   trackTitle: string;
@@ -7,6 +10,11 @@ interface MusicPlayerCardProps {
   canControl: boolean;
   hasMedia: boolean;
   canLoadAndPlay: boolean;
+  theme: MovieRoomTheme;
+  cardClassName?: string;
+  localVolume: number;
+  onLocalVolumeChange: (value: number) => void;
+  onCommitVolume: () => void;
   onPlayPause: () => void;
   onSkipNext: () => void;
   onSkipPrev: () => void;
@@ -39,6 +47,11 @@ export function MusicPlayerCard({
   canControl,
   hasMedia,
   canLoadAndPlay,
+  theme,
+  cardClassName,
+  localVolume,
+  onLocalVolumeChange,
+  onCommitVolume,
   onPlayPause,
   onSkipNext,
   onSkipPrev,
@@ -46,91 +59,82 @@ export function MusicPlayerCard({
 }: MusicPlayerCardProps) {
   const displayTitle = hasMedia ? trackTitle : canLoadAndPlay ? "Click play to load & play" : "No track loaded";
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
+  const accent = getSwatchColor(theme.swatch);
 
   return (
     <div className="w-full select-none">
-      <div className="z-30 flex flex-col w-full h-28 rounded-2xl border border-zinc-200 bg-white backdrop-blur-sm shadow-md shadow-black/20">
+      <div className={cn("z-30 flex flex-row items-center w-full h-20 gap-2 px-3", cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong))}>
 
-        {/* Top row: vinyl + track info */}
-        <div className="flex flex-row w-full h-14">
-          {/* Vinyl disk */}
-          <div className="relative flex shrink-0 items-center justify-center w-16 h-16 -top-3 -left-2 sm:w-20 sm:h-20 sm:-top-4 sm:-left-3">
-            <div className={`h-full w-full ${isPlaying ? "animate-[spin_3s_linear_infinite]" : ""}`}>
-              <VinylSVG />
-            </div>
-            <div className="absolute z-10 w-5 h-5 bg-white border-4 rounded-full shadow-sm border-zinc-400 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+        {/* Vinyl disk */}
+        <div className="relative flex shrink-0 items-center justify-center w-16 h-16">
+          <div className={`h-full w-full ${isPlaying ? "animate-[spin_3s_linear_infinite]" : ""}`}>
+            <VinylSVG />
           </div>
-
-          {/* Track info */}
-          <div className="flex flex-col justify-center w-full pl-1 -ml-3 overflow-hidden text-nowrap pr-2">
-            <p className="text-sm font-bold text-zinc-900 truncate">{displayTitle}</p>
-            <p className="text-xs text-zinc-400 truncate">{displaySub}</p>
-          </div>
+          <div className="absolute z-10 w-4 h-4 bg-white border-4 rounded-full shadow-sm border-zinc-400 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
         </div>
 
-        {/* Progress bar row */}
-        <div className="flex flex-row mx-3 mt-0 bg-black/10 rounded-md min-h-4 items-center">
-          <span className="pl-2 text-xs text-zinc-600">0:00</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            defaultValue={0}
-            className="grow h-1 mx-2 bg-gray-300/60 rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-zinc-400 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-md"
-            disabled={!canControl || !hasMedia}
-          />
-          <span className="pr-2 text-xs text-zinc-600">—:——</span>
+        {/* Track info */}
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-xs font-bold leading-tight">{displayTitle}</p>
+          <p className={cn("truncate text-[10px] leading-tight", theme.textMuted)}>{displaySub}</p>
         </div>
 
-        {/* Controls row */}
-        <div className="flex flex-row items-center justify-center grow mx-3 gap-1">
-          {/* Skip back */}
+        {/* Playback controls */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            className="flex items-center justify-center w-10 h-full cursor-pointer text-zinc-700 hover:text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={onSkipPrev}
             disabled={!canControl || !hasMedia}
             title="Previous track"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <polygon points="19 20 9 12 19 4 19 20" />
               <line x1={5} y1={19} x2={5} y2={5} />
             </svg>
           </button>
 
-          {/* Play / Pause — or Load & Play when no media */}
           <button
             type="button"
-            className="flex items-center justify-center w-12 h-full cursor-pointer text-zinc-900 hover:text-black disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className={cn("inline-flex h-10 w-10 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={hasMedia ? onPlayPause : canLoadAndPlay ? onLoadAndPlay : undefined}
             disabled={!hasMedia && !canLoadAndPlay}
             title={hasMedia ? (isPlaying ? "Pause" : "Play") : canLoadAndPlay ? "Load & play" : "No track"}
           >
             {isPlaying && hasMedia ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <rect x={6} y={4} width={4} height={16} />
                 <rect x={14} y={4} width={4} height={16} />
               </svg>
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <polygon points="5 3 19 12 5 21 5 3" />
               </svg>
             )}
           </button>
 
-          {/* Skip forward */}
           <button
             type="button"
-            className="flex items-center justify-center w-10 h-full cursor-pointer text-zinc-700 hover:text-zinc-950 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={onSkipNext}
             disabled={!canControl || !hasMedia}
             title="Next track"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <polygon points="5 4 15 12 5 20 5 4" />
               <line x1={19} y1={5} x2={19} y2={19} />
             </svg>
           </button>
+        </div>
+
+        {/* Volume */}
+        <div className="flex w-28 shrink-0 items-center">
+          <VolumeSlider
+            value={localVolume}
+            onChange={onLocalVolumeChange}
+            onCommit={onCommitVolume}
+            accentColor={accent}
+          />
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
+import { DropdownMenu } from "./DropdownMenu";
 import type { ChangeEvent, FormEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
 import { GiphyFetch } from "@giphy/js-fetch-api";
 import { Grid } from "@giphy/react-components";
@@ -338,7 +339,7 @@ export function ChatPanel({
 
   return (
     <aside
-      className={cn("relative order-2 flex h-[60svh] max-h-[60svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 xl:h-full xl:max-h-none", panelClass)}
+      className={cn("relative order-2 flex h-[60svh] max-h-[60svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none", panelClass)}
       style={room.activeChatBackgroundUrl ? {
         backgroundImage: `url("${room.activeChatBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -386,68 +387,53 @@ export function ChatPanel({
           >
             <Trash2 size={16} />
           </button>
-          {deleteMenuOpen ? createPortal(
-            <>
-              <div
-                className="fixed inset-0 z-9998 cursor-default"
-                onClick={() => setDeleteMenuOpen(false)}
-                aria-hidden="true"
-              />
-              <div
-                className={cn(
-                  "animate-slide-down fixed z-9999 w-52 overflow-hidden rounded-xl border shadow-2xl backdrop-blur-xl",
-                  theme.panelStrong
-                )}
-                style={{ top: deleteMenuPos.top, right: deleteMenuPos.right }}
-              >
-                <p className={cn("border-b border-white/10 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider", theme.textMuted)}>Actions</p>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-red-400 transition hover:bg-red-500/15 active:bg-red-500/25"
-                  onClick={() => { setDeleteMenuOpen(false); onClearMessages(); }}
-                >
-                  <Trash2 size={14} className="shrink-0" />
-                  Delete chats
-                </button>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-red-400 transition hover:bg-red-500/15 active:bg-red-500/25 disabled:opacity-40 disabled:cursor-not-allowed"
-                  onClick={() => { setDeleteMenuOpen(false); onClearTemporaryItems(); }}
-                  disabled={clearingMedia}
-                >
-                  <Trash2 size={14} className="shrink-0" />
-                  Delete all media
-                </button>
-                <button
-                  type="button"
-                  className={cn("flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold transition hover:bg-white/10 active:bg-white/15", theme.textMuted)}
-                  onClick={() => { setDeleteMenuOpen(false); onClearNotifications(); }}
-                >
-                  <X size={14} className="shrink-0" />
-                  Clear notifications
-                </button>
-              </div>
-            </>,
-            document.body
-          ) : null}
+          <DropdownMenu
+            open={deleteMenuOpen}
+            onClose={() => setDeleteMenuOpen(false)}
+            position={deleteMenuPos}
+            label="Actions"
+            labelClass={theme.textMuted}
+            className="w-52"
+            panelClass={theme.panelStrong}
+          >
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-red-400 transition hover:bg-red-500/15 active:bg-red-500/25"
+              onClick={() => { setDeleteMenuOpen(false); onClearMessages(); }}
+            >
+              <Trash2 size={14} className="shrink-0" />
+              Delete chats
+            </button>
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-red-400 transition hover:bg-red-500/15 active:bg-red-500/25 disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => { setDeleteMenuOpen(false); onClearTemporaryItems(); }}
+              disabled={clearingMedia}
+            >
+              <Trash2 size={14} className="shrink-0" />
+              Delete all media
+            </button>
+            <button
+              type="button"
+              className={cn("flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold transition hover:bg-white/10 active:bg-white/15", theme.textMuted)}
+              onClick={() => { setDeleteMenuOpen(false); onClearNotifications(); }}
+            >
+              <X size={14} className="shrink-0" />
+              Clear notifications
+            </button>
+          </DropdownMenu>
         </div>
       </div>
 
-      {chatSettingsOpen ? createPortal(
-        <>
-          <div
-            className="fixed inset-0 z-9998 cursor-default"
-            onClick={() => setChatSettingsOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className={cn(
-              "animate-slide-down fixed z-9999 w-72 max-h-[80vh] overflow-y-auto rounded-xl border shadow-2xl backdrop-blur-xl no-scrollbar",
-              theme.panelStrong
-            )}
-            style={{ top: settingsMenuPos.top, right: settingsMenuPos.right }}
-          >
-            <p className={cn("border-b border-white/10 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider", theme.textMuted)}>Settings</p>
+      <DropdownMenu
+        open={chatSettingsOpen}
+        onClose={() => setChatSettingsOpen(false)}
+        position={settingsMenuPos}
+        label="Settings"
+        labelClass={theme.textMuted}
+        className="w-72 max-h-[80vh] overflow-y-auto no-scrollbar"
+        panelClass={theme.panelStrong}
+      >
             <div className="grid gap-3 p-3">
               {settingsError ? (
                 <p className="rounded-md bg-red-500/20 px-2 py-1.5 text-[10px] font-semibold text-red-300">{settingsError}</p>
@@ -595,10 +581,7 @@ export function ChatPanel({
                 <p className={cn("text-[10px]", theme.textMuted)}>{room.chatBackgroundImages.length}/5 · oldest auto-removed when full</p>
               </div>
             </div>
-          </div>
-        </>,
-        document.body
-      ) : null}
+      </DropdownMenu>
 
 
       <div

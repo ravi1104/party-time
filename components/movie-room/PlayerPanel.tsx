@@ -5,8 +5,7 @@ import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react"
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
-import VolumeSlider from "./VolumeSlider";
-import UserProfileCard from "./OnlineStatusCard";
+
 import { MusicPlayerCard } from "./MusicPlayerCard";
 import { CapybaraLoader } from "./CapybaraLoader";
 import { MediaModeToggle } from "./MediaModeToggle";
@@ -98,13 +97,19 @@ export function PlayerPanel({
   }, [onlineUsers]);
 
   return (
-    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 xl:h-full", strongPanelClass)}>
-      <form className="flex items-center gap-2" onSubmit={onLoadLink}>
-        <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
+    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>
+      <form className="grid w-full gap-2 sm:grid-cols-[auto_1fr] sm:items-center" onSubmit={onLoadLink}>
+        <div className="flex items-center gap-2 justify-between">
+          <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
+          <button className={cn("inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
+            {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
+            Load
+          </button>
+        </div>
         <label className="sr-only" htmlFor="youtube-url">
           {inputLabel}
         </label>
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 w-full">
           <LinkIcon className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", theme.textMuted)} size={16} />
           <input
             id="youtube-url"
@@ -115,14 +120,10 @@ export function PlayerPanel({
             aria-label={inputLabel}
           />
         </div>
-        <button className={cn("inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-4", theme.button)} type="submit" disabled={saving || !linkInput.trim()}>
-          {saving ? <Loader2 className="animate-spin" size={16} /> : <Radio size={16} />}
-          Load
-        </button>
       </form>
 
-      <div className="mt-2 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-2 sm:mt-3 sm:gap-3">
-        <div className="relative flex h-[36svh] min-h-44 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[42svh] sm:min-h-56 lg:h-auto lg:min-h-0">
+      <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3">
+        <div className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
           <div
             ref={playerMountRef}
             className={cn(
@@ -175,51 +176,73 @@ export function PlayerPanel({
           ) : null}
         </div>
 
-          <div className="grid grid-cols-2 gap-1.5 pt-2 sm:gap-3 sm:pt-4">
-            <MusicPlayerCard
-              isPlaying={room.isPlaying}
-              trackTitle={getTrackTitle(room)}
-              playlistName={room.playlists.find((p) => p.id === room.activePlaylistId)?.name}
-              canControl={canControl}
-              hasMedia={hasMedia}
-              canLoadAndPlay={canLoadAndPlay}
-              onPlayPause={onPlayPause}
-              onSkipNext={onSkipNext}
-              onSkipPrev={onSkipPrev}
-              onLoadAndPlay={onLoadAndPlay}
-            />
-            <div className="flex h-24 flex-col rounded-2xl border border-zinc-200 bg-white shadow-md shadow-black/20 sm:h-28">
-              {/* Volume row */}
-              <div className="flex items-center border-b border-zinc-100 px-3 py-2">
-                <VolumeSlider
-                  value={localVolume}
-                  onChange={onLocalVolumeChange}
-                  onCommit={onCommitVolume}
-                  accentColor={getSwatchColor(theme.swatch)}
-                />
-              </div>
-              {/* Online users row */}
-              <div className="flex flex-1 items-center gap-2.5 overflow-hidden px-3 text-sm font-semibold text-zinc-800" title={`${shownUsers.length} online`}>
-                <Users className="shrink-0 text-zinc-500" size={16} />
-                <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-                  {shownUsers.slice(0, 3).map((user, i) => {
-                    const colors = [
-                      { dot: "#6ee7b7", glow: "rgb(110 231 183/0.8)", bg: "rgb(110 231 183/0.15)", border: "rgb(110 231 183/0.3)" },
-                      { dot: "#93c5fd", glow: "rgb(147 197 253/0.8)", bg: "rgb(147 197 253/0.15)", border: "rgb(147 197 253/0.3)" },
-                      { dot: "#d8b4fe", glow: "rgb(216 180 254/0.8)", bg: "rgb(216 180 254/0.15)", border: "rgb(216 180 254/0.3)" },
-                    ];
-                    const c = colors[i % colors.length];
-                    return (
-                      <UserProfileCard key={user.id} user={user} color={c} />
-                    );
-                  })}
-                  {shownUsers.length > 3 ? (
-                    <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">+{shownUsers.length - 3}</span>
-                  ) : null}
-                </div>
+        <div className={cn("flex flex-col rounded-2xl border shadow-xl backdrop-blur-xl", theme.panel)}>
+          <MusicPlayerCard
+            isPlaying={room.isPlaying}
+            trackTitle={getTrackTitle(room)}
+            playlistName={room.playlists.find((p) => p.id === room.activePlaylistId)?.name}
+            canControl={canControl}
+            hasMedia={hasMedia}
+            canLoadAndPlay={canLoadAndPlay}
+            theme={theme}
+            cardClassName="rounded-t-2xl"
+            localVolume={localVolume}
+            onLocalVolumeChange={onLocalVolumeChange}
+            onCommitVolume={onCommitVolume}
+            onPlayPause={onPlayPause}
+            onSkipNext={onSkipNext}
+            onSkipPrev={onSkipPrev}
+            onLoadAndPlay={onLoadAndPlay}
+          />
+
+          <div className="mx-3 h-px bg-white/10" />
+
+          {/* Online Users */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2">
+            <div className="flex shrink-0 flex-col items-center gap-0.5">
+              <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Online</p>
+              <div className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", theme.chip)}>
+                <Users size={11} />
+                <span>{shownUsers.length}</span>
               </div>
             </div>
+            {shownUsers.map((user, i) => {
+              const dotColors = ["#6ee7b7", "#93c5fd", "#d8b4fe"];
+              const dot = dotColors[i % dotColors.length];
+              return (
+                <div
+                  key={user.id}
+                  className={cn("group flex shrink-0 items-center gap-1.5 rounded-xl border px-2 py-1", theme.chip)}
+                  title={user.name}
+                >
+                  <div className="relative shrink-0">
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name}
+                        className="h-7 w-7 rounded-full border-2 object-cover"
+                        style={{ borderColor: dot, boxShadow: `0 0 8px ${dot}55` }}
+                      />
+                    ) : (
+                      <div
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
+                        style={{ backgroundColor: dot, boxShadow: `0 0 8px ${dot}55` }}
+                      >
+                        {user.name?.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="absolute bottom-0 right-0 flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-70" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-black bg-green-400" />
+                    </span>
+                  </div>
+                  <p className="max-w-20 truncate text-xs font-semibold">{user.name}</p>
+                </div>
+              );
+            })}
           </div>
+        </div>
       </div>
     </div>
   );

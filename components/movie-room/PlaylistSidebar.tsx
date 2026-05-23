@@ -5,10 +5,11 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, ListMusic, Loader2, Play, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
+import { DropdownMenu } from "./DropdownMenu";
 
 type PendingDelete =
-  | { type: "playlist"; id: string; name: string }
-  | { type: "track"; playlistId: string; trackId: string; title: string };
+  | { type: "playlist"; id: string; name: string; pos: { top: number; right: number } }
+  | { type: "track"; playlistId: string; trackId: string; title: string; pos: { top: number; right: number } };
 
 interface PlaylistSidebarProps {
   room: RoomDetails;
@@ -91,53 +92,45 @@ export function PlaylistSidebar({
   const isLightTheme = theme.page.includes("text-slate-950");
 
   return (
-    <aside className={cn("relative order-2 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
-      {pendingDelete ? (
-        <div
-          className={cn("absolute inset-0 z-10 flex items-center justify-center p-4", isLightTheme ? "bg-white/50" : "bg-black/50")}
-          onClick={() => setPendingDelete(null)}
-        >
-          <div
-            className={cn(
-              "animate-pop-spring w-full max-w-sm rounded-2xl border p-6 shadow-2xl",
-              theme.panelStrong,
-              isLightTheme ? "text-slate-900" : "text-white"
-            )}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/15 ring-1 ring-red-500/20">
-                <Trash2 className="h-5 w-5 text-red-400" />
-              </div>
-              <p className="text-sm font-bold">
-                Are you sure?
-              </p>
+    <aside className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
+      <DropdownMenu
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        position={pendingDelete?.pos ?? { top: 0, right: 0 }}
+        panelClass={theme.panelStrong}
+        className="w-56"
+      >
+        <div className="p-3">
+          <div className="mb-2.5 flex items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/15 ring-1 ring-red-500/20">
+              <Trash2 className="h-4 w-4 text-red-400" />
             </div>
-            <p className={cn("mb-5 text-xs leading-relaxed", theme.textMuted)}>
-              {pendingDelete.type === "playlist"
-                ? `Delete playlist "${pendingDelete.name}"? This cannot be undone.`
-                : `Remove "${pendingDelete.title}" from the playlist?`}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                className={cn("inline-flex h-9 items-center justify-center rounded-xl border px-3 text-xs font-bold transition", theme.softButton)}
-                type="button"
-                onClick={() => setPendingDelete(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-3 text-xs font-bold text-white shadow-lg shadow-red-500/25 transition hover:bg-red-400 active:scale-95 active:bg-red-600"
-                type="button"
-                onClick={confirmDelete}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
-            </div>
+            <p className="text-sm font-bold">Are you sure?</p>
+          </div>
+          <p className={cn("mb-3 text-xs leading-relaxed", theme.textMuted)}>
+            {pendingDelete?.type === "playlist"
+              ? `Delete "${pendingDelete.name}"? This cannot be undone.`
+              : `Remove "${pendingDelete?.title}" from the playlist?`}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              className={cn("inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-bold transition", theme.softButton)}
+              type="button"
+              onClick={() => setPendingDelete(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-red-500 px-3 text-xs font-bold text-white transition hover:bg-red-400 active:scale-95 active:bg-red-600"
+              type="button"
+              onClick={confirmDelete}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
           </div>
         </div>
-      ) : null}
+      </DropdownMenu>
       <div className="grid grid-cols-2 gap-1.5">
         <button
           className={cn(
@@ -259,7 +252,7 @@ export function PlaylistSidebar({
                       title="Delete playlist"
                       type="button"
                       disabled={deletingKey === `playlist-${playlist.id}`}
-                      onClick={() => deletingKey !== `playlist-${playlist.id}` && setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name })}
+                      onClick={(e) => { if (deletingKey !== `playlist-${playlist.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "playlist", id: playlist.id, name: playlist.name, pos: { top: r.bottom + 8, right: window.innerWidth - r.right } }); } }}
                     >
                       {deletingKey === `playlist-${playlist.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                     </button>
@@ -320,7 +313,7 @@ export function PlaylistSidebar({
                                   title="Remove song"
                                   type="button"
                                   disabled={deletingKey === `track-${track.id}`}
-                                  onClick={() => deletingKey !== `track-${track.id}` && setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title })}
+                                  onClick={(e) => { if (deletingKey !== `track-${track.id}`) { const r = e.currentTarget.getBoundingClientRect(); setPendingDelete({ type: "track", playlistId: playlist.id, trackId: track.id, title: track.title, pos: { top: r.bottom + 8, right: window.innerWidth - r.right } }); } }}
                                 >
                                   {deletingKey === `track-${track.id}` ? <Loader2 className="animate-spin" size={12} /> : <Trash2 size={12} />}
                                 </button>
