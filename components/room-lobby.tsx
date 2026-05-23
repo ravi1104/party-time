@@ -35,7 +35,7 @@ interface RoomLobbyProps {
 
 function formatRoomTime(value: string) {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat("en-GB", {
       month: "short",
       day: "numeric",
       hour: "2-digit",

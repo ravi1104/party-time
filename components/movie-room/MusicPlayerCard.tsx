@@ -63,24 +63,24 @@ export function MusicPlayerCard({
 
   return (
     <div className="w-full select-none">
-      <div className={cn("z-30 flex flex-row items-center w-full h-20 gap-2 px-3", cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong))}>
+      <div className={cn("z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-20 sm:flex-nowrap sm:py-0", cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong))}>
+
+        {/* Track info — full-width top row on mobile, inline on sm+ */}
+        <div className="order-1 w-full min-w-0 sm:order-2 sm:w-auto sm:flex-1">
+          <p className="line-clamp-2 text-xs font-bold leading-tight">{displayTitle}</p>
+          <p className={cn("truncate text-[10px] leading-tight", theme.textMuted)}>{displaySub}</p>
+        </div>
 
         {/* Vinyl disk */}
-        <div className="relative flex shrink-0 items-center justify-center w-16 h-16">
+        <div className="relative order-2 flex shrink-0 items-center justify-center w-16 h-16 sm:order-1">
           <div className={`h-full w-full ${isPlaying ? "animate-[spin_3s_linear_infinite]" : ""}`}>
             <VinylSVG />
           </div>
           <div className="absolute z-10 w-4 h-4 bg-white border-4 rounded-full shadow-sm border-zinc-400 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
         </div>
 
-        {/* Track info */}
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-xs font-bold leading-tight">{displayTitle}</p>
-          <p className={cn("truncate text-[10px] leading-tight", theme.textMuted)}>{displaySub}</p>
-        </div>
-
         {/* Playback controls */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="order-3 flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
@@ -128,7 +128,7 @@ export function MusicPlayerCard({
         </div>
 
         {/* Volume */}
-        <div className="flex w-28 shrink-0 items-center">
+        <div className="order-4 flex w-28 shrink-0 items-center">
           <VolumeSlider
             value={localVolume}
             onChange={onLocalVolumeChange}

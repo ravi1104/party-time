@@ -35,7 +35,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${headingFont.variable} ${bodyFont.variable} bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
+      <body className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
         <NavigationProgress />
         {children}
       </body>

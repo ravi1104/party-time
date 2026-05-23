@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import React, { type FormEvent, useRef, useState } from "react";
+import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Check, Copy, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
@@ -314,6 +314,8 @@ export function RoomHeader({
   const [codeCopied, setCodeCopied] = useState(false);
   const [signOutPending, setSignOutPending] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuPos, setMobileMenuPos] = useState({ top: 0, right: 0 });
+  const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const [settingsPos, setSettingsPos] = useState({ top: 0, right: 0 });
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -345,7 +347,7 @@ export function RoomHeader({
 
   return (
     <>
-      <header className={cn("mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-30 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
+      <header className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
           <div className="loading-wave-sm" style={{ "--wave-color": getSwatchColor(theme.swatch) } as React.CSSProperties}>
             <div className="loading-bar" />
@@ -361,11 +363,18 @@ export function RoomHeader({
 
         <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
           <button
+            ref={mobileMenuButtonRef}
             className={cn(iconButtonClass, "sm:hidden")}
             title={mobileMenuOpen ? "Close menu" : "Open menu"}
             type="button"
             aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
+            onClick={() => {
+              if (!mobileMenuOpen && mobileMenuButtonRef.current) {
+                const r = mobileMenuButtonRef.current.getBoundingClientRect();
+                setMobileMenuPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+              }
+              setMobileMenuOpen((open) => !open);
+            }}
           >
             <MoreHorizontal size={16} />
           </button>
@@ -414,68 +423,65 @@ export function RoomHeader({
             </button>
           </div>
 
-          {mobileMenuOpen ? (
-            <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-3xl border border-white/10 bg-slate-950/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl sm:hidden">
-              <button
-                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  void navigator.clipboard.writeText(room.id).then(() => {
-                    setCodeCopied(true);
-                    window.setTimeout(() => setCodeCopied(false), 2000);
-                  });
-                }}
-              >
-                {codeCopied ? <Check size={16} /> : <Copy size={16} />}
-                <span className="truncate">Copy code</span>
-              </button>
-              <button
-                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onSettingsOpenChange(!settingsOpen);
-                }}
-              >
-                <Settings size={16} />
-                <span className="truncate">Settings</span>
-              </button>
-              <Link className={cn(iconButtonClass, "w-full justify-start px-3 py-2")} href="/rooms" title="Rooms">
-                <ListMusic size={16} />
-                <span className="truncate">Rooms</span>
-              </Link>
-              <button
-                className={cn(iconButtonClass, "w-full justify-start px-3 py-2")}
-                type="button"
-                disabled={signOutPending}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  void handleSignOut();
-                }}
-              >
-                {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
-                <span className="truncate">Sign out</span>
-              </button>
-            </div>
-          ) : null}
+          <DropdownMenu
+            open={mobileMenuOpen}
+            onClose={() => setMobileMenuOpen(false)}
+            position={mobileMenuPos}
+            panelClass={theme.panelStrong}
+            className="w-48 sm:hidden p-1"
+          >
+            <button
+              className={cn("flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50")}
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void navigator.clipboard.writeText(room.id).then(() => {
+                  setCodeCopied(true);
+                  window.setTimeout(() => setCodeCopied(false), 2000);
+                });
+              }}
+            >
+              {codeCopied ? <Check size={15} /> : <Copy size={15} />}
+              <span className="truncate">Copy code</span>
+            </button>
+            <button
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSettingsOpenChange(!settingsOpen);
+              }}
+            >
+              <Settings size={15} />
+              <span className="truncate">Settings</span>
+            </button>
+            <Link className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10" href="/rooms">
+              <ListMusic size={15} />
+              <span className="truncate">Rooms</span>
+            </Link>
+            <button
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50"
+              type="button"
+              disabled={signOutPending}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void handleSignOut();
+              }}
+            >
+              {signOutPending ? <RandomLoader size={15} label="Signing out" /> : <LogOut size={15} />}
+              <span className="truncate">Sign out</span>
+            </button>
+          </DropdownMenu>
 
-          {settingsOpen ? createPortal(
-            <>
-              <div
-                className="fixed inset-0 z-9998 cursor-default"
-                onClick={() => onSettingsOpenChange(false)}
-                aria-hidden="true"
-              />
-              <div
-                className="fixed z-9999 hidden sm:block"
-                style={{ top: settingsPos.top, right: settingsPos.right }}
-              >
-                {settingsForm}
-              </div>
-            </>,
-            document.body
-          ) : null}
+          <DropdownMenu
+            open={settingsOpen}
+            onClose={() => onSettingsOpenChange(false)}
+            position={settingsPos}
+            unstyled
+            className="hidden sm:block"
+          >
+            {settingsForm}
+          </DropdownMenu>
         </div>
       </header>
       <style jsx>{`
