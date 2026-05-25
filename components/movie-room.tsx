@@ -31,7 +31,7 @@ const PlaylistSidebar = dynamic(
 );
 import { buttonColors, cn, getTheme, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
-import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
+import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomMessageReaction, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
 
 type RoomPatch = Partial<
@@ -244,6 +244,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [saving, setSaving] = useState(false);
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(initialRoom.volume);
+  const localVolumeRef = useRef(localVolume);
+  localVolumeRef.current = localVolume;
   const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -262,8 +264,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [emojiBursts, setEmojiBursts] = useState<Array<{ id: string; emoji: string; left: number; top: number }>>([]);
   const [screenEmojis, setScreenEmojis] = useState<ScreenEmoji[]>([]);
   const [lottieBursts, setLottieBursts] = useState<LottieBurst[]>([]);
-  const [notificationsPermission, setNotificationsPermission] = useState<NotificationPermission>("default");
-  const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
+  const [cookiePromptOpen, setCookiePromptOpen] = useState(false);
   const [clearingMedia, setClearingMedia] = useState(false);
   const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
@@ -283,7 +284,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notificationsPermissionRef = useRef<NotificationPermission>("default");
   const prevOnlineCountRef = useRef<number | null>(null);
   const [shuffleThemeIdx, setShuffleThemeIdx] = useState(0);
   const [shuffleColorIdx, setShuffleColorIdx] = useState<number | null>(null);
@@ -343,9 +343,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     for (const u of effectiveOnlineUsers) {
       if (!knownUsersRef.current.has(u.id) && u.id !== viewer?.id) {
         const name = u.name || "Someone";
-        if (notificationsPermission === "granted") {
-          new Notification(`${name} joined the room`, { body: room.name, silent: false });
-        }
         notices.push({
           id: `local-notice-join-${u.id}-${Date.now()}`,
           authorName: "Room",
@@ -375,7 +372,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (notices.length > 0) setLocalNotices((prev) => [...prev, ...notices]);
 
     knownUsersRef.current = currentMap;
-  }, [effectiveOnlineUsers, notificationsPermission, viewer?.id, room.name]);
+  }, [effectiveOnlineUsers, viewer?.id, room.name]);
 
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
@@ -492,18 +489,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
 
   useEffect(() => {
-    if (typeof Notification !== "undefined") {
-      setNotificationsPermission(Notification.permission);
-      notificationsPermissionRef.current = Notification.permission;
-      if (Notification.permission === "default") {
-        setNotificationPromptOpen(true);
-      }
-    }
+    const val = document.cookie.match(/(?:^|;\s*)party-time-alerts=([^;]*)/)?.[1];
+    if (!val) setCookiePromptOpen(true);
   }, []);
-
-  useEffect(() => {
-    notificationsPermissionRef.current = notificationsPermission;
-  }, [notificationsPermission]);
 
   useEffect(() => {
     if (!error) return;
@@ -752,14 +740,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [launchEmojiParty, viewer?.email]
   );
 
-  const requestNotifications = useCallback(async () => {
-    if (typeof Notification === "undefined") {
-      return;
-    }
+  const acceptCookies = useCallback(() => {
+    document.cookie = "party-time-alerts=on; max-age=31536000; path=/; SameSite=Lax";
+    setCookiePromptOpen(false);
+  }, []);
 
-    const permission = await Notification.requestPermission();
-    setNotificationsPermission(permission);
-    setNotificationPromptOpen(false);
+  const dismissCookies = useCallback(() => {
+    document.cookie = "party-time-alerts=off; max-age=2592000; path=/; SameSite=Lax";
+    setCookiePromptOpen(false);
   }, []);
 
   const patchRoom = useCallback(
@@ -903,7 +891,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
       }
 
-      player.setVolume(Math.round(localVolume));
+      player.setVolume(Math.round(localVolumeRef.current));
     } catch {
       // The iframe can reject commands while it is still initializing.
     }
@@ -1069,13 +1057,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           case "message":
             if (data.message) {
               setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
-              if (
-                notificationsPermissionRef.current === "granted" &&
-                data.message.authorEmail !== viewer?.email &&
-                document.hidden
-              ) {
-                new Notification(data.message.authorName || "Someone", { body: data.message.text });
-              }
               // Remove any pending from the same author+text so the confirmed message
               // doesn't briefly double-show alongside its still-in-flight pending copy.
               if (data.message.authorEmail) {
@@ -1901,27 +1882,27 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onRejectRequest={handleRejectRequest}
         />
 
-        {notificationPromptOpen && notificationsPermission === "default" ? (
+        {cookiePromptOpen ? (
           <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-semibold text-slate-100">Enable room notifications</p>
+                <p className="font-semibold text-slate-100">Save your preferences</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Allow browser alerts for people joining, leaving, or sending messages while you&apos;re away.
+                  We use a small cookie to remember your room settings between visits.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   className={cn("rounded-full px-4 py-2 text-sm font-semibold", theme.softButton)}
                   type="button"
-                  onClick={requestNotifications}
+                  onClick={acceptCookies}
                 >
-                  Enable notifications
+                  Got it
                 </button>
                 <button
                   className="text-sm text-slate-300 underline transition hover:text-white"
                   type="button"
-                  onClick={() => setNotificationPromptOpen(false)}
+                  onClick={dismissCookies}
                 >
                   Not now
                 </button>
