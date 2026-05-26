@@ -34,6 +34,22 @@ interface PlayerPanelProps {
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
+  playlistMode: "sequential" | "loop-playlist" | "once";
+  onPlaylistModeChange: () => void;
+  youtubeSearchResults: YouTubeSearchResult[];
+  youtubeSearchOpen: boolean;
+  youtubeSearchLoading: boolean;
+  onYoutubeSearchOpenChange: (value: boolean) => void;
+  onYoutubeSearchSelect: (result: YouTubeSearchResult) => void;
+}
+
+export interface YouTubeSearchResult {
+  title: string;
+  videoId: string;
+  url: string;
+  channel?: string;
+  thumbnail?: string;
+  duration?: string;
 }
 
 function getTrackTitle(room: RoomDetails) {
@@ -69,6 +85,13 @@ export function PlayerPanel({
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
+  playlistMode,
+  onPlaylistModeChange,
+  youtubeSearchResults,
+  youtubeSearchOpen,
+  youtubeSearchLoading,
+  onYoutubeSearchOpenChange,
+  onYoutubeSearchSelect,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
@@ -107,9 +130,14 @@ export function PlayerPanel({
             id="youtube-url"
             className={cn(inputClass, "w-full rounded-xl py-2.5 pl-9 pr-24")}
             value={linkInput}
-            onChange={(event) => onLinkInputChange(event.target.value)}
+            onChange={(event) => {
+              onLinkInputChange(event.target.value);
+              onYoutubeSearchOpenChange(true);
+            }}
+            onFocus={() => onYoutubeSearchOpenChange(true)}
             placeholder={mediaInputMode === "youtube" ? "Paste YouTube link…" : "Paste embed URL…"}
             aria-label={inputLabel}
+            autoComplete="off"
           />
           <button
             className={cn("absolute right-1.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", theme.button)}
@@ -119,6 +147,45 @@ export function PlayerPanel({
             {saving ? <Loader2 className="animate-spin" size={13} /> : <Radio size={13} />}
             Load
           </button>
+          {mediaInputMode === "youtube" && youtubeSearchOpen && (youtubeSearchLoading || youtubeSearchResults.length > 0) ? (
+            <div className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-2xl backdrop-blur-xl", theme.panelStrong)}>
+              {youtubeSearchLoading ? (
+                <div className={cn("flex items-center gap-2 px-2 py-2 text-xs font-semibold", theme.textMuted)}>
+                  <Loader2 className="animate-spin" size={13} />
+                  Searching YouTube
+                </div>
+              ) : null}
+              {youtubeSearchResults.map((result) => (
+                <button
+                  key={result.videoId}
+                  className="grid w-full grid-cols-[42px_minmax(0,1fr)] items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/10"
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onYoutubeSearchSelect(result)}
+                >
+                  <div className="relative h-8 overflow-hidden rounded-md bg-black/30">
+                    {result.thumbnail ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className="h-full w-full object-cover" src={result.thumbnail} alt="" loading="lazy" />
+                    ) : (
+                      <Music className="m-auto h-full py-1.5" size={18} />
+                    )}
+                    {result.duration ? (
+                      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[8px] font-bold text-white">
+                        {result.duration}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-bold">{result.title}</span>
+                    <span className={cn("block truncate text-[10px] font-semibold", theme.textMuted)}>
+                      {result.channel || result.videoId}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </form>
 
@@ -193,6 +260,8 @@ export function PlayerPanel({
             onSkipNext={onSkipNext}
             onSkipPrev={onSkipPrev}
             onLoadAndPlay={onLoadAndPlay}
+            playlistMode={playlistMode}
+            onPlaylistModeChange={onPlaylistModeChange}
           />
 
           <div className="mx-3 h-px bg-white/10" />

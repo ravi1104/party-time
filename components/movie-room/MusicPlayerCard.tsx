@@ -19,6 +19,8 @@ interface MusicPlayerCardProps {
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
+  playlistMode: "sequential" | "loop-playlist" | "once";
+  onPlaylistModeChange: () => void;
 }
 
 const VinylSVG = () => (
@@ -56,6 +58,8 @@ export function MusicPlayerCard({
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
+  playlistMode,
+  onPlaylistModeChange,
 }: MusicPlayerCardProps) {
   const displayTitle = hasMedia ? trackTitle : canLoadAndPlay ? "Click play to load & play" : "No track loaded";
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
@@ -124,6 +128,51 @@ export function MusicPlayerCard({
               <polygon points="5 4 15 12 5 20 5 4" />
               <line x1={19} y1={5} x2={19} y2={19} />
             </svg>
+          </button>
+
+          <button
+            type="button"
+            className={cn(
+              "inline-flex h-9 w-9 items-center justify-center rounded-lg border transition",
+              theme.softButton,
+              playlistMode === "once" && "opacity-40"
+            )}
+            style={playlistMode === "loop-playlist" ? { borderColor: accent, color: accent } : undefined}
+            onClick={onPlaylistModeChange}
+            title={
+              playlistMode === "sequential"
+                ? "Sequential: advances to next playlist — click to loop"
+                : playlistMode === "loop-playlist"
+                ? "Looping playlist — click to play once"
+                : "Play once — click for sequential"
+            }
+          >
+            {playlistMode === "sequential" && (
+              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 2l4 4-4 4" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <path d="M7 22l-4-4 4-4" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+            )}
+            {playlistMode === "loop-playlist" && (
+              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 2l4 4-4 4" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <path d="M7 22l-4-4 4-4" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                <path d="M11 17V7l-2 2" />
+              </svg>
+            )}
+            {playlistMode === "once" && (
+              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 2l4 4-4 4" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <path d="M7 22l-4-4 4-4" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                <line x1="2" y1="2" x2="22" y2="22" />
+              </svg>
+            )}
           </button>
         </div>
 

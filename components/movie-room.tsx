@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
+import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { LottieBurstLayer, type LottieBurst } from "@/components/movie-room/LottieBurstLayer";
@@ -239,6 +240,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [linkInput, setLinkInput] = useState(
     initialEmbedUrl || initialRoom.youtubeUrl || getYouTubeWatchUrl(initialRoom.youtubeVideoId)
   );
+  const [youtubeSearchResults, setYoutubeSearchResults] = useState<YouTubeSearchResult[]>([]);
+  const [youtubeSearchOpen, setYoutubeSearchOpen] = useState(false);
+  const [youtubeSearchLoading, setYoutubeSearchLoading] = useState(false);
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -274,6 +278,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const autoAdvanceRef = useRef("");
+  const playlistModeRef = useRef<"sequential" | "loop-playlist" | "once">("sequential");
+  const [playlistMode, setPlaylistMode] = useState<"sequential" | "loop-playlist" | "once">("sequential");
   const chatShouldStickRef = useRef(true);
   const initialChatScrollRef = useRef(false);
   const chatSendQueueRef = useRef(Promise.resolve());
@@ -442,6 +448,40 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
   const embedUrl = getStoredEmbedUrl(room.youtubeUrl);
   const currentPlayableUrl = embedUrl || room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId);
+
+  useEffect(() => {
+    const query = linkInput.trim();
+
+    if (mediaInputMode !== "youtube" || query.length < 2 || extractYouTubeVideoId(query)) {
+      setYoutubeSearchResults([]);
+      setYoutubeSearchLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setYoutubeSearchLoading(true);
+      try {
+        const params = new URLSearchParams({ q: query, limit: "6" });
+        const response = await fetch(`/api/youtube-search?${params.toString()}`, { signal: controller.signal });
+        const data = (await response.json().catch(() => ({}))) as { results?: YouTubeSearchResult[] };
+
+        if (!controller.signal.aborted) {
+          setYoutubeSearchResults(data.results ?? []);
+          setYoutubeSearchOpen(true);
+        }
+      } catch {
+        if (!controller.signal.aborted) setYoutubeSearchResults([]);
+      } finally {
+        if (!controller.signal.aborted) setYoutubeSearchLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [linkInput, mediaInputMode]);
 
   const destroyYouTubePlayer = useCallback(() => {
     try {
@@ -925,6 +965,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [patchRoom]
   );
 
+  const handlePlaylistModeChange = useCallback(() => {
+    const modes = ["sequential", "loop-playlist", "once"] as const;
+    const idx = modes.indexOf(playlistModeRef.current);
+    const next = modes[(idx + 1) % modes.length];
+    playlistModeRef.current = next;
+    setPlaylistMode(next);
+  }, []);
+
   const playPlaylistTrack = useCallback(
     (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
       setActiveMediaItem(null);
@@ -969,23 +1017,48 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         return false;
       }
 
-      const playlist = latestRoom.playlists.find((item) => item.id === latestRoom.activePlaylistId);
+      const playlistIndex = latestRoom.playlists.findIndex((item) => item.id === latestRoom.activePlaylistId);
+      const playlist = latestRoom.playlists[playlistIndex];
+      if (!playlist) return false;
+
       const nextTrackIndex = latestRoom.activeTrackIndex + 1;
-      const nextTrack = playlist?.tracks[nextTrackIndex];
+      const nextTrack = playlist.tracks[nextTrackIndex];
 
-      if (!playlist || !nextTrack) {
-        return false;
-      }
-
-      const advanceKey = `${playlist.id}:${nextTrackIndex}:${nextTrack.videoId}:${latestRoom.revision}`;
-
-      if (autoAdvanceRef.current === advanceKey) {
+      if (nextTrack) {
+        const advanceKey = `${playlist.id}:${nextTrackIndex}:${nextTrack.videoId}:${latestRoom.revision}`;
+        if (autoAdvanceRef.current === advanceKey) return true;
+        autoAdvanceRef.current = advanceKey;
+        playPlaylistTrack(playlist, nextTrack, nextTrackIndex);
         return true;
       }
 
-      autoAdvanceRef.current = advanceKey;
-      playPlaylistTrack(playlist, nextTrack, nextTrackIndex);
-      return true;
+      const mode = playlistModeRef.current;
+
+      if (mode === "loop-playlist") {
+        const firstTrack = playlist.tracks[0];
+        if (!firstTrack) return false;
+        const advanceKey = `${playlist.id}:0:${firstTrack.videoId}:${latestRoom.revision}:loop`;
+        if (autoAdvanceRef.current === advanceKey) return true;
+        autoAdvanceRef.current = advanceKey;
+        playPlaylistTrack(playlist, firstTrack, 0);
+        return true;
+      }
+
+      if (mode === "sequential" && playlistIndex >= 0) {
+        const nextPlaylist = latestRoom.playlists[playlistIndex + 1];
+        if (nextPlaylist?.tracks.length) {
+          const firstTrack = nextPlaylist.tracks[0];
+          const advanceKey = `${nextPlaylist.id}:0:${firstTrack.videoId}:${latestRoom.revision}`;
+          if (autoAdvanceRef.current === advanceKey) return true;
+          autoAdvanceRef.current = advanceKey;
+          setSelectedPlaylistId(nextPlaylist.id);
+          setExpandedPlaylistId(nextPlaylist.id);
+          playPlaylistTrack(nextPlaylist, firstTrack, 0);
+          return true;
+        }
+      }
+
+      return false;
     },
     [playPlaylistTrack]
   );
@@ -993,11 +1066,25 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const playPrevPlaylistTrack = useCallback(
     (latestRoom: RoomDetails) => {
       if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) return;
-      const playlist = latestRoom.playlists.find((item) => item.id === latestRoom.activePlaylistId);
+      const playlistIndex = latestRoom.playlists.findIndex((item) => item.id === latestRoom.activePlaylistId);
+      const playlist = latestRoom.playlists[playlistIndex];
+      if (!playlist) return;
+
       const prevTrackIndex = latestRoom.activeTrackIndex - 1;
-      const prevTrack = playlist?.tracks[prevTrackIndex];
-      if (!playlist || !prevTrack) return;
-      playPlaylistTrack(playlist, prevTrack, prevTrackIndex);
+      const prevTrack = playlist.tracks[prevTrackIndex];
+
+      if (prevTrack) {
+        playPlaylistTrack(playlist, prevTrack, prevTrackIndex);
+      } else if (playlistIndex > 0) {
+        const prevPlaylist = latestRoom.playlists[playlistIndex - 1];
+        if (prevPlaylist?.tracks.length) {
+          const lastTrackIndex = prevPlaylist.tracks.length - 1;
+          const lastTrack = prevPlaylist.tracks[lastTrackIndex];
+          setSelectedPlaylistId(prevPlaylist.id);
+          setExpandedPlaylistId(prevPlaylist.id);
+          playPlaylistTrack(prevPlaylist, lastTrack, lastTrackIndex);
+        }
+      }
     },
     [playPlaylistTrack]
   );
@@ -1210,6 +1297,40 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setSettingsOpen(false);
   }
 
+  const resolveYouTubeSearchInput = useCallback(async (value: string) => {
+    const trimmed = value.trim();
+    const directVideoId = extractYouTubeVideoId(trimmed);
+
+    if (directVideoId) {
+      return { url: trimmed, videoId: directVideoId, title: await fetchYouTubeTitle(trimmed, directVideoId) };
+    }
+
+    if (trimmed.length < 2) {
+      return null;
+    }
+
+    const localMatch = youtubeSearchResults.find((result) => result.title.toLowerCase() === trimmed.toLowerCase());
+
+    if (localMatch) {
+      return { url: localMatch.url, videoId: localMatch.videoId, title: localMatch.title };
+    }
+
+    try {
+      const params = new URLSearchParams({ q: trimmed, limit: "1" });
+      const response = await fetch(`/api/youtube-search?${params.toString()}`);
+      const data = (await response.json().catch(() => ({}))) as { results?: YouTubeSearchResult[] };
+      const result = data.results?.[0];
+
+      if (response.ok && result?.videoId) {
+        return { url: result.url, videoId: result.videoId, title: result.title };
+      }
+    } catch {
+      // Search is a convenience; the caller will show the normal validation error.
+    }
+
+    return null;
+  }, [youtubeSearchResults]);
+
   async function handleLoadLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setActiveMediaItem(null);
@@ -1236,15 +1357,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
-    const videoId = extractYouTubeVideoId(linkInput);
+    const resolvedVideo = await resolveYouTubeSearchInput(linkInput);
 
-    if (!videoId) {
-      setError("Please paste a valid YouTube link, or switch to Embed mode for iframe code.");
+    if (!resolvedVideo) {
+      setError("Paste a YouTube link or search a song name.");
       return;
     }
 
-    const url = linkInput.trim();
-    const title = await fetchYouTubeTitle(url, videoId);
+    const { url, videoId, title } = resolvedVideo;
 
     await patchRoom(
       {
@@ -1261,6 +1381,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       },
       "load"
     );
+    setLinkInput(url);
+    setYoutubeSearchOpen(false);
   }
 
   const handleLoadAndPlay = useCallback(async () => {
@@ -1271,15 +1393,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       await patchRoom({ youtubeUrl: toStoredEmbedUrl(embedInputUrl), isPlaying: true, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
       return;
     }
-    const videoId = extractYouTubeVideoId(linkInput);
-    if (!videoId) return;
-    const url = linkInput.trim();
-    const title = await fetchYouTubeTitle(url, videoId);
+    const resolvedVideo = await resolveYouTubeSearchInput(linkInput);
+    if (!resolvedVideo) return;
+    const { url, videoId, title } = resolvedVideo;
     await patchRoom(
       { youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null },
       "load"
     );
-  }, [linkInput, mediaInputMode, destroyYouTubePlayer, patchRoom]);
+    setLinkInput(url);
+    setYoutubeSearchOpen(false);
+  }, [linkInput, mediaInputMode, destroyYouTubePlayer, patchRoom, resolveYouTubeSearchInput]);
 
   async function handleLoadUrlInPlayer(url: string) {
     setActiveMediaItem(null);
@@ -1655,6 +1778,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setError("");
 
     const fileName = `${gif.title?.trim().slice(0, 60) || "gif"}.gif`;
+    const mediaId = makeLocalId("media");
+    const pendingMedia: EphemeralMediaMessage = {
+      id: mediaId,
+      authorName: userProfile?.displayName ?? viewer?.name ?? "Guest",
+      authorEmail: viewer?.email ?? null,
+      fileName,
+      mimeType: "image/gif",
+      size: 1,
+      dataUrl: gif.url,
+      createdAt: new Date().toISOString(),
+      deliveryStatus: "sending",
+    };
+
+    setPendingMediaMessages((currentMessages) => [...currentMessages, pendingMedia]);
+
     try {
       await createTemporaryItem({
         kind: "media",
@@ -1663,7 +1801,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         size: 1,
         dataUrl: gif.url,
       });
+      setPendingMediaMessages((currentMessages) => currentMessages.filter((m) => m.id !== mediaId));
     } catch (caughtError) {
+      setPendingMediaMessages((currentMessages) => currentMessages.filter((m) => m.id !== mediaId));
       setError(caughtError instanceof Error ? caughtError.message : "GIF failed to send.");
     }
   }
@@ -1972,7 +2112,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onPlayPause={() => handleSetPlaying(!room.isPlaying)}
             onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
             onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
+            playlistMode={playlistMode}
+            onPlaylistModeChange={handlePlaylistModeChange}
             onLoadAndPlay={handleLoadAndPlay}
+            youtubeSearchResults={youtubeSearchResults}
+            youtubeSearchOpen={youtubeSearchOpen}
+            youtubeSearchLoading={youtubeSearchLoading}
+            onYoutubeSearchOpenChange={setYoutubeSearchOpen}
+            onYoutubeSearchSelect={(result) => {
+              setLinkInput(result.url);
+              setYoutubeSearchOpen(false);
+            }}
           />
 
           <ChatPanel
