@@ -552,7 +552,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     } else if (chatShouldStickRef.current) {
       scrollElement.scrollTop = scrollElement.scrollHeight;
     }
-  }, [chatMessages.length, pendingChatMessages.length]);
+  }, [chatMessages.length, pendingChatMessages.length, localNotices.length]);
 
   useEffect(() => {
     if (!room.playlists.length) {
@@ -2112,8 +2112,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onPlayPause={() => handleSetPlaying(!room.isPlaying)}
             onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
             onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
-            playlistMode={playlistMode}
-            onPlaylistModeChange={handlePlaylistModeChange}
             onLoadAndPlay={handleLoadAndPlay}
             youtubeSearchResults={youtubeSearchResults}
             youtubeSearchOpen={youtubeSearchOpen}

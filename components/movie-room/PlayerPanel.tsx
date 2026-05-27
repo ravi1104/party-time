@@ -34,8 +34,6 @@ interface PlayerPanelProps {
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
-  playlistMode: "sequential" | "loop-playlist" | "once";
-  onPlaylistModeChange: () => void;
   youtubeSearchResults: YouTubeSearchResult[];
   youtubeSearchOpen: boolean;
   youtubeSearchLoading: boolean;
@@ -85,8 +83,6 @@ export function PlayerPanel({
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
-  playlistMode,
-  onPlaylistModeChange,
   youtubeSearchResults,
   youtubeSearchOpen,
   youtubeSearchLoading,
@@ -260,8 +256,6 @@ export function PlayerPanel({
             onSkipNext={onSkipNext}
             onSkipPrev={onSkipPrev}
             onLoadAndPlay={onLoadAndPlay}
-            playlistMode={playlistMode}
-            onPlaylistModeChange={onPlaylistModeChange}
           />
 
           <div className="mx-3 h-px bg-white/10" />

@@ -4,14 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
 import { signOut } from "next-auth/react";
-import { AnimatedEntryButton } from "@/components/AnimatedEntryButton";
+import { RoomActionButton } from "@/components/RoomActionButton";
 import {
   Bell,
   Clock3,
   Crown,
   DoorOpen,
   Hash,
-  Loader2,
   LogOut,
   Music2,
   Plus,
@@ -230,9 +229,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                     />
                   </label>
                   {error ? <p className="rounded-md border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm font-semibold text-red-50">{error}</p> : null}
-                  <AnimatedEntryButton type="submit" disabled={pending} full>
-                    {pending ? <><Loader2 className="animate-spin" size={16} /> Creating…</> : "Create and enter"}
-                  </AnimatedEntryButton>
+                  <RoomActionButton type="submit" pending={pending} pendingLabel="Creating..." label="Create and enter" full />
                 </form>
               )
             ) : (
@@ -261,9 +258,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                       />
                     </label>
                     {error ? <p className="rounded-md border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm font-semibold text-red-50">{error}</p> : null}
-                    <AnimatedEntryButton type="submit" disabled={pending} full>
-                      {pending ? <><Loader2 className="animate-spin" size={16} /> Sending…</> : "Request to join"}
-                    </AnimatedEntryButton>
+                    <RoomActionButton type="submit" pending={pending} pendingLabel="Sending..." label="Request to join" full />
                   </form>
                 )}
               </div>
@@ -348,7 +343,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                           <span>{room.messages.length} chat messages</span>
                         </div>
                       </div>
-                      <AnimatedEntryButton asSpan>Enter</AnimatedEntryButton>
+                      <RoomActionButton asSpan label="Enter" />
                     </Link>
                   );
                 })

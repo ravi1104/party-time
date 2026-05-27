@@ -19,18 +19,25 @@ export default async function RoomPage({ params }: RoomPageProps) {
     redirect("/");
   }
 
+  const normalizedId = normalizeRoomId(roomId);
+
+  let access: Awaited<ReturnType<typeof getRoomAccess>>;
+  try {
+    access = await getRoomAccess(normalizedId, session.user.id ?? "");
+  } catch (error) {
+    console.error("[room page] failed to check room access:", error);
+    redirect("/rooms");
+  }
+
+  if (access === "none") {
+    redirect(`/room/${roomId}/join`);
+  }
+  if (access === "pending") {
+    redirect(`/room/${roomId}/join?status=pending`);
+  }
+
   let room;
   try {
-    const normalizedId = normalizeRoomId(roomId);
-    const access = await getRoomAccess(normalizedId, session.user.id ?? "");
-    if (access === "none") {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      redirect(`/room/${roomId}/join` as any);
-    }
-    if (access === "pending") {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      redirect(`/room/${roomId}/join?status=pending` as any);
-    }
     room = await getRoomDetails(roomId);
   } catch (error) {
     console.error("[room page] failed to load room:", error);

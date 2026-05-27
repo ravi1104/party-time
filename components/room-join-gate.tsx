@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Clock, Loader2, Music2 } from "lucide-react";
+import { Clock, Music2 } from "lucide-react";
+import { RoomActionButton } from "@/components/RoomActionButton";
 
 interface RoomJoinGateProps {
   roomId: string;
@@ -61,15 +62,14 @@ export default function RoomJoinGate({ roomId, roomName, isPending: initialPendi
               <p className="mb-4 rounded-lg border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm font-semibold text-red-100">{error}</p>
             ) : null}
 
-            <button
-              className="inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-200 px-4 text-sm font-bold text-slate-950 transition hover:bg-teal-100 disabled:opacity-60"
+            <RoomActionButton
               type="button"
-              disabled={pending}
+              pending={pending}
+              pendingLabel="Sending..."
+              label="Request to join"
+              full
               onClick={handleRequestJoin}
-            >
-              {pending ? <Loader2 className="animate-spin" size={17} /> : <ArrowRight size={17} />}
-              {pending ? "Sending…" : "Request to join"}
-            </button>
+            />
           </>
         )}
 

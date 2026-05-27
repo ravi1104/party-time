@@ -2345,6 +2345,11 @@ h3 {
   opacity: 1;
 }
 
+.aeb-full:hover .aeb-circle {
+  width: max(220px, 140%);
+  height: 520px;
+}
+
 .aeb:active {
   scale: 0.95;
   box-shadow: 0 0 0 4px greenyellow;

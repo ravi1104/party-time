@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Moon, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import VolumeSlider from "./VolumeSlider";
 
@@ -19,8 +22,6 @@ interface MusicPlayerCardProps {
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
-  playlistMode: "sequential" | "loop-playlist" | "once";
-  onPlaylistModeChange: () => void;
 }
 
 const VinylSVG = () => (
@@ -58,14 +59,37 @@ export function MusicPlayerCard({
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
-  playlistMode,
-  onPlaylistModeChange,
 }: MusicPlayerCardProps) {
+  const [isNightLight, setIsNightLight] = useState(false);
+
+  const handleNightLight = () => {
+    setIsNightLight(true);
+    const isMobile = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    if (isMobile && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  };
+
+  const handleWakeUp = () => {
+    setIsNightLight(false);
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  };
+
   const displayTitle = hasMedia ? trackTitle : canLoadAndPlay ? "Click play to load & play" : "No track loaded";
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
   const accent = getSwatchColor(theme.swatch);
 
   return (
+    <>
+    {isNightLight && typeof document !== "undefined" && createPortal(
+      <div
+        className="fixed inset-0 z-[9999] bg-black cursor-pointer"
+        onClick={handleWakeUp}
+      />,
+      document.body
+    )}
     <div className="w-full select-none">
       <div className={cn("z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-20 sm:flex-nowrap sm:py-0", cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong))}>
 
@@ -87,92 +111,41 @@ export function MusicPlayerCard({
         <div className="order-3 flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={cn("inline-flex h-9 w-9 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={onSkipPrev}
             disabled={!canControl || !hasMedia}
             title="Previous track"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="19 20 9 12 19 4 19 20" />
-              <line x1={5} y1={19} x2={5} y2={5} />
-            </svg>
+            <SkipBack size={22} />
           </button>
 
           <button
             type="button"
-            className={cn("inline-flex h-10 w-10 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={cn("inline-flex h-10 w-10 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={hasMedia ? onPlayPause : canLoadAndPlay ? onLoadAndPlay : undefined}
             disabled={!hasMedia && !canLoadAndPlay}
             title={hasMedia ? (isPlaying ? "Pause" : "Play") : canLoadAndPlay ? "Load & play" : "No track"}
           >
-            {isPlaying && hasMedia ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <rect x={6} y={4} width={4} height={16} />
-                <rect x={14} y={4} width={4} height={16} />
-              </svg>
-            ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="5 3 19 12 5 21 5 3" />
-              </svg>
-            )}
+            {isPlaying && hasMedia ? <Pause size={24} /> : <Play size={24} />}
           </button>
 
           <button
             type="button"
-            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={cn("inline-flex h-9 w-9 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
             onClick={onSkipNext}
             disabled={!canControl || !hasMedia}
             title="Next track"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="5 4 15 12 5 20 5 4" />
-              <line x1={19} y1={5} x2={19} y2={19} />
-            </svg>
+            <SkipForward size={22} />
           </button>
 
           <button
             type="button"
-            className={cn(
-              "inline-flex h-9 w-9 items-center justify-center rounded-lg border transition",
-              theme.softButton,
-              playlistMode === "once" && "opacity-40"
-            )}
-            style={playlistMode === "loop-playlist" ? { borderColor: accent, color: accent } : undefined}
-            onClick={onPlaylistModeChange}
-            title={
-              playlistMode === "sequential"
-                ? "Sequential: advances to next playlist — click to loop"
-                : playlistMode === "loop-playlist"
-                ? "Looping playlist — click to play once"
-                : "Play once — click for sequential"
-            }
+            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition", theme.softButton, isNightLight && "border-yellow-400 text-yellow-400")}
+            onClick={handleNightLight}
+            title="Night light — click screen to wake"
           >
-            {playlistMode === "sequential" && (
-              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 2l4 4-4 4" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <path d="M7 22l-4-4 4-4" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-              </svg>
-            )}
-            {playlistMode === "loop-playlist" && (
-              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 2l4 4-4 4" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <path d="M7 22l-4-4 4-4" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-                <path d="M11 17V7l-2 2" />
-              </svg>
-            )}
-            {playlistMode === "once" && (
-              <svg xmlns="http://www.w3.org/2000/svg" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 2l4 4-4 4" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <path d="M7 22l-4-4 4-4" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-                <line x1="2" y1="2" x2="22" y2="22" />
-              </svg>
-            )}
+            <Moon size={22} />
           </button>
         </div>
 
@@ -187,5 +160,6 @@ export function MusicPlayerCard({
         </div>
       </div>
     </div>
+    </>
   );
 }

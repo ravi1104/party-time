@@ -292,27 +292,40 @@ async function getFirebaseMessages(
   options: { before?: string; limit?: number } = {}
 ) {
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 40), 1), 80);
-  const snapshot = await getRealtimeDb().ref(`rooms/${roomId}/messages`).get();
+  const db = getFirestoreDb();
+  const messagesCol = db.collection(roomsCollection).doc(roomId).collection("messages");
+
+  let snapshot;
+  try {
+    snapshot = options.before
+      ? await messagesCol.where("createdAt", "<", options.before).orderBy("createdAt", "desc").limit(limit).get()
+      : await messagesCol.orderBy("createdAt", "desc").limit(limit).get();
+  } catch (err) {
+    console.warn("[room-store] Firestore messages query failed, returning empty:", err);
+    return [];
+  }
 
   const messages: RoomMessage[] = [];
-  snapshot.forEach((child) => {
-    const val = child.val() as Record<string, unknown>;
-    messages.push(
-      roomMessageSchema.parse({
-        authorEmail: null,
-        ...val,
-        reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
-      })
-    );
+  snapshot.forEach((doc) => {
+    try {
+      messages.push(roomMessageSchema.parse({ authorEmail: null, ...doc.data() }));
+    } catch { /* skip malformed */ }
   });
 
-  messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return messages.reverse();
+}
 
-  const filtered = options.before
-    ? messages.filter((m) => m.createdAt < options.before!)
-    : messages;
-
-  return filtered.slice(-limit);
+async function deleteMessagesCollection(roomId: string) {
+  const db = getFirestoreDb();
+  const colRef = db.collection(roomsCollection).doc(roomId).collection("messages");
+  let snap = await colRef.limit(500).get();
+  while (!snap.empty) {
+    const batch = db.batch();
+    snap.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+    if (snap.size < 500) break;
+    snap = await colRef.limit(500).get();
+  }
 }
 
 async function getFirebaseTemporaryItems(roomId: string, since?: string | null) {
@@ -612,7 +625,7 @@ export async function updateRoomDetails(
 
   if (systemMessage) {
     await Promise.all([
-      getRealtimeDb().ref(`rooms/${id}/messages/${systemMessage.id}`).set(systemMessage),
+      getFirestoreDb().collection(roomsCollection).doc(id).collection("messages").doc(systemMessage.id).set(systemMessage),
       getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps),
     ]);
   } else {
@@ -664,9 +677,12 @@ export async function addRoomMessage(
 
   const current = await ensureRoom(id);
   await Promise.all([
-    getRealtimeDb()
-      .ref(`rooms/${id}/messages/${message.id}`)
-      .set({ ...message, reactions: null }),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .collection("messages")
+      .doc(message.id)
+      .set(message),
     getFirestoreDb()
       .collection(roomsCollection)
       .doc(id)
@@ -749,15 +765,16 @@ export async function clearRoomTemporaryItems(roomId: string) {
     return attachRoomMessages(store, nextRoom);
   }
 
-  // Firebase: delete temp items + all notification messages (authorName === "Room")
-  const messagesSnap = await getRealtimeDb().ref(`rooms/${id}/messages`).get();
-  const notificationKeys: string[] = [];
-  messagesSnap.forEach((child) => {
-    const val = child.val() as Record<string, unknown>;
-    if (val.authorName === "Room" || !val.authorEmail) {
-      notificationKeys.push(child.key!);
-    }
-  });
+  // Firebase: delete temp items + all system notification messages (authorName === "Room")
+  const notificationSnap = await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .collection("messages")
+    .where("authorName", "==", "Room")
+    .get();
+
+  const notifBatch = getFirestoreDb().batch();
+  notificationSnap.docs.forEach((doc) => notifBatch.delete(doc.ref));
 
   await Promise.all([
     getRealtimeDb().ref(`rooms/${id}/temporaryItems`).remove(),
@@ -765,9 +782,7 @@ export async function clearRoomTemporaryItems(roomId: string) {
       .collection(roomsCollection)
       .doc(id)
       .update({ temporaryItemsRevision: FieldValue.increment(1) }),
-    ...notificationKeys.map((key) =>
-      getRealtimeDb().ref(`rooms/${id}/messages/${key}`).remove()
-    ),
+    notifBatch.commit(),
   ]);
 
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
@@ -844,24 +859,25 @@ export async function addRoomMessageReaction(
     return reactionResult;
   }
 
-  const msgSnapshot = await getRealtimeDb()
-    .ref(`rooms/${id}/messages/${payload.messageId}`)
+  const msgDoc = await getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .collection("messages")
+    .doc(payload.messageId)
     .get();
 
-  if (!msgSnapshot.exists()) throw new Error("Message was not found.");
+  if (!msgDoc.exists) throw new Error("Message was not found.");
 
-  const val = msgSnapshot.val() as Record<string, unknown>;
-  const message = roomMessageSchema.parse({
-    authorEmail: null,
-    ...val,
-    reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
-  });
+  const message = roomMessageSchema.parse({ authorEmail: null, ...msgDoc.data() });
   const nextMessage = upsertMessageReaction(message, payload, actor, now);
 
   await Promise.all([
-    getRealtimeDb()
-      .ref(`rooms/${id}/messages/${payload.messageId}/reactions`)
-      .set(reactionsToRecord(nextMessage.reactions)),
+    getFirestoreDb()
+      .collection(roomsCollection)
+      .doc(id)
+      .collection("messages")
+      .doc(payload.messageId)
+      .update({ reactions: nextMessage.reactions }),
     getFirestoreDb()
       .collection(roomsCollection)
       .doc(id)
@@ -1005,7 +1021,7 @@ export async function clearRoomMessages(roomId: string, actor: RoomActor) {
   }
 
   await Promise.all([
-    getRealtimeDb().ref(`rooms/${id}/messages`).remove(),
+    deleteMessagesCollection(id),
     getFirestoreDb()
       .collection(roomsCollection)
       .doc(id)
@@ -1333,35 +1349,33 @@ export async function subscribeToRoomStream(
     });
   cleanups.push(unsubFirestore);
 
-  // RTDB: real-time messages and media — wrapped in try-catch so RTDB quota exhaustion
-  // or unavailability does not kill Firestore updates or presence heartbeats.
+  // Firestore: real-time messages listener — runs independently of RTDB
+  const connectionTime = new Date().toISOString();
+  const unsubMessages = getFirestoreDb()
+    .collection(roomsCollection)
+    .doc(id)
+    .collection("messages")
+    .where("createdAt", ">", connectionTime)
+    .orderBy("createdAt", "asc")
+    .onSnapshot(
+      (snap) => {
+        snap.docChanges().forEach((change) => {
+          if (change.type === "added") {
+            try {
+              const message = roomMessageSchema.parse({ authorEmail: null, ...change.doc.data() });
+              onEvent({ type: "message", message });
+            } catch { /* skip malformed */ }
+          }
+        });
+      },
+      (err) => { console.warn("[room-store] Firestore messages listener error:", err.message); }
+    );
+  cleanups.push(unsubMessages);
+
+  // RTDB: real-time temporary items (emoji/media) — wrapped in try-catch so RTDB quota
+  // exhaustion or unavailability does not kill Firestore updates or presence heartbeats.
   try {
     const rtdb = getRealtimeDb();
-
-    const connectionTime = new Date().toISOString();
-    const messagesRef = rtdb
-      .ref(`rooms/${id}/messages`)
-      .orderByChild("createdAt")
-      .startAfter(connectionTime);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const messageHandler: any = messagesRef.on(
-      "child_added",
-      (snap: { val(): unknown }) => {
-        if (!snap) return;
-        const val = snap.val() as Record<string, unknown>;
-        try {
-          const message = roomMessageSchema.parse({
-            authorEmail: null,
-            ...val,
-            reactions: reactionsFromRecord(val.reactions as Record<string, unknown> | null | undefined),
-          });
-          onEvent({ type: "message", message });
-        } catch { /* skip malformed */ }
-      },
-      (err: Error) => { console.warn("[room-store] RTDB messages listener error (presence still active):", err.message); }
-    );
-    cleanups.push(() => messagesRef.off("child_added", messageHandler));
 
     const tempRef = rtdb.ref(`rooms/${id}/temporaryItems`);
     let tempFirstCall = true;
@@ -1415,9 +1429,9 @@ export async function subscribeToRoomStream(
     );
     cleanups.push(() => tempRef.off("value", tempHandler));
   } catch (rtdbError) {
-    // RTDB unavailable (quota exceeded, misconfigured, etc.) — real-time media and new
-    // message push are degraded but room state and presence still work via Firestore + SSE.
-    console.warn("[room-store] RTDB unavailable, skipping real-time media/message listeners:", rtdbError);
+    // RTDB unavailable (quota exceeded, misconfigured, etc.) — emoji/media temp items are
+    // degraded but messages, room state, and presence still work via Firestore + SSE.
+    console.warn("[room-store] RTDB unavailable, skipping real-time temp items listener:", rtdbError);
   }
 
   const cleanup = () => cleanups.forEach((fn) => fn());

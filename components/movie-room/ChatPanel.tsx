@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
-import type { ChangeEvent, FormEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
+import type { ChangeEvent, CSSProperties, FormEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
 import { GiphyFetch } from "@giphy/js-fetch-api";
 import { Grid } from "@giphy/react-components";
 import type { IGif } from "@giphy/js-types";
@@ -201,6 +201,13 @@ export function ChatPanel({
     }
   }, [pendingCursor]);
 
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function selectEmojiSuggestion(emoji: string) {
     const cursor = chatInputRef.current?.selectionStart ?? chatInput.length;
     const before = chatInput.slice(0, emojiQueryStart);
@@ -263,6 +270,7 @@ export function ChatPanel({
   const [settingsError, setSettingsError] = useState("");
   const [removingChatBg, setRemovingChatBg] = useState<string | null>(null);
   const longPressTimer = useRef<number | null>(null);
+  const longPressStartPos = useRef<{ x: number; y: number } | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const chatItems: ChatItem[] = [
     ...messages.map((message) => ({ kind: "text" as const, message })),
@@ -292,6 +300,7 @@ export function ChatPanel({
       longPressTimer.current = null;
     }
     pendingLongPressRef.current = null;
+    longPressStartPos.current = null;
   }
 
   function openReactionMenu(messageId: string, rect: DOMRect) {
@@ -308,12 +317,22 @@ export function ChatPanel({
     if (event.pointerType === "mouse") return;
     cancelLongPress();
     const rect = event.currentTarget.getBoundingClientRect();
+    longPressStartPos.current = { x: event.clientX, y: event.clientY };
     pendingLongPressRef.current = { id: messageId, rect };
     longPressTimer.current = window.setTimeout(() => {
       if (pendingLongPressRef.current) {
         openReactionMenu(pendingLongPressRef.current.id, pendingLongPressRef.current.rect);
       }
     }, 520);
+  }
+
+  function handleLongPressMove(event: PointerEvent<HTMLDivElement>) {
+    if (!longPressStartPos.current || !longPressTimer.current) return;
+    const dx = event.clientX - longPressStartPos.current.x;
+    const dy = event.clientY - longPressStartPos.current.y;
+    if (Math.sqrt(dx * dx + dy * dy) > 10) {
+      cancelLongPress();
+    }
   }
 
   function closeReactionMenu() {
@@ -635,13 +654,13 @@ export function ChatPanel({
                     className={cn("relative max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}
                     onPointerDown={(event) => startLongPress(message.id, event)}
                     onPointerUp={cancelLongPress}
-                    onPointerLeave={cancelLongPress}
                     onPointerCancel={cancelLongPress}
+                    onPointerMove={handleLongPressMove}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       openReactionMenu(message.id, event.currentTarget.getBoundingClientRect());
                     }}
-                    style={{ touchAction: "manipulation" }}
+                    style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
                   >
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <span className="truncate text-xs font-bold">{message.authorName}</span>
@@ -756,13 +775,13 @@ export function ChatPanel({
                   )}
                   onPointerDown={(event) => startLongPress(message.id, event)}
                   onPointerUp={cancelLongPress}
-                  onPointerLeave={cancelLongPress}
                   onPointerCancel={cancelLongPress}
+                  onPointerMove={handleLongPressMove}
                   onContextMenu={(event) => {
                     event.preventDefault();
                     openReactionMenu(message.id, event.currentTarget.getBoundingClientRect());
                   }}
-                  style={{ touchAction: "manipulation" }}
+                  style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
                 >
                   <div className="mb-1 flex items-center justify-between gap-3">
                     <span className="truncate text-xs font-bold">{message.authorName}</span>
@@ -933,15 +952,17 @@ export function ChatPanel({
             onSendMessage(e);
           }}
         >
-          <button className={iconButtonClass} title="More emojis" type="button" onClick={() => {
-            if (!emojiOpen && bottomBarRef.current) {
-              const r = bottomBarRef.current.getBoundingClientRect();
-              setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
-            }
-            onEmojiOpenChange(!emojiOpen);
-          }}>
-            <Plus size={16} />
-          </button>
+          <div className="hidden sm:contents">
+            <button className={iconButtonClass} title="More emojis" type="button" onClick={() => {
+              if (!emojiOpen && bottomBarRef.current) {
+                const r = bottomBarRef.current.getBoundingClientRect();
+                setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
+              }
+              onEmojiOpenChange(!emojiOpen);
+            }}>
+              <Plus size={16} />
+            </button>
+          </div>
           <input
             ref={mediaInputRef}
             className="hidden"

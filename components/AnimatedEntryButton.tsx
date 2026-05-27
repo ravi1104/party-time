@@ -1,15 +1,17 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from "react";
 
-interface Props {
+export interface AnimatedEntryButtonProps {
   children: ReactNode;
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
-  onClick?: () => void;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
   full?: boolean;
   className?: string;
   asSpan?: boolean;
+  title?: string;
+  "aria-label"?: string;
 }
 
 function Arrow({ pos }: { pos: "left" | "right" }) {
@@ -32,7 +34,8 @@ export function AnimatedEntryButton({
   full,
   className,
   asSpan,
-}: Props) {
+  ...buttonProps
+}: AnimatedEntryButtonProps & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children" | "type" | "disabled" | "onClick">) {
   const cls = ["aeb", full ? "aeb-full" : "", className ?? ""].filter(Boolean).join(" ");
 
   const inner = (
@@ -49,7 +52,7 @@ export function AnimatedEntryButton({
   }
 
   return (
-    <button className={cls} type={type} disabled={disabled} onClick={onClick}>
+    <button className={cls} type={type} disabled={disabled} onClick={onClick} {...buttonProps}>
       {inner}
     </button>
   );
