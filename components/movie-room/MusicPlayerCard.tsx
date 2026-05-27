@@ -81,6 +81,15 @@ export function MusicPlayerCard({
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
   const accent = getSwatchColor(theme.swatch);
 
+  const ctrlBtn = cn(
+    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50",
+    theme.softButton
+  );
+  const ctrlBtnPlay = cn(
+    "inline-flex h-12 w-12 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50",
+    theme.softButton
+  );
+
   return (
     <>
     {isNightLight && typeof document !== "undefined" && createPortal(
@@ -108,44 +117,44 @@ export function MusicPlayerCard({
         </div>
 
         {/* Playback controls */}
-        <div className="order-3 flex shrink-0 items-center gap-1.5">
+        <div className="order-3 flex shrink-0 items-center gap-2">
           <button
             type="button"
-            className={cn("inline-flex h-9 w-9 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={ctrlBtn}
             onClick={onSkipPrev}
             disabled={!canControl || !hasMedia}
             title="Previous track"
           >
-            <SkipBack size={22} />
+            <SkipBack size={16} />
           </button>
 
           <button
             type="button"
-            className={cn("inline-flex h-10 w-10 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={ctrlBtnPlay}
             onClick={hasMedia ? onPlayPause : canLoadAndPlay ? onLoadAndPlay : undefined}
             disabled={!hasMedia && !canLoadAndPlay}
             title={hasMedia ? (isPlaying ? "Pause" : "Play") : canLoadAndPlay ? "Load & play" : "No track"}
           >
-            {isPlaying && hasMedia ? <Pause size={24} /> : <Play size={24} />}
+            {isPlaying && hasMedia ? <Pause size={20} /> : <Play size={20} />}
           </button>
 
           <button
             type="button"
-            className={cn("inline-flex h-9 w-9 min-h-0 p-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40", theme.softButton)}
+            className={ctrlBtn}
             onClick={onSkipNext}
             disabled={!canControl || !hasMedia}
             title="Next track"
           >
-            <SkipForward size={22} />
+            <SkipForward size={16} />
           </button>
 
           <button
             type="button"
-            className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border transition", theme.softButton, isNightLight && "border-yellow-400 text-yellow-400")}
+            className={cn(ctrlBtn, isNightLight && "border-yellow-400 text-yellow-400")}
             onClick={handleNightLight}
             title="Night light — click screen to wake"
           >
-            <Moon size={22} />
+            <Moon size={16} />
           </button>
         </div>
 
