@@ -356,7 +356,7 @@ export function ChatPanel({
 
   return (
     <aside
-      className={cn("relative order-2 flex h-[60svh] max-h-[60svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none", panelClass)}
+      className={cn("relative order-2 flex h-[80svh] max-h-[80svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none", panelClass)}
       style={room.activeChatBackgroundUrl ? {
         backgroundImage: `url("${room.activeChatBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -737,8 +737,15 @@ export function ChatPanel({
 
                   </div>
                   {mine ? (
-                    <div className={cn("flex items-center gap-1 text-[11px]", theme.textMuted)}>
-                      <Check size={12} />
+                    <div className={cn("flex items-center", theme.textMuted)}>
+                      {message.deliveryStatus === "preparing" || message.deliveryStatus === "sending" ? (
+                        <Check size={13} />
+                      ) : (
+                        <>
+                          <Check size={13} />
+                          <Check size={13} className="-ml-1.5" />
+                        </>
+                      )}
                     </div>
                   ) : null}
                 </div>
@@ -847,19 +854,13 @@ export function ChatPanel({
 
                 </div>
                 {mine && "deliveryStatus" in message ? (
-                  <div className={cn("flex items-center gap-1 text-[11px]", theme.textMuted)}>
-                    {message.deliveryStatus === "sending" ? (
-                      <>
-                        <Loader2 className="animate-spin" size={12} />
-                        Sending
-                      </>
-                    ) : (
-                      "Not sent"
-                    )}
+                  <div className={cn("flex items-center", theme.textMuted)}>
+                    <Check size={13} />
                   </div>
                 ) : mine ? (
-                  <div className={cn("flex", theme.textMuted)}>
+                  <div className={cn("flex items-center", theme.textMuted)}>
                     <Check size={13} />
+                    <Check size={13} className="-ml-1.5" />
                   </div>
                 ) : null}
               </div>

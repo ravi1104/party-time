@@ -2570,7 +2570,7 @@ h3 {
 .vol-icon {
   display: inline-block;
   margin-right: 10px;
-  color: var(--slider-bg);
+  color: var(--level-color);
   width: 20px;
   height: 20px;
   flex-shrink: 0;
@@ -2578,7 +2578,7 @@ h3 {
 }
 
 .vol-icon:hover {
-  color: var(--level-color);
+  color: var(--slider-bg);
 }
 
 .vol-level {

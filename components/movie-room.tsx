@@ -247,7 +247,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [, setPlayerReady] = useState(false);
-  const [localVolume, setLocalVolume] = useState(initialRoom.volume);
+  const [localVolume, setLocalVolume] = useState(() => {
+    try {
+      const stored = localStorage.getItem("party-time:volume");
+      if (stored !== null) {
+        const parsed = Number(stored);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) return parsed;
+      }
+    } catch {}
+    return initialRoom.volume;
+  });
   const localVolumeRef = useRef(localVolume);
   localVolumeRef.current = localVolume;
   const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
@@ -552,7 +561,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     } else if (chatShouldStickRef.current) {
       scrollElement.scrollTop = scrollElement.scrollHeight;
     }
-  }, [chatMessages.length, pendingChatMessages.length, localNotices.length]);
+  }, [chatMessages.length, pendingChatMessages.length, localNotices.length, pendingMediaMessages.length]);
 
   useEffect(() => {
     if (!room.playlists.length) {
@@ -2097,6 +2106,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onLoadLink={handleLoadLink}
             onLocalVolumeChange={(nextVolume) => {
               setLocalVolume(nextVolume);
+              try { localStorage.setItem("party-time:volume", String(nextVolume)); } catch {}
 
               try {
                 playerRef.current?.setVolume(nextVolume);

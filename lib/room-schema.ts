@@ -93,7 +93,7 @@ export const roomDetailsSchema = z.object({
   youtubeVideoId: z.string(),
   isPlaying: z.boolean(),
   positionSeconds: z.number().finite().nonnegative(),
-  volume: z.number().finite().min(0).max(100).default(78),
+  volume: z.number().finite().min(0).max(100).default(70),
   playlists: z.array(roomPlaylistSchema).max(24).default([]),
   youtubeHistory: z.array(roomHistoryItemSchema).max(60).default([]),
   activePlaylistId: z.string().nullable().default(null),
