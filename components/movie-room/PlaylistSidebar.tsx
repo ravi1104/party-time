@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ListMusic, Loader2, Play, Radio, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ListMusic, Loader2, Play, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
 import { DropdownMenu } from "./DropdownMenu";
@@ -32,6 +32,8 @@ interface PlaylistSidebarProps {
   onDeletePlaylist: (playlistId: string) => void;
   onDeletePlaylistTrack: (playlistId: string, trackId: string) => void;
   onPlayHistoryItem: (item: RoomHistoryItem) => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export function PlaylistSidebar({
@@ -55,6 +57,8 @@ export function PlaylistSidebar({
   onDeletePlaylist,
   onDeletePlaylistTrack,
   onPlayHistoryItem,
+  collapsed = false,
+  onToggleCollapse,
 }: PlaylistSidebarProps) {
   const [activeTab, setActiveTab] = useState<"playlists" | "history">("playlists");
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -90,6 +94,22 @@ export function PlaylistSidebar({
   };
   const accentColor = swatchColorMap[theme.swatch] ?? "#67e8f9";
   const isLightTheme = theme.page.includes("text-slate-950");
+
+  if (collapsed) {
+    return (
+      <aside className={cn("relative order-3 min-h-0 overflow-hidden lg:order-1 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
+        <button
+          className={compactIconButtonClass}
+          onClick={onToggleCollapse}
+          title="Expand playlist"
+          type="button"
+        >
+          <ChevronRight size={14} />
+        </button>
+        <span className={cn("text-[10px] font-bold [writing-mode:vertical-rl] rotate-180", theme.textMuted)}>Playlist</span>
+      </aside>
+    );
+  }
 
   return (
     <aside className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
@@ -131,32 +151,42 @@ export function PlaylistSidebar({
           </div>
         </div>
       </DropdownMenu>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <div className="grid flex-1 grid-cols-2 gap-1.5">
+          <button
+            className={cn(
+              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
+              activeTab === "playlists" ? theme.button : theme.softButton
+            )}
+            type="button"
+            onClick={() => setActiveTab("playlists")}
+            aria-pressed={activeTab === "playlists"}
+          >
+            <ListMusic size={14} />
+            Playlist
+            <span className="rounded-sm border border-current/20 px-1 py-0.5 text-[10px] leading-none">{playlistCount}</span>
+          </button>
+          <button
+            className={cn(
+              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
+              activeTab === "history" ? theme.button : theme.softButton
+            )}
+            type="button"
+            onClick={() => setActiveTab("history")}
+            aria-pressed={activeTab === "history"}
+          >
+            <Radio size={14} />
+            History
+            <span className="rounded-sm border border-current/20 px-1 py-0.5 text-[10px] leading-none">{historyCount}</span>
+          </button>
+        </div>
         <button
-          className={cn(
-            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
-            activeTab === "playlists" ? theme.button : theme.softButton
-          )}
+          className={cn(compactIconButtonClass, "hidden lg:inline-flex")}
+          onClick={onToggleCollapse}
+          title="Collapse playlist"
           type="button"
-          onClick={() => setActiveTab("playlists")}
-          aria-pressed={activeTab === "playlists"}
         >
-          <ListMusic size={14} />
-          Playlist
-          <span className="rounded-sm border border-current/20 px-1 py-0.5 text-[10px] leading-none">{playlistCount}</span>
-        </button>
-        <button
-          className={cn(
-            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
-            activeTab === "history" ? theme.button : theme.softButton
-          )}
-          type="button"
-          onClick={() => setActiveTab("history")}
-          aria-pressed={activeTab === "history"}
-        >
-          <Radio size={14} />
-          History
-          <span className="rounded-sm border border-current/20 px-1 py-0.5 text-[10px] leading-none">{historyCount}</span>
+          <ChevronLeft size={14} />
         </button>
       </div>
 

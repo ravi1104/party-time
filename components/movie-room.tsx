@@ -246,6 +246,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [playlistCollapsed, setPlaylistCollapsed] = useState(false);
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -2066,7 +2068,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           </div>
         ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-2 sm:gap-3 lg:grid-cols-[1.5fr_3fr_1.5fr]">
+        <div className={cn(
+          "grid min-h-0 flex-1 gap-2 sm:gap-3",
+          playlistCollapsed && chatCollapsed ? "lg:grid-cols-[40px_1fr_40px]" :
+          playlistCollapsed ? "lg:grid-cols-[40px_1fr_25%]" :
+          chatCollapsed ? "lg:grid-cols-[25%_1fr_40px]" :
+          "lg:grid-cols-[1.5fr_3fr_1.5fr]"
+        )}>
           <PlaylistSidebar
             room={room}
             theme={theme}
@@ -2088,6 +2096,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onDeletePlaylist={deletePlaylist}
             onDeletePlaylistTrack={deletePlaylistTrack}
             onPlayHistoryItem={playHistoryItem}
+            collapsed={playlistCollapsed}
+            onToggleCollapse={() => setPlaylistCollapsed(c => !c)}
           />
 
           <PlayerPanel
@@ -2175,6 +2185,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             typingUsers={typingUsers}
             onTypingStart={handleTypingStart}
             onTypingStop={handleTypingStop}
+            collapsed={chatCollapsed}
+            onToggleCollapse={() => setChatCollapsed(c => !c)}
           />
         </div>
       </div>

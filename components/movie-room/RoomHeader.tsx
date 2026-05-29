@@ -5,7 +5,7 @@ import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
+import { Check, Copy, Dices, Gamepad2, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, getSwatchColor, type MovieRoomTheme, roomThemes } from "./theme";
@@ -394,6 +394,22 @@ export function RoomHeader({
               {codeCopied ? <Check size={16} /> : <Copy size={16} />}
             </button>
             <button
+              className={iconButtonClass}
+              title="Game 1"
+              type="button"
+              onClick={() => {}}
+            >
+              <Gamepad2 size={16} />
+            </button>
+            <button
+              className={iconButtonClass}
+              title="Game 2"
+              type="button"
+              onClick={() => {}}
+            >
+              <Dices size={16} />
+            </button>
+            <button
               ref={settingsButtonRef}
               className={iconButtonClass}
               title="Room settings"
@@ -443,6 +459,22 @@ export function RoomHeader({
             >
               {codeCopied ? <Check size={15} /> : <Copy size={15} />}
               <span className="truncate">Copy code</span>
+            </button>
+            <button
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Gamepad2 size={15} />
+              <span className="truncate">Game 1</span>
+            </button>
+            <button
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Dices size={15} />
+              <span className="truncate">Game 2</span>
             </button>
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"

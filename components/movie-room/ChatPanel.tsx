@@ -8,7 +8,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, KeyboardEvent, PointerEvent
 import { GiphyFetch } from "@giphy/js-fetch-api";
 import { Grid } from "@giphy/react-components";
 import type { IGif } from "@giphy/js-types";
-import { Check, FileText, ImagePlus, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage, TypingUser } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -124,6 +124,8 @@ interface ChatPanelProps {
   onChatBackgroundRemove: (url: string) => void;
   onProfileSave: (displayName: string | null, decoratorEmoji: string | null) => Promise<void>;
   onAvatarUpload: (file: File) => Promise<void>;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export function ChatPanel({
@@ -168,6 +170,8 @@ export function ChatPanel({
   onChatBackgroundRemove,
   onProfileSave,
   onAvatarUpload,
+  collapsed = false,
+  onToggleCollapse,
 }: ChatPanelProps) {
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [reactionMenuPos, setReactionMenuPos] = useState({ top: 0, left: 0 });
@@ -354,6 +358,22 @@ export function ChatPanel({
     return reactionOptions.find((option) => option.label === item.label)?.emoji ?? item.emoji;
   }
 
+  if (collapsed) {
+    return (
+      <aside className={cn("relative order-2 min-h-0 overflow-hidden lg:order-3 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
+        <button
+          className={cn(iconButtonClass)}
+          onClick={onToggleCollapse}
+          title="Expand chat"
+          type="button"
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <span className={cn("text-[10px] font-bold [writing-mode:vertical-rl]", theme.textMuted)}>Chat</span>
+      </aside>
+    );
+  }
+
   return (
     <aside
       className={cn("relative order-2 flex h-[80svh] max-h-[80svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none", panelClass)}
@@ -372,6 +392,14 @@ export function ChatPanel({
           </p>
         </div>
         <div className="relative flex items-center gap-1">
+          <button
+            className={cn(iconButtonClass, "hidden lg:inline-flex")}
+            onClick={onToggleCollapse}
+            title="Collapse chat"
+            type="button"
+          >
+            <ChevronRight size={16} />
+          </button>
           <button
             ref={settingsButtonRef}
             className={cn(iconButtonClass, chatSettingsOpen ? theme.button : "")}
