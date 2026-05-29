@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo, type FormEvent, type RefObject } from "react";
+import dynamic from "next/dynamic";
 import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
+import type { DrawingGameProps } from "@/components/game/DrawingGame";
+
+const DrawingGame = dynamic(
+  () => import("@/components/game/DrawingGame").then((m) => m.DrawingGame),
+  { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
+);
 import type { RoomDetails } from "@/lib/room-schema";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
@@ -39,6 +46,8 @@ interface PlayerPanelProps {
   youtubeSearchLoading: boolean;
   onYoutubeSearchOpenChange: (value: boolean) => void;
   onYoutubeSearchSelect: (result: YouTubeSearchResult) => void;
+  gameMode?: boolean;
+  drawingGameProps?: DrawingGameProps;
 }
 
 export interface YouTubeSearchResult {
@@ -88,6 +97,8 @@ export function PlayerPanel({
   youtubeSearchLoading,
   onYoutubeSearchOpenChange,
   onYoutubeSearchSelect,
+  gameMode = false,
+  drawingGameProps,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
@@ -114,6 +125,14 @@ export function PlayerPanel({
 
     return Array.from(map.values());
   }, [onlineUsers]);
+
+  if (gameMode && drawingGameProps) {
+    return (
+      <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>
+        <DrawingGame {...drawingGameProps} />
+      </div>
+    );
+  }
 
   return (
     <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>

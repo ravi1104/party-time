@@ -1,0 +1,258 @@
+const { createServer } = require("http");
+const { parse } = require("url");
+const next = require("next");
+const { Server } = require("socket.io");
+
+const dev = process.env.NODE_ENV !== "production";
+const port = parseInt(process.env.PORT ?? "3000", 10);
+
+const app = next({ dev });
+const handle = app.getRequestHandler();
+
+const gameRooms = new Map();
+
+function getRoom(roomId) {
+  if (!gameRooms.has(roomId)) {
+    gameRooms.set(roomId, {
+      players: [],
+      word: null,
+      drawerIndex: 0,
+      turnTimeout: null,
+      stopTimeout: null,
+      gameRunning: false,
+      playerGuessedRightWord: [],
+      roundsCompleted: 0,
+      turnDuration: 60,   // seconds — overridden by request-start settings
+      totalRounds: 2,
+    });
+  }
+  return gameRooms.get(roomId);
+}
+
+app.prepare().then(() => {
+  const httpServer = createServer(async (req, res) => {
+    if (req.url?.startsWith("/socket.io")) return;
+    const parsedUrl = parse(req.url, true);
+    await handle(req, res, parsedUrl);
+  });
+
+  const io = new Server(httpServer, {
+    cors: { origin: "*" },
+    pingTimeout: 60000,
+  });
+
+  const gameNsp = io.of("/game");
+
+  gameNsp.on("connection", (socket) => {
+    let joinedRoom = null;
+
+    socket.on("join-room", ({ roomId, username, avatar }) => {
+      joinedRoom = roomId;
+      socket.join(roomId);
+      const room = getRoom(roomId);
+
+      if (room.stopTimeout) { clearTimeout(room.stopTimeout); room.stopTimeout = null; }
+
+      if (!room.players.some((p) => p.id === socket.id)) {
+        room.players.push({ id: socket.id, name: username, points: 0, avatar: avatar ?? "" });
+      }
+
+      gameNsp.to(roomId).emit("updated-players", room.players);
+
+      if (room.gameRunning) {
+        socket.emit("game-already-started", {});
+        socket.emit("round-info", { current: room.roundsCompleted + 1, total: room.totalRounds });
+      } else if (room.players.length >= 2) {
+        // Auto-start only if nobody has customised settings yet
+        // (waits for explicit request-start so settings UI can be shown)
+        socket.emit("game-state", { gameStarted: false });
+        gameNsp.to(roomId).emit("updated-players", room.players);
+      } else {
+        socket.emit("game-state", { gameStarted: false });
+      }
+    });
+
+    // Called when a player clicks "Start Game" — carries chosen settings
+    socket.on("request-start", ({ roomId, duration, rounds }) => {
+      const room = gameRooms.get(roomId);
+      if (!room || room.gameRunning || room.players.length < 2) return;
+      if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
+      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+      startGame(roomId);
+    });
+
+    // Manual stop — shows results
+    socket.on("stop-game", ({ roomId }) => {
+      const room = gameRooms.get(roomId);
+      if (!room || !room.gameRunning) return;
+      endGame(roomId);
+    });
+
+    // Reset and play again with (optionally) new settings
+    socket.on("play-again", ({ roomId, duration, rounds }) => {
+      const room = gameRooms.get(roomId);
+      if (!room || room.gameRunning) return;
+      if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
+      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+      room.players.forEach((p) => { p.points = 0; });
+      gameNsp.to(roomId).emit("updated-players", room.players);
+      // Don't auto-start — let the settings UI show again
+      gameNsp.to(roomId).emit("game-ready", {
+        turnDuration: room.turnDuration,
+        totalRounds: room.totalRounds,
+      });
+    });
+
+    socket.on("sending", ({ roomId, data }) => {
+      socket.to(roomId).emit("receiving", data);
+    });
+
+    socket.on("sending-chat", ({ roomId, inputMessage }) => {
+      if (!roomId || !inputMessage) return;
+      const room = getRoom(roomId);
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      let rightGuess = false;
+
+      if (room.word && inputMessage.toLowerCase() === room.word.toLowerCase()) {
+        rightGuess = true;
+        if (idx > -1) room.players[idx].points += 100;
+      }
+
+      gameNsp.to(roomId).emit("recieve-chat", {
+        msg: inputMessage,
+        player: idx > -1 ? room.players[idx] : null,
+        rightGuess,
+        players: room.players,
+      });
+
+      if (rightGuess && idx > -1 && !room.playerGuessedRightWord.includes(socket.id)) {
+        room.playerGuessedRightWord.push(socket.id);
+        const nonDrawers = room.players.length - 1;
+        if (nonDrawers > 0 && room.playerGuessedRightWord.length >= nonDrawers) {
+          gameNsp.to(roomId).emit("all-guessed-correct", {});
+          room.playerGuessedRightWord = [];
+          endTurn(roomId);
+        }
+      }
+    });
+
+    socket.on("word-select", ({ roomId, word }) => {
+      const room = getRoom(roomId);
+      if (!room) return;
+      room.word = word;
+      gameNsp.to(roomId).emit("word-len", word.length);
+      startDraw(roomId);
+    });
+
+    socket.on("disconnect", () => {
+      if (!joinedRoom) return;
+      const room = gameRooms.get(joinedRoom);
+      if (!room) return;
+
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx > -1) room.players.splice(idx, 1);
+      gameNsp.to(joinedRoom).emit("updated-players", room.players);
+
+      if (room.players.length === 0) {
+        if (room.turnTimeout) clearTimeout(room.turnTimeout);
+        if (room.stopTimeout) clearTimeout(room.stopTimeout);
+        gameRooms.delete(joinedRoom);
+        return;
+      }
+
+      if (room.players.length < 2 && room.gameRunning) {
+        if (room.stopTimeout) clearTimeout(room.stopTimeout);
+        room.stopTimeout = setTimeout(() => {
+          const r = gameRooms.get(joinedRoom);
+          if (r && r.players.length < 2 && r.gameRunning) stopGame(joinedRoom);
+          if (r) r.stopTimeout = null;
+        }, 1500);
+      }
+    });
+  });
+
+  function startGame(roomId) {
+    const room = getRoom(roomId);
+    room.gameRunning = true;
+    room.drawerIndex = 0;
+    room.roundsCompleted = 0;
+    room.word = null;
+    room.playerGuessedRightWord = [];
+    gameNsp.to(roomId).emit("game-start", {
+      turnDuration: room.turnDuration,
+      totalRounds: room.totalRounds,
+    });
+    gameNsp.to(roomId).emit("round-info", { current: 1, total: room.totalRounds });
+    startTurn(roomId);
+  }
+
+  function stopGame(roomId) {
+    const room = gameRooms.get(roomId);
+    if (!room) return;
+    room.gameRunning = false;
+    room.drawerIndex = 0;
+    room.word = null;
+    room.playerGuessedRightWord = [];
+    if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
+    gameNsp.to(roomId).emit("game-stop", {});
+  }
+
+  function endGame(roomId) {
+    const room = gameRooms.get(roomId);
+    if (!room) return;
+    room.gameRunning = false;
+    if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
+    const sorted = [...room.players].sort((a, b) => b.points - a.points);
+    gameNsp.to(roomId).emit("game-end", { players: sorted });
+  }
+
+  function startTurn(roomId) {
+    const room = getRoom(roomId);
+    if (!room || room.players.length === 0) return;
+    if (room.drawerIndex >= room.players.length) room.drawerIndex = 0;
+    room.word = null;
+    room.playerGuessedRightWord = [];
+    gameNsp.to(roomId).emit("start-turn", room.players[room.drawerIndex]);
+  }
+
+  function startDraw(roomId) {
+    const room = getRoom(roomId);
+    if (!room || room.players.length === 0) return;
+    gameNsp.to(roomId).emit("start-draw", room.players[room.drawerIndex]);
+    if (room.turnTimeout) clearTimeout(room.turnTimeout);
+    room.turnTimeout = setTimeout(() => endTurn(roomId), room.turnDuration * 1000);
+  }
+
+  function endTurn(roomId) {
+    const room = gameRooms.get(roomId);
+    if (!room || room.players.length === 0) return;
+
+    gameNsp.to(roomId).emit("end-turn", room.players[room.drawerIndex]);
+    room.playerGuessedRightWord = [];
+    if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
+
+    room.drawerIndex++;
+    if (room.drawerIndex >= room.players.length) {
+      room.drawerIndex = 0;
+      room.roundsCompleted++;
+
+      if (room.roundsCompleted >= room.totalRounds) {
+        endGame(roomId);
+        return;
+      }
+
+      gameNsp.to(roomId).emit("round-info", {
+        current: room.roundsCompleted + 1,
+        total: room.totalRounds,
+      });
+    }
+
+    startTurn(roomId);
+  }
+
+  httpServer
+    .once("error", (err) => { console.error(err); process.exit(1); })
+    .listen(port, () => {
+      console.log(`> Ready on http://localhost:${port}`);
+    });
+});

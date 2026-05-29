@@ -3,6 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
+import { useDrawingGame } from "@/hooks/useDrawingGame";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
@@ -248,6 +249,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [saving, setSaving] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [playlistCollapsed, setPlaylistCollapsed] = useState(false);
+  const [gameMode, setGameMode] = useState(false);
+  const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
+  const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: gameMode });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -2031,6 +2035,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onBackgroundRemove={handleBackgroundRemove}
           onApproveRequest={handleApproveRequest}
           onRejectRequest={handleRejectRequest}
+          onGameClick={() => setGameMode((g) => !g)}
         />
 
         {cookiePromptOpen ? (
@@ -2141,6 +2146,34 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               setLinkInput(result.url);
               setYoutubeSearchOpen(false);
             }}
+            gameMode={gameMode}
+            drawingGameProps={gameMode ? {
+              theme,
+              connected: game.connected,
+              players: game.players,
+              gameStarted: game.gameStarted,
+              gameEnded: game.gameEnded,
+              finalPlayers: game.finalPlayers,
+              currentRound: game.currentRound,
+              totalRounds: game.totalRounds,
+              turnDuration: game.turnDuration,
+              currentUserDrawing: game.currentUserDrawing,
+              playerDrawing: game.playerDrawing,
+              showWords: game.showWords,
+              wordChoices: game.wordChoices,
+              selectedWord: game.selectedWord,
+              wordLen: game.wordLen,
+              timeLeft: game.timeLeft,
+              showClock: game.showClock,
+              clearCanvasSignal: game.clearCanvasSignal,
+              setReceiveHandler: game.setReceiveHandler,
+              onEmitDraw: game.emitDraw,
+              onWordSelect: game.handleWordSelect,
+              onRequestStart: game.requestStart,
+              onStopGame: game.stopGame,
+              onPlayAgain: game.playAgain,
+              onExit: () => setGameMode(false),
+            } : undefined}
           />
 
           <ChatPanel
@@ -2187,6 +2220,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onTypingStop={handleTypingStop}
             collapsed={chatCollapsed}
             onToggleCollapse={() => setChatCollapsed(c => !c)}
+            gameMode={gameMode}
+            gameChatMessages={game.gameChatMessages}
+            onSendGameGuess={game.sendGuess}
+            isDrawingInGame={game.currentUserDrawing}
+            guessedWordInGame={game.guessedWord}
+            isGameStarted={game.gameStarted}
+            showWordsInGame={game.showWords}
           />
         </div>
       </div>

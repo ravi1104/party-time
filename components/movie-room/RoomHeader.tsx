@@ -5,7 +5,7 @@ import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, Dices, Gamepad2, ListMusic, Loader2, LogOut, MoreHorizontal, Plus, Save, Settings, Upload, X } from "lucide-react";
+import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Plus, Save, Settings, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import { buttonColors, cn, getSwatchColor, type MovieRoomTheme, roomThemes } from "./theme";
@@ -20,6 +20,7 @@ interface RoomHeaderProps {
   settingsOpen: boolean;
   saving: boolean;
   isOwner?: boolean;
+  onGameClick?: () => void;
   onRoomNameDraftChange: (value: string) => void;
   onSettingsOpenChange: (value: boolean) => void;
   onRoomNameSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -299,6 +300,7 @@ export function RoomHeader({
   settingsOpen,
   saving,
   isOwner = true,
+  onGameClick,
   onRoomNameDraftChange,
   onSettingsOpenChange,
   onRoomNameSubmit,
@@ -395,20 +397,20 @@ export function RoomHeader({
             </button>
             <button
               className={iconButtonClass}
-              title="Game 1"
+              title="Drawing game"
               type="button"
-              onClick={() => {}}
+              onClick={onGameClick}
             >
-              <Gamepad2 size={16} />
+              <Paintbrush size={16} />
             </button>
-            <button
+            {/* <button
               className={iconButtonClass}
               title="Game 2"
               type="button"
               onClick={() => {}}
             >
               <Dices size={16} />
-            </button>
+            </button> */}
             <button
               ref={settingsButtonRef}
               className={iconButtonClass}
@@ -463,10 +465,10 @@ export function RoomHeader({
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
               type="button"
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={() => { setMobileMenuOpen(false); onGameClick?.(); }}
             >
-              <Gamepad2 size={15} />
-              <span className="truncate">Game 1</span>
+              <Paintbrush size={15} />
+              <span className="truncate">Drawing game</span>
             </button>
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"

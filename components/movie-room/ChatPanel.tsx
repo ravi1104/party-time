@@ -8,7 +8,8 @@ import type { ChangeEvent, CSSProperties, FormEvent, KeyboardEvent, PointerEvent
 import { GiphyFetch } from "@giphy/js-fetch-api";
 import { Grid } from "@giphy/react-components";
 import type { IGif } from "@giphy/js-types";
-import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paintbrush, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
+import type { GameChatMessage } from "@/hooks/useDrawingGame";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage, TypingUser } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -126,6 +127,14 @@ interface ChatPanelProps {
   onAvatarUpload: (file: File) => Promise<void>;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  // Game mode
+  gameMode?: boolean;
+  gameChatMessages?: GameChatMessage[];
+  onSendGameGuess?: (text: string) => void;
+  isDrawingInGame?: boolean;
+  guessedWordInGame?: boolean;
+  isGameStarted?: boolean;
+  showWordsInGame?: boolean;
 }
 
 export function ChatPanel({
@@ -172,6 +181,13 @@ export function ChatPanel({
   onAvatarUpload,
   collapsed = false,
   onToggleCollapse,
+  gameMode = false,
+  gameChatMessages = [],
+  onSendGameGuess,
+  isDrawingInGame = false,
+  guessedWordInGame = false,
+  isGameStarted = false,
+  showWordsInGame = false,
 }: ChatPanelProps) {
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [reactionMenuPos, setReactionMenuPos] = useState({ top: 0, left: 0 });
@@ -386,9 +402,22 @@ export function ChatPanel({
       {room.activeChatBackgroundUrl ? <div className="pointer-events-none absolute inset-0 z-0 bg-black/50" /> : null}
       <div className="relative z-10 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div>
-          <h2 className="text-lg font-bold">Chat</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold">Chat</h2>
+            {gameMode && (
+              <span className={cn("flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold", theme.chip)}>
+                <Paintbrush size={9} />
+                Game
+              </span>
+            )}
+          </div>
           <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
-            {chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
+            {gameMode
+              ? isDrawingInGame ? "Draw the word!"
+                : !isGameStarted ? "Waiting for players…"
+                : guessedWordInGame ? "You guessed it!"
+                : "Type your guess below"
+              : chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
           </p>
         </div>
         <div className="relative flex items-center gap-1">
@@ -900,6 +929,35 @@ export function ChatPanel({
             <p className="mt-3 text-sm font-semibold">Start the room chat</p>
           </div>
         )}
+        {gameChatMessages.length > 0 && (
+          <div className="mt-2 space-y-1">
+            {chatItems.length > 0 && (
+              <div className="flex items-center gap-2 py-1">
+                <div className="h-px flex-1 bg-white/10" />
+                <span className={cn("flex items-center gap-1 text-[10px] font-semibold", theme.textMuted)}>
+                  <Paintbrush size={9} /> Game
+                </span>
+                <div className="h-px flex-1 bg-white/10" />
+              </div>
+            )}
+            {gameChatMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={cn(
+                  "rounded-lg px-2.5 py-1.5 text-xs",
+                  msg.isRightGuess
+                    ? "bg-green-500/20 font-bold text-green-300"
+                    : "bg-white/5"
+                )}
+              >
+                {!msg.isRightGuess && (
+                  <span className={cn("mr-1 font-bold", theme.textMuted)}>{msg.sender}:</span>
+                )}
+                <span>{msg.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div ref={chatEndRef} />
       </div>
 
@@ -978,7 +1036,13 @@ export function ChatPanel({
           className="relative flex items-center gap-2 rounded-[25px] border border-white/10 bg-slate-950/40 backdrop-blur-sm px-3 py-2"
           onSubmit={(e) => {
             onTypingStop?.();
-            onSendMessage(e);
+            if (gameMode && onSendGameGuess) {
+              e.preventDefault();
+              const text = chatInput.trim();
+              if (text) { onSendGameGuess(text); onChatInputChange(""); }
+            } else {
+              onSendMessage(e);
+            }
           }}
         >
           <div className="hidden sm:contents">
@@ -1055,7 +1119,16 @@ export function ChatPanel({
                   if (file) onSendMedia(file);
                 }
               }}
-              placeholder="Message..."
+              placeholder={
+                gameMode
+                  ? isDrawingInGame ? "You're drawing…"
+                    : showWordsInGame ? "Choosing word…"
+                    : !isGameStarted ? "Waiting for game…"
+                    : guessedWordInGame ? "You guessed it ✓"
+                    : "Type your guess…"
+                  : "Message..."
+              }
+              disabled={gameMode && (isDrawingInGame || showWordsInGame || !isGameStarted || guessedWordInGame)}
               maxLength={500}
               aria-label="Chat message"
             />
