@@ -27,6 +27,16 @@ export type DrawCommand =
   | { t: "clr" }
   | { t: "snap"; data: string }; // full canvas snapshot — sent on mouseup as a catch-up frame
 
+function getSocketOrigin() {
+  const configured = process.env.NEXT_PUBLIC_SOCKET_URL?.trim();
+  const origin = configured || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+
+  return origin
+    .replace(/^wss:\/\//, "https://")
+    .replace(/^ws:\/\//, "http://")
+    .replace(/\/$/, "");
+}
+
 export function useDrawingGame({
   roomId,
   viewerName,
@@ -96,8 +106,10 @@ export function useDrawingGame({
       return;
     }
 
-    const serverOrigin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-    const socket = io(`${serverOrigin}/game`, {
+    // In production, NEXT_PUBLIC_SOCKET_URL can point to a separate Socket.IO server
+    // (needed on serverless hosts like Vercel). Falls back to same origin (works on
+    // Railway, Render, DigitalOcean, etc. where node server.js runs as the start command).
+    const socket = io(`${getSocketOrigin()}/game`, {
       transports: ["polling", "websocket"],
       reconnectionAttempts: 10,
       reconnectionDelay: 1500,

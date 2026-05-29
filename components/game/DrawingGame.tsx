@@ -498,7 +498,7 @@ export function DrawingGame({
                   <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />
                   <p className="text-sm font-bold text-slate-700">Connecting to game server…</p>
                   <p className="text-xs text-slate-400 text-center">
-                    Restart with <code className="rounded bg-slate-100 px-1 font-mono text-[11px]">npm run dev</code>
+                    This can take a moment if the realtime service is waking up.
                   </p>
                 </>
               ) : players.length < 2 ? (
