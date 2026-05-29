@@ -422,7 +422,7 @@ export function ChatPanel({
         </div>
         <div className="relative flex items-center gap-1">
           <button
-            className={cn(iconButtonClass, "hidden lg:inline-flex")}
+            className={cn(iconButtonClass, "max-lg:hidden")}
             onClick={onToggleCollapse}
             title="Collapse chat"
             type="button"

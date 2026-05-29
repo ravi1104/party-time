@@ -181,7 +181,7 @@ export function PlaylistSidebar({
           </button>
         </div>
         <button
-          className={cn(compactIconButtonClass, "hidden lg:inline-flex")}
+          className={cn(compactIconButtonClass, "max-lg:hidden")}
           onClick={onToggleCollapse}
           title="Collapse playlist"
           type="button"

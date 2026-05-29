@@ -128,7 +128,12 @@ export function PlayerPanel({
 
   if (gameMode && drawingGameProps) {
     return (
-      <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>
+      <div className={cn(
+        "order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3",
+        "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh]",
+        "lg:order-2 lg:h-full lg:max-h-none",
+        strongPanelClass
+      )}>
         <DrawingGame {...drawingGameProps} />
       </div>
     );

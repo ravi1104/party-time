@@ -176,11 +176,74 @@ export function DrawingGame({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
+  function getTouchPos(e: React.TouchEvent<HTMLCanvasElement>) {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    // touches is empty on touchend — fall back to changedTouches
+    const touch = e.touches[0] ?? e.changedTouches[0];
+    return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+  }
+
   function normCoord(pos: { x: number; y: number }, canvas: HTMLCanvasElement) {
     return { nx: pos.x / canvas.width, ny: pos.y / canvas.height };
   }
 
-  // ── Drawing ──
+  // Shared: draw one stroke segment locally and emit the delta
+  function applyStroke(
+    ctx: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ) {
+    const minDim = Math.min(canvas.width, canvas.height);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (isEraser) {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = radius * 2.5;
+      ctx.strokeStyle = "rgba(0,0,0,1)";
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.lineWidth = radius;
+      ctx.strokeStyle = color;
+    }
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    const { nx: x1, ny: y1 } = normCoord(from, canvas);
+    const { nx: x2, ny: y2 } = normCoord(to, canvas);
+    onEmitDraw({ t: "s", x1, y1, x2, y2, c: color, r: radius / minDim, e: isEraser });
+  }
+
+  // Shared: send snapshot at end of each stroke
+  function emitSnapshot() {
+    const canvas = canvasRef.current;
+    if (canvas) onEmitDraw({ t: "snap", data: canvas.toDataURL("image/png") });
+  }
+
+  // Shared: draw straight line from startPoint to pos and emit
+  function applyStraightLine(
+    ctx: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    to: { x: number; y: number },
+  ) {
+    if (!startPointRef.current) return;
+    const minDim = Math.min(canvas.width, canvas.height);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.lineCap = "round";
+    ctx.lineWidth = radius;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(startPointRef.current.x, startPointRef.current.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    const { nx: x1, ny: y1 } = normCoord(startPointRef.current, canvas);
+    const { nx: x2, ny: y2 } = normCoord(to, canvas);
+    onEmitDraw({ t: "l", x1, y1, x2, y2, c: color, r: radius / minDim });
+    startPointRef.current = null;
+  }
+
+  // ── Mouse drawing ──
   function onMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!currentUserDrawing) return;
     isPaintingRef.current = true;
@@ -194,32 +257,8 @@ export function DrawingGame({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!ctx || !lastPosRef.current || !canvas) return;
-
     const pos = getCoords(e);
-    const minDim = Math.min(canvas.width, canvas.height);
-
-    // Draw locally
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (isEraser) {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.lineWidth = radius * 2.5;
-      ctx.strokeStyle = "rgba(0,0,0,1)";
-    } else {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.lineWidth = radius;
-      ctx.strokeStyle = color;
-    }
-    ctx.beginPath();
-    ctx.moveTo(lastPosRef.current.x, lastPosRef.current.y);
-    ctx.lineTo(pos.x, pos.y);
-    ctx.stroke();
-
-    // Emit normalised delta — tiny payload, instant for receiver
-    const { nx: x1, ny: y1 } = normCoord(lastPosRef.current, canvas);
-    const { nx: x2, ny: y2 } = normCoord(pos, canvas);
-    onEmitDraw({ t: "s", x1, y1, x2, y2, c: color, r: radius / minDim, e: isEraser });
-
+    applyStroke(ctx, canvas, lastPosRef.current, pos);
     lastPosRef.current = pos;
   }
 
@@ -228,32 +267,51 @@ export function DrawingGame({
     if (straightLineMode && startPointRef.current) {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
-      if (ctx && canvas) {
-        const pos = getCoords(e);
-        const minDim = Math.min(canvas.width, canvas.height);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.lineCap = "round";
-        ctx.lineWidth = radius;
-        ctx.strokeStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(startPointRef.current.x, startPointRef.current.y);
-        ctx.lineTo(pos.x, pos.y);
-        ctx.stroke();
-        const { nx: x1, ny: y1 } = normCoord(startPointRef.current, canvas);
-        const { nx: x2, ny: y2 } = normCoord(pos, canvas);
-        onEmitDraw({ t: "l", x1, y1, x2, y2, c: color, r: radius / minDim });
-      }
-      startPointRef.current = null;
+      if (ctx && canvas) applyStraightLine(ctx, canvas, getCoords(e));
     }
     isPaintingRef.current = false;
     lastPosRef.current = null;
-
-    // Snapshot after every stroke — catches any first-draw sync misses
-    const snapCanvas = canvasRef.current;
-    if (snapCanvas) onEmitDraw({ t: "snap", data: snapCanvas.toDataURL("image/png") });
+    emitSnapshot();
   }
 
   function onMouseLeave() {
+    isPaintingRef.current = false;
+    lastPosRef.current = null;
+    startPointRef.current = null;
+  }
+
+  // ── Touch drawing ──
+  function onTouchStart(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (!currentUserDrawing) return;
+    isPaintingRef.current = true;
+    const pos = getTouchPos(e);
+    lastPosRef.current = pos;
+    if (straightLineMode) startPointRef.current = pos;
+  }
+
+  function onTouchMove(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (!isPaintingRef.current || !currentUserDrawing || straightLineMode) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!ctx || !lastPosRef.current || !canvas) return;
+    const pos = getTouchPos(e);
+    applyStroke(ctx, canvas, lastPosRef.current, pos);
+    lastPosRef.current = pos;
+  }
+
+  function onTouchEnd(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (!currentUserDrawing) return;
+    if (straightLineMode && startPointRef.current) {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (ctx && canvas) applyStraightLine(ctx, canvas, getTouchPos(e));
+    }
+    isPaintingRef.current = false;
+    lastPosRef.current = null;
+    emitSnapshot();
+  }
+
+  function onTouchCancel() {
     isPaintingRef.current = false;
     lastPosRef.current = null;
     startPointRef.current = null;
@@ -339,7 +397,7 @@ export function DrawingGame({
             <span className="flex items-center gap-2">
               {currentUserDrawing && selectedWord
                 ? <span className="font-bold tracking-widest">{selectedWord.toUpperCase()}</span>
-                : <span className="flex items-end gap-0.5 pb-0.5">
+                : <span className="max-lg:hidden flex items-end gap-0.5 pb-0.5">
                     {Array.from({ length: wordLen }).map((_, i) => (
                       <span key={i} className="inline-block h-px w-3 rounded-full bg-current opacity-60" />
                     ))}
@@ -387,38 +445,10 @@ export function DrawingGame({
       </div>
 
       {/* Canvas + player list */}
-      <div className="flex min-h-0 flex-1 gap-1.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:flex-row">
 
-        {/* Player list */}
-        <div className="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto no-scrollbar">
-          {players.length === 0 && (
-            <p className={cn("mt-2 text-center text-[9px] leading-snug", theme.textMuted)}>No players</p>
-          )}
-          {players.map((p) => {
-            const isDrawing = p.id === playerDrawing?.id;
-            return (
-              <div key={p.id} className={cn(
-                "flex flex-col items-center gap-0.5 rounded-lg border p-1.5 text-center transition",
-                isDrawing ? "border-current/40 bg-white/10" : "border-white/10 bg-white/5"
-              )}>
-                <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-bold", isDrawing ? "bg-white/20" : "bg-white/10")}>
-                  {p.avatar ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.avatar} alt={p.name} className="h-full w-full object-cover" />
-                  ) : (
-                    p.name.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <span className="w-full truncate text-[9px] font-semibold leading-tight">{p.name}</span>
-                <span className={cn("text-[9px] font-bold tabular-nums", theme.textMuted)}>{p.points} pts</span>
-                {isDrawing && <span className={cn("rounded px-1 py-px text-[8px] font-bold uppercase leading-none", theme.chip)}>Drawing</span>}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Canvas */}
-        <div ref={canvasContainerRef} className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-black/20 bg-white">
+        {/* Canvas — full width on mobile (order-1), right side on desktop (lg:order-2) */}
+        <div ref={canvasContainerRef} className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-black/20 bg-white lg:order-2">
           <canvas
             ref={canvasRef}
             className="absolute inset-0 touch-none"
@@ -427,6 +457,10 @@ export function DrawingGame({
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
             onMouseLeave={onMouseLeave}
+            onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
+            onTouchEnd={onTouchEnd}
+            onTouchCancel={onTouchCancel}
           />
 
           {/* Word picker overlay */}
@@ -530,6 +564,60 @@ export function DrawingGame({
               )}
             </div>
           )}
+        </div>
+
+        {/* Player list — compact vertical column on mobile (order-2), sidebar on desktop (lg:order-1) */}
+        <div className="order-2 flex shrink-0 flex-col gap-1 overflow-y-auto no-scrollbar
+                        lg:order-1 lg:w-[72px] lg:overflow-y-auto">
+          {players.length === 0 && (
+            <p className={cn("p-2 text-center text-[9px] leading-snug", theme.textMuted)}>—</p>
+          )}
+          {players.map((p) => {
+            const isDrawing = p.id === playerDrawing?.id;
+            return (
+              <div key={p.id} className={cn(
+                "rounded-lg border transition",
+                // Mobile: compact horizontal row
+                "flex items-center gap-1.5 px-1.5 py-1",
+                // Desktop: centered column card
+                "lg:flex-col lg:items-center lg:gap-0.5 lg:p-1.5 lg:text-center",
+                isDrawing ? "border-current/40 bg-white/10" : "border-white/10 bg-white/5"
+              )}>
+                {/* Avatar — smaller on mobile */}
+                <div className={cn(
+                  "shrink-0 overflow-hidden rounded-full font-bold",
+                  "flex h-6 w-6 items-center justify-center text-[10px]",
+                  "lg:h-8 lg:w-8 lg:text-sm",
+                  isDrawing ? "bg-white/20" : "bg-white/10"
+                )}>
+                  {p.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.avatar} alt={p.name} className="h-full w-full object-cover" />
+                  ) : (
+                    p.name.charAt(0).toUpperCase()
+                  )}
+                </div>
+
+                {/* Name + points — inline on mobile, stacked on desktop */}
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-1 lg:flex-col lg:items-center lg:gap-0 lg:w-full">
+                  <span className="truncate text-[9px] font-semibold leading-tight">{p.name}</span>
+                  <span className={cn("shrink-0 text-[9px] font-bold tabular-nums", theme.textMuted)}>
+                    {p.points} pts
+                  </span>
+                </div>
+
+                {/* Drawing badge — emoji on mobile to save space, text on desktop */}
+                {isDrawing && (
+                  <>
+                    <span className="shrink-0 text-[11px] lg:hidden">✏️</span>
+                    <span className={cn("hidden rounded px-1 py-px text-[8px] font-bold uppercase leading-none lg:block", theme.chip)}>
+                      Drawing
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

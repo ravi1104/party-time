@@ -403,14 +403,14 @@ export function RoomHeader({
             >
               <Paintbrush size={16} />
             </button>
-            {/* <button
+            <button
               className={iconButtonClass}
               title="Game 2"
               type="button"
               onClick={() => {}}
             >
               <Dices size={16} />
-            </button> */}
+            </button>
             <button
               ref={settingsButtonRef}
               className={iconButtonClass}
