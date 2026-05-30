@@ -1029,7 +1029,7 @@ export function ChatPanel({
           {/* Three action buttons grouped into one compact pill */}
           <div className="flex shrink-0 items-center divide-x divide-white/10 rounded-xl border border-white/10 bg-white/5">
             <button
-              className="flex h-10 w-10 items-center justify-center rounded-l-xl transition hover:bg-white/10"
+              className={cn(iconButtonClass, "rounded-l-xl border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
               title="More emojis"
               type="button"
               onClick={() => {
@@ -1043,7 +1043,7 @@ export function ChatPanel({
               <Plus size={20} />
             </button>
             <button
-              className="flex h-10 w-10 items-center justify-center transition hover:bg-white/10"
+              className={cn(iconButtonClass, "rounded-none border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
               title="Attach media"
               type="button"
               onClick={() => mediaInputRef.current?.click()}
@@ -1051,7 +1051,7 @@ export function ChatPanel({
               <Paperclip size={20} />
             </button>
             <button
-              className="flex h-10 w-10 items-center justify-center rounded-r-xl transition hover:bg-white/10"
+              className={cn(iconButtonClass, "rounded-r-xl border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
               title="Pick a GIF"
               type="button"
               onClick={() => {

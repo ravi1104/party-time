@@ -468,8 +468,27 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.input,
     theme.focus
   );
+  // ── Button-size preference (persisted per device) ──────────────────────────
+  const [buttonSize, setButtonSize] = useState<"sm" | "md" | "lg">(() => {
+    try { return (localStorage.getItem("party-time:btn-size") as "sm" | "md" | "lg") ?? "md"; } catch { return "md"; }
+  });
+  const handleButtonSizeChange = (s: "sm" | "md" | "lg") => {
+    setButtonSize(s);
+    try { localStorage.setItem("party-time:btn-size", s); } catch {}
+  };
+
+  const btnDims: Record<"sm" | "md" | "lg", string> = {
+    sm: "h-7 w-7 rounded-md [&>svg]:h-3.5 [&>svg]:w-3.5",
+    md: "h-9 w-9 rounded-lg [&>svg]:h-4 [&>svg]:w-4",
+    lg: "h-11 w-11 rounded-xl [&>svg]:h-5 [&>svg]:w-5",
+  };
+
   const iconButtonClass = cn(
-    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0",
+    "inline-flex min-h-0 shrink-0 items-center justify-center border p-0",
+    "transition-all duration-150 ease-out",
+    "hover:-translate-y-px hover:shadow-sm",
+    "disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:shrink-0",
+    btnDims[buttonSize],
     theme.softButton
   );
 
@@ -2079,6 +2098,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onBackgroundRemove={handleBackgroundRemove}
           onApproveRequest={handleApproveRequest}
           onRejectRequest={handleRejectRequest}
+          buttonSize={buttonSize}
+          onButtonSizeChange={handleButtonSizeChange}
           onGameClick={() => {
             setGameJoined(true);
             setGameMode((g) => !g);
@@ -2196,6 +2217,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             theme={theme}
             strongPanelClass={strongPanelClass}
             inputClass={inputClass}
+            iconButtonClass={iconButtonClass}
             linkInput={linkInput}
             saving={saving}
             localVolume={localVolume}

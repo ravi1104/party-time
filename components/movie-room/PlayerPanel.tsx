@@ -22,6 +22,7 @@ interface PlayerPanelProps {
   theme: MovieRoomTheme;
   strongPanelClass: string;
   inputClass: string;
+  iconButtonClass: string;
   linkInput: string;
   saving: boolean;
   localVolume: number;
@@ -73,6 +74,7 @@ export function PlayerPanel({
   theme,
   strongPanelClass,
   inputClass,
+  iconButtonClass,
   linkInput,
   saving,
   localVolume,
@@ -271,6 +273,7 @@ export function PlayerPanel({
             canLoadAndPlay={canLoadAndPlay}
             theme={theme}
             cardClassName="rounded-t-2xl"
+            iconButtonClass={iconButtonClass}
             localVolume={localVolume}
             onLocalVolumeChange={onLocalVolumeChange}
             onCommitVolume={onCommitVolume}

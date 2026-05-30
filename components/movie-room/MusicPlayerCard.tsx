@@ -15,6 +15,7 @@ interface MusicPlayerCardProps {
   canLoadAndPlay: boolean;
   theme: MovieRoomTheme;
   cardClassName?: string;
+  iconButtonClass?: string;
   localVolume: number;
   onLocalVolumeChange: (value: number) => void;
   onCommitVolume: () => void;
@@ -52,6 +53,7 @@ export function MusicPlayerCard({
   canLoadAndPlay,
   theme,
   cardClassName,
+  iconButtonClass: iconBtnCls,
   localVolume,
   onLocalVolumeChange,
   onCommitVolume,
@@ -81,14 +83,14 @@ export function MusicPlayerCard({
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
   const accent = getSwatchColor(theme.swatch);
 
-  const ctrlBtn = cn(
-    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50",
+  // Use the app-wide iconButtonClass if provided, fall back to a local default
+  const fallback = cn(
+    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition-all duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50",
     theme.softButton
   );
-  const ctrlBtnPlay = cn(
-    "inline-flex h-12 w-12 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition disabled:cursor-not-allowed disabled:opacity-50",
-    theme.softButton
-  );
+  const ctrlBtn = iconBtnCls ?? fallback;
+  // Play button: one visual step larger than siblings for emphasis
+  const ctrlBtnPlay = cn(ctrlBtn, "h-12! w-12!");
 
   return (
     <>

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
@@ -8,6 +9,7 @@ import { signOut } from "next-auth/react";
 import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Plus, Save, Settings, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
+import brandLogo from "@/app/brand.png";
 import { buttonColors, cn, getSwatchColor, type MovieRoomTheme, roomThemes } from "./theme";
 
 interface RoomHeaderProps {
@@ -20,6 +22,8 @@ interface RoomHeaderProps {
   settingsOpen: boolean;
   saving: boolean;
   isOwner?: boolean;
+  buttonSize?: "sm" | "md" | "lg";
+  onButtonSizeChange?: (size: "sm" | "md" | "lg") => void;
   onGameClick?: () => void;
   onRoomNameDraftChange: (value: string) => void;
   onSettingsOpenChange: (value: boolean) => void;
@@ -41,6 +45,7 @@ function RoomSettingsForm({
   saving,
   mobile = false,
   isOwner = false,
+  buttonSize = "md",
   onRoomNameDraftChange,
   onRoomNameSubmit,
   onThemeChange,
@@ -50,6 +55,7 @@ function RoomSettingsForm({
   onBackgroundRemove,
   onApproveRequest,
   onRejectRequest,
+  onButtonSizeChange,
 }: Pick<
   RoomHeaderProps,
   | "room"
@@ -58,6 +64,7 @@ function RoomSettingsForm({
   | "roomNameDraft"
   | "saving"
   | "isOwner"
+  | "buttonSize"
   | "onRoomNameDraftChange"
   | "onRoomNameSubmit"
   | "onThemeChange"
@@ -67,6 +74,7 @@ function RoomSettingsForm({
   | "onBackgroundRemove"
   | "onApproveRequest"
   | "onRejectRequest"
+  | "onButtonSizeChange"
 > & {
   mobile?: boolean;
 }) {
@@ -171,6 +179,29 @@ function RoomSettingsForm({
         </div>
       </div>
 
+      <div className="grid gap-2 border-t border-white/10 pt-3">
+        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Button size</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {(["sm", "md", "lg"] as const).map((s) => (
+            <button
+              key={s}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-bold transition",
+                buttonSize === s ? theme.button : theme.softButton
+              )}
+              type="button"
+              onClick={() => onButtonSizeChange?.(s)}
+              aria-pressed={buttonSize === s}
+            >
+              <span className={cn("rounded border", buttonSize === s ? "border-current/30" : "border-current/20",
+                s === "sm" ? "h-3.5 w-3.5" : s === "md" ? "h-4 w-4" : "h-5 w-5"
+              )} />
+              {s === "sm" ? "Small" : s === "md" ? "Medium" : "Large"}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {isOwner && room.pendingRequests.length > 0 ? (
         <div className="grid gap-2 border-t border-white/10 pt-3">
           <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>
@@ -213,6 +244,8 @@ export function RoomHeader({
   settingsOpen,
   saving,
   isOwner = true,
+  buttonSize = "md",
+  onButtonSizeChange,
   onGameClick,
   onRoomNameDraftChange,
   onSettingsOpenChange,
@@ -257,6 +290,8 @@ export function RoomHeader({
       onBackgroundRemove={onBackgroundRemove}
       onApproveRequest={onApproveRequest}
       onRejectRequest={onRejectRequest}
+      buttonSize={buttonSize}
+      onButtonSizeChange={onButtonSizeChange}
     />
   );
 
@@ -270,9 +305,19 @@ export function RoomHeader({
             <div className="loading-bar" />
             <div className="loading-bar" />
           </div>
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h1 className="truncate text-sm font-bold">{room.name}</h1>
-            <p className={cn("shrink-0 text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>party-time</p>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 shrink-0 items-center rounded-lg border border-white/15 bg-white/10 px-2.5 shadow-lg shadow-black/20 backdrop-blur">
+              <Image
+                className="h-7 w-auto object-contain drop-shadow-[0_1px_5px_rgba(0,0,0,0.35)] sm:h-8"
+                src={brandLogo}
+                alt="party-time"
+                priority
+              />
+            </div>
+            <div className="min-w-0">
+              <p className={cn("text-[9px] font-bold uppercase tracking-[0.2em]", theme.textMuted)}>Watch room</p>
+              <h1 className="truncate text-sm font-bold leading-tight sm:text-base">{room.name}</h1>
+            </div>
           </div>
         </div>
 
