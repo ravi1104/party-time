@@ -355,8 +355,8 @@ export function DrawingGame({
 
       {/* Results overlay */}
       {gameEnded && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 rounded-xl bg-black/80 backdrop-blur-sm">
-          <div className="flex items-center gap-2 text-white">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 rounded-xl bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="flex items-center gap-2 text-white animate-slide-up">
             <Trophy size={22} className="text-yellow-300" />
             <span className="text-lg font-bold">Game Over!</span>
           </div>
@@ -469,7 +469,7 @@ export function DrawingGame({
 
           {/* Word picker overlay */}
           {showWords && playerDrawing && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/70 backdrop-blur-sm">
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/70 backdrop-blur-sm animate-fade-in">
               {currentUserDrawing ? (
                 <>
                   <p className="text-sm font-bold text-white">Choose a word to draw:</p>
@@ -477,7 +477,7 @@ export function DrawingGame({
                     {wordChoices.map((w) => (
                       <button
                         key={w}
-                        className={cn("rounded-xl px-5 py-2.5 text-sm font-bold transition active:scale-95", theme.button)}
+                        className={cn("rounded-xl px-5 py-2.5 text-sm font-bold transition animate-pop-spring", theme.button)}
                         onClick={() => onWordSelect(w)}
                         type="button"
                       >
@@ -503,7 +503,7 @@ export function DrawingGame({
 
           {/* Waiting / settings overlay */}
           {!gameStarted && !gameEnded && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-white/95 p-4 backdrop-blur-sm">
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-white/95 p-4 backdrop-blur-sm animate-fade-in">
               {!connected ? (
                 <>
                   <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />

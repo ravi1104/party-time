@@ -756,7 +756,7 @@ export function ChatPanel({
               const isAudio = message.mimeType.startsWith("audio/");
 
               return (
-                <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
+                <div key={message.id} className={cn("flex flex-col gap-0.5 animate-fade-up", mine ? "items-end" : "items-start")}>
                   <div
                     className={cn("relative max-w-[88%] rounded-lg border px-3 py-2 pb-5", mine ? theme.panelStrong : theme.chip)}
                     onTouchStart={(event) => startTouchLongPress(message.id, event)}
@@ -880,7 +880,7 @@ export function ChatPanel({
             }
 
             return (
-              <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
+              <div key={message.id} className={cn("flex flex-col gap-0.5 animate-fade-up", mine ? "items-end" : "items-start")}>
                 <div
                   className={cn(
                     "relative max-w-[88%] rounded-lg border px-3 py-2 pb-5 transition hover:shadow-xl hover:shadow-black/10",
@@ -1215,7 +1215,7 @@ export function ChatPanel({
             onClick={closeReactionMenu}
           />
           <div
-            className="fixed z-50 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl"
+            className="fixed z-50 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl animate-pop-spring"
             style={{ top: reactionMenuPos.top, left: reactionMenuPos.left }}
           >
             <div className="grid grid-cols-5 gap-1.5">

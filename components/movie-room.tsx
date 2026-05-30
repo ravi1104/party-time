@@ -2087,7 +2087,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         />
 
         {cookiePromptOpen ? (
-          <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-4">
+          <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-4 animate-slide-down">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-semibold text-slate-100">Save your preferences</p>
@@ -2116,7 +2116,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ) : null}
 
         {error ? (
-          <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50">
+          <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50 animate-slide-down">
             {error}
           </div>
         ) : null}
