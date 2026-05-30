@@ -250,8 +250,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [playlistCollapsed, setPlaylistCollapsed] = useState(false);
   const [gameMode, setGameMode] = useState(false);
+  const [gameJoined, setGameJoined] = useState(false);
+  const [gameBannerDismissed, setGameBannerDismissed] = useState(false);
+  const gameStartNotifiedRef = useRef(false);
   const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
-  const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: gameMode });
+  const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: gameJoined });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -394,6 +397,33 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     knownUsersRef.current = currentMap;
   }, [effectiveOnlineUsers, viewer?.id, room.name]);
+
+  useEffect(() => {
+    if (!game.gameStarted) {
+      gameStartNotifiedRef.current = false;
+      setGameBannerDismissed(false);
+      return;
+    }
+    if (gameStartNotifiedRef.current || gameJoined) return;
+    gameStartNotifiedRef.current = true;
+    setGameBannerDismissed(false);
+    setLocalNotices((prev) => [
+      ...prev,
+      {
+        id: `local-notice-game-start-${Date.now()}`,
+        authorName: "Room",
+        authorEmail: null,
+        text: "A drawing game has started! Tap \"Join game\" to play.",
+        createdAt: new Date().toISOString(),
+        reactions: [] as [],
+        deliveryStatus: "sending" as const,
+      },
+    ]);
+  }, [game.gameStarted, gameJoined]);
+
+  useEffect(() => {
+    if (game.gameInvite) setGameBannerDismissed(false);
+  }, [game.gameInvite]);
 
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
@@ -1171,6 +1201,22 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
                   )
                 );
               }
+            }
+            break;
+          case "notice":
+            if (data.message) {
+              setLocalNotices((prev) => [
+                ...prev,
+                {
+                  id: data.message!.id,
+                  authorName: data.message!.authorName,
+                  authorEmail: data.message!.authorEmail,
+                  text: data.message!.text,
+                  createdAt: data.message!.createdAt,
+                  reactions: [] as [],
+                  deliveryStatus: "sending" as const,
+                },
+              ]);
             }
             break;
         }
@@ -2035,7 +2081,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onBackgroundRemove={handleBackgroundRemove}
           onApproveRequest={handleApproveRequest}
           onRejectRequest={handleRejectRequest}
-          onGameClick={() => setGameMode((g) => !g)}
+          onGameClick={() => {
+            setGameJoined(true);
+            setGameMode((g) => !g);
+            game.dismissInvite();
+          }}
         />
 
         {cookiePromptOpen ? (
@@ -2070,6 +2120,44 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50">
             {error}
+          </div>
+        ) : null}
+
+        {(game.gameInvite || (game.gameStarted && !gameBannerDismissed)) && !gameMode ? (
+          <div className={cn("flex flex-col gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold shadow-lg sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
+            <span>
+              {game.gameInvite
+                ? `${game.gameInvite.requestedByName} wants to play the drawing game.`
+                : gameJoined
+                  ? "Drawing game is still running in the background."
+                  : "A drawing game is in progress!"}
+            </span>
+            <div className="flex gap-2">
+              <button
+                className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold transition active:scale-95", theme.button)}
+                type="button"
+                onClick={() => {
+                  setGameJoined(true);
+                  setGameMode(true);
+                  game.dismissInvite();
+                  setGameBannerDismissed(false);
+                }}
+              >
+                {game.gameInvite ? "Join game" : gameJoined ? "Resume game" : "Join game"}
+              </button>
+              {(game.gameInvite || (!gameJoined && game.gameStarted)) ? (
+                <button
+                  className={cn("rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
+                  type="button"
+                  onClick={() => {
+                    game.dismissInvite();
+                    setGameBannerDismissed(true);
+                  }}
+                >
+                  Not now
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -2147,7 +2235,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               setYoutubeSearchOpen(false);
             }}
             gameMode={gameMode}
-            drawingGameProps={gameMode ? {
+            drawingGameProps={{
               theme,
               connected: game.connected,
               players: game.players,
@@ -2166,14 +2254,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               timeLeft: game.timeLeft,
               showClock: game.showClock,
               clearCanvasSignal: game.clearCanvasSignal,
+              waitingForPlayers: game.waitingForPlayers,
               setReceiveHandler: game.setReceiveHandler,
               onEmitDraw: game.emitDraw,
               onWordSelect: game.handleWordSelect,
+              onSkipTurn: game.handleSkipTurn,
               onRequestStart: game.requestStart,
               onStopGame: game.stopGame,
               onPlayAgain: game.playAgain,
               onExit: () => setGameMode(false),
-            } : undefined}
+            }}
           />
 
           <ChatPanel

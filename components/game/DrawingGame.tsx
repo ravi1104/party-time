@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Minus, Plus, RotateCcw, Square, Trash2, Trophy, X } from "lucide-react";
+import { Eraser, Minus, Plus, RotateCcw, SkipForward, Square, Trash2, Trophy, X } from "lucide-react";
 import { cn, type MovieRoomTheme } from "@/components/movie-room/theme";
 import type { DrawCommand, GamePlayer } from "@/hooks/useDrawingGame";
 
@@ -10,6 +10,12 @@ const PALETTE = [
   "#22c55e", "#3b82f6", "#8b5cf6", "#ec4899", "#78716c",
   "#06b6d4", "#84cc16", "#14b8a6", "#f43f5e", "#a16207",
 ];
+const ROUNDS_OPTIONS = [10, 18, 24, 50];
+const DEFAULT_ROUNDS = 10;
+
+function normalizeRoundOption(rounds: number) {
+  return ROUNDS_OPTIONS.includes(rounds) ? rounds : DEFAULT_ROUNDS;
+}
 
 export interface DrawingGameProps {
   theme: MovieRoomTheme;
@@ -30,10 +36,12 @@ export interface DrawingGameProps {
   timeLeft: number;
   showClock: boolean;
   clearCanvasSignal: number;
+  waitingForPlayers: boolean;
   // Callbacks
   setReceiveHandler: (fn: ((cmd: DrawCommand) => void) | null) => void;
   onEmitDraw: (cmd: DrawCommand) => void;
   onWordSelect: (word: string) => void;
+  onSkipTurn: () => void;
   onRequestStart: (settings: { duration: number; rounds: number }) => void;
   onStopGame: () => void;
   onPlayAgain: (settings: { duration: number; rounds: number }) => void;
@@ -105,9 +113,11 @@ export function DrawingGame({
   timeLeft,
   showClock,
   clearCanvasSignal,
+  waitingForPlayers,
   setReceiveHandler,
   onEmitDraw,
   onWordSelect,
+  onSkipTurn,
   onRequestStart,
   onStopGame,
   onPlayAgain,
@@ -128,10 +138,10 @@ export function DrawingGame({
 
   // Pre-game settings (shown before the Start button)
   const [settingDuration, setSettingDuration] = useState(turnDuration);
-  const [settingRounds, setSettingRounds] = useState(totalRounds);
+  const [settingRounds, setSettingRounds] = useState(() => normalizeRoundOption(totalRounds));
   // Keep settings in sync if server sends updated values (after play-again)
   useEffect(() => { setSettingDuration(turnDuration); }, [turnDuration]);
-  useEffect(() => { setSettingRounds(totalRounds); }, [totalRounds]);
+  useEffect(() => { setSettingRounds(normalizeRoundOption(totalRounds)); }, [totalRounds]);
 
   // ── Receive handler: apply draw commands directly to canvas (no React state) ──
   useEffect(() => {
@@ -145,7 +155,7 @@ export function DrawingGame({
     });
 
     return () => setReceiveHandler(null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // stable — canvasRef never changes after mount
 
   // ── Resize canvas to fill container ──
@@ -340,8 +350,6 @@ export function DrawingGame({
   // ── Render ──
   const medalEmoji = ["🥇", "🥈", "🥉"];
   const DURATIONS = [30, 45, 60, 90];
-  const ROUNDS_OPTIONS = [1, 2, 3, 4];
-
   return (
     <div className="relative flex h-full flex-col gap-1.5 overflow-hidden">
 
@@ -397,11 +405,7 @@ export function DrawingGame({
             <span className="flex items-center gap-2">
               {currentUserDrawing && selectedWord
                 ? <span className="font-bold tracking-widest">{selectedWord.toUpperCase()}</span>
-                : <span className="max-lg:hidden flex items-end gap-0.5 pb-0.5">
-                    {Array.from({ length: wordLen }).map((_, i) => (
-                      <span key={i} className="inline-block h-px w-3 rounded-full bg-current opacity-60" />
-                    ))}
-                  </span>
+                : " "
               }
               <span className={cn("text-xs", theme.textMuted)}>
                 {currentUserDrawing ? "Draw it!" : "Guess in chat →"}
@@ -430,10 +434,10 @@ export function DrawingGame({
 
         {gameStarted && (
           <button
-            className={cn("shrink-0 rounded-lg border p-1.5 transition hover:bg-red-500/20 hover:border-red-400/40", theme.softButton)}
-            onClick={onStopGame} title="Stop game" type="button"
+            className={cn("shrink-0 flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition hover:bg-red-500/20 hover:border-red-400/40", theme.softButton)}
+            onClick={onStopGame} title="End game" type="button"
           >
-            <Square size={14} />
+            <Square size={12} /> End Game
           </button>
         )}
         <button
@@ -473,7 +477,7 @@ export function DrawingGame({
                     {wordChoices.map((w) => (
                       <button
                         key={w}
-                        className={cn("rounded-xl border-2 border-white/50 px-5 py-2.5 text-sm font-bold text-white transition hover:border-white hover:bg-white/20 active:scale-95", theme.button)}
+                        className={cn("rounded-xl px-5 py-2.5 text-sm font-bold transition active:scale-95", theme.button)}
                         onClick={() => onWordSelect(w)}
                         type="button"
                       >
@@ -481,6 +485,13 @@ export function DrawingGame({
                       </button>
                     ))}
                   </div>
+                  <button
+                    className={cn("flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold text-white transition hover:bg-white/10 active:scale-95", theme.softButton)}
+                    onClick={onSkipTurn}
+                    type="button"
+                  >
+                    <SkipForward size={14} /> Skip my turn
+                  </button>
                 </>
               ) : (
                 <p className="rounded-xl bg-black/40 px-6 py-3 text-sm font-bold text-white">
@@ -508,6 +519,14 @@ export function DrawingGame({
                   <p className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
                     {players.length}/2 players ready
                   </p>
+                  <button
+                    className={cn("mt-1 rounded-xl px-8 py-2.5 text-sm font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60", theme.button)}
+                    onClick={() => onRequestStart({ duration: settingDuration, rounds: settingRounds })}
+                    disabled={waitingForPlayers}
+                    type="button"
+                  >
+                    {waitingForPlayers ? "Waiting..." : "Start Game"}
+                  </button>
                 </>
               ) : (
                 <>

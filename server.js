@@ -11,6 +11,10 @@ const handle = app.getRequestHandler();
 
 const gameRooms = new Map();
 
+function getCurrentDrawer(room) {
+  return room.players.find((p) => p.id === room.currentDrawerId) ?? room.players[room.drawerIndex] ?? null;
+}
+
 function getRoom(roomId) {
   if (!gameRooms.has(roomId)) {
     gameRooms.set(roomId, {
@@ -22,8 +26,10 @@ function getRoom(roomId) {
       gameRunning: false,
       playerGuessedRightWord: [],
       roundsCompleted: 0,
-      turnDuration: 60,   // seconds — overridden by request-start settings
-      totalRounds: 2,
+      turnDuration: 45,   // seconds — overridden by request-start settings
+      totalRounds: 10,
+      currentDrawerId: null,
+      pendingStart: null,
     });
   }
   return gameRooms.get(roomId);
@@ -46,6 +52,17 @@ app.prepare().then(() => {
   gameNsp.on("connection", (socket) => {
     let joinedRoom = null;
 
+    socket.on("watch-room", ({ roomId }) => {
+      joinedRoom = roomId;
+      socket.join(roomId);
+      const room = getRoom(roomId);
+      socket.emit("updated-players", room.players);
+      socket.emit("game-state", { gameStarted: room.gameRunning });
+      if (room.pendingStart && !room.players.some((p) => p.id === socket.id)) {
+        socket.emit("game-invite", room.pendingStart);
+      }
+    });
+
     socket.on("join-room", ({ roomId, username, avatar }) => {
       joinedRoom = roomId;
       socket.join(roomId);
@@ -62,6 +79,20 @@ app.prepare().then(() => {
       if (room.gameRunning) {
         socket.emit("game-already-started", {});
         socket.emit("round-info", { current: room.roundsCompleted + 1, total: room.totalRounds });
+
+        // If this reconnecting player is the current drawer, update currentDrawerId
+        // and re-send the appropriate turn event so their word picker / drawing state
+        // is restored (their old socket.id was stale after reconnect).
+        const currentDrawer = getCurrentDrawer(room);
+        const thisPlayer = room.players.find((p) => p.id === socket.id);
+        if (currentDrawer && thisPlayer && currentDrawer.name === thisPlayer.name) {
+          room.currentDrawerId = socket.id;
+          if (room.word === null) {
+            socket.emit("start-turn", thisPlayer);
+          } else {
+            socket.emit("start-draw", thisPlayer);
+          }
+        }
       } else if (room.players.length >= 2) {
         // Auto-start only if nobody has customised settings yet
         // (waits for explicit request-start so settings UI can be shown)
@@ -70,14 +101,30 @@ app.prepare().then(() => {
       } else {
         socket.emit("game-state", { gameStarted: false });
       }
+
+      if (room.pendingStart && room.players.length >= 2 && !room.gameRunning) {
+        startGame(roomId);
+      }
     });
 
     // Called when a player clicks "Start Game" — carries chosen settings
     socket.on("request-start", ({ roomId, duration, rounds }) => {
       const room = gameRooms.get(roomId);
-      if (!room || room.gameRunning || room.players.length < 2) return;
+      if (!room || room.gameRunning) return;
       if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
-      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(50, rounds));
+      if (room.players.length < 2) {
+        const requester = room.players.find((p) => p.id === socket.id);
+        room.pendingStart = {
+          requestedBy: socket.id,
+          requestedByName: requester?.name ?? "Someone",
+          turnDuration: room.turnDuration,
+          totalRounds: room.totalRounds,
+        };
+        gameNsp.to(roomId).emit("game-invite", room.pendingStart);
+        gameNsp.to(roomId).emit("game-state", { gameStarted: false });
+        return;
+      }
       startGame(roomId);
     });
 
@@ -92,8 +139,9 @@ app.prepare().then(() => {
     socket.on("play-again", ({ roomId, duration, rounds }) => {
       const room = gameRooms.get(roomId);
       if (!room || room.gameRunning) return;
+      room.pendingStart = null;
       if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
-      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+      if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(50, rounds));
       room.players.forEach((p) => { p.points = 0; });
       gameNsp.to(roomId).emit("updated-players", room.players);
       // Don't auto-start — let the settings UI show again
@@ -139,9 +187,21 @@ app.prepare().then(() => {
     socket.on("word-select", ({ roomId, word }) => {
       const room = getRoom(roomId);
       if (!room) return;
+      if (getCurrentDrawer(room)?.id !== socket.id) return;
       room.word = word;
       gameNsp.to(roomId).emit("word-len", word.length);
       startDraw(roomId);
+    });
+
+    socket.on("skip-turn", ({ roomId }) => {
+      const room = gameRooms.get(roomId);
+      if (!room || !room.gameRunning || room.players.length === 0) return;
+      // Allow skip only during word-selection phase (word not yet chosen).
+      // No socket-id check — stale IDs after reconnects would silently block skips.
+      // The skip button is only rendered for the drawer client-side anyway.
+      if (room.word !== null) return;
+      if (!room.players.some((p) => p.id === socket.id)) return;
+      endTurn(roomId);
     });
 
     socket.on("disconnect", () => {
@@ -174,6 +234,7 @@ app.prepare().then(() => {
   function startGame(roomId) {
     const room = getRoom(roomId);
     room.gameRunning = true;
+    room.pendingStart = null;
     room.drawerIndex = 0;
     room.roundsCompleted = 0;
     room.word = null;
@@ -190,6 +251,7 @@ app.prepare().then(() => {
     const room = gameRooms.get(roomId);
     if (!room) return;
     room.gameRunning = false;
+    room.pendingStart = null;
     room.drawerIndex = 0;
     room.word = null;
     room.playerGuessedRightWord = [];
@@ -201,6 +263,7 @@ app.prepare().then(() => {
     const room = gameRooms.get(roomId);
     if (!room) return;
     room.gameRunning = false;
+    room.pendingStart = null;
     if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
     const sorted = [...room.players].sort((a, b) => b.points - a.points);
     gameNsp.to(roomId).emit("game-end", { players: sorted });
@@ -212,13 +275,16 @@ app.prepare().then(() => {
     if (room.drawerIndex >= room.players.length) room.drawerIndex = 0;
     room.word = null;
     room.playerGuessedRightWord = [];
+    room.currentDrawerId = room.players[room.drawerIndex]?.id ?? null;
     gameNsp.to(roomId).emit("start-turn", room.players[room.drawerIndex]);
   }
 
   function startDraw(roomId) {
     const room = getRoom(roomId);
     if (!room || room.players.length === 0) return;
-    gameNsp.to(roomId).emit("start-draw", room.players[room.drawerIndex]);
+    const drawer = getCurrentDrawer(room);
+    if (!drawer) return;
+    gameNsp.to(roomId).emit("start-draw", drawer);
     if (room.turnTimeout) clearTimeout(room.turnTimeout);
     room.turnTimeout = setTimeout(() => endTurn(roomId), room.turnDuration * 1000);
   }
@@ -227,11 +293,16 @@ app.prepare().then(() => {
     const room = gameRooms.get(roomId);
     if (!room || room.players.length === 0) return;
 
-    gameNsp.to(roomId).emit("end-turn", room.players[room.drawerIndex]);
+    const drawer = getCurrentDrawer(room);
+    if (!drawer) return;
+
+    gameNsp.to(roomId).emit("end-turn", drawer);
     room.playerGuessedRightWord = [];
     if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
 
-    room.drawerIndex++;
+    const drawerIndex = room.players.findIndex((p) => p.id === drawer.id);
+    room.drawerIndex = (drawerIndex > -1 ? drawerIndex : room.drawerIndex) + 1;
+    room.currentDrawerId = null;
     if (room.drawerIndex >= room.players.length) {
       room.drawerIndex = 0;
       room.roundsCompleted++;

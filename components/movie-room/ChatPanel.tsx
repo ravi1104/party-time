@@ -1049,7 +1049,7 @@ export function ChatPanel({
             <button className={iconButtonClass} title="More emojis" type="button" onClick={() => {
               if (!emojiOpen && bottomBarRef.current) {
                 const r = bottomBarRef.current.getBoundingClientRect();
-                setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
+                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
               }
               onEmojiOpenChange(!emojiOpen);
             }}>
@@ -1076,7 +1076,7 @@ export function ChatPanel({
           <button className={iconButtonClass} title="Pick a GIF" type="button" onClick={() => {
             if (!gifOpen && bottomBarRef.current) {
               const r = bottomBarRef.current.getBoundingClientRect();
-              setPickerPos({ top: r.top - 332 + window.scrollY, left: Math.min(r.left, window.innerWidth - 328) });
+              setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
             }
             setGifOpen((open) => !open);
             onEmojiOpenChange(false);

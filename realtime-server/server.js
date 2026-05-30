@@ -30,6 +30,10 @@ const typingState = new Map();
 /** Socket.IO drawing game room state */
 const gameRooms = new Map();
 
+function getCurrentDrawer(room) {
+  return room.players.find((p) => p.id === room.currentDrawerId) ?? room.players[room.drawerIndex] ?? null;
+}
+
 let startTime = Date.now();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -118,7 +122,9 @@ function getGameRoom(roomId) {
       playerGuessedRightWord: [],
       roundsCompleted: 0,
       turnDuration: 60,
-      totalRounds: 2,
+      totalRounds: 10,
+      currentDrawerId: null,
+      pendingStart: null,
     });
   }
   return gameRooms.get(roomId);
@@ -270,6 +276,17 @@ const gameNsp = io.of("/game");
 gameNsp.on("connection", (socket) => {
   let joinedRoom = null;
 
+  socket.on("watch-room", ({ roomId }) => {
+    joinedRoom = roomId;
+    socket.join(roomId);
+    const room = getGameRoom(roomId);
+    socket.emit("updated-players", room.players);
+    socket.emit("game-state", { gameStarted: room.gameRunning });
+    if (room.pendingStart && !room.players.some((p) => p.id === socket.id)) {
+      socket.emit("game-invite", room.pendingStart);
+    }
+  });
+
   socket.on("join-room", ({ roomId, username, avatar }) => {
     joinedRoom = roomId;
     socket.join(roomId);
@@ -289,13 +306,29 @@ gameNsp.on("connection", (socket) => {
     } else {
       socket.emit("game-state", { gameStarted: false });
     }
+
+    if (room.pendingStart && room.players.length >= 2 && !room.gameRunning) {
+      startGame(roomId);
+    }
   });
 
   socket.on("request-start", ({ roomId, duration, rounds }) => {
     const room = gameRooms.get(roomId);
-    if (!room || room.gameRunning || room.players.length < 2) return;
+    if (!room || room.gameRunning) return;
     if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
-    if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+    if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(50, rounds));
+    if (room.players.length < 2) {
+      const requester = room.players.find((p) => p.id === socket.id);
+      room.pendingStart = {
+        requestedBy: socket.id,
+        requestedByName: requester?.name ?? "Someone",
+        turnDuration: room.turnDuration,
+        totalRounds: room.totalRounds,
+      };
+      gameNsp.to(roomId).emit("game-invite", room.pendingStart);
+      gameNsp.to(roomId).emit("game-state", { gameStarted: false });
+      return;
+    }
     startGame(roomId);
   });
 
@@ -308,8 +341,9 @@ gameNsp.on("connection", (socket) => {
   socket.on("play-again", ({ roomId, duration, rounds }) => {
     const room = gameRooms.get(roomId);
     if (!room || room.gameRunning) return;
+    room.pendingStart = null;
     if (typeof duration === "number") room.turnDuration = Math.max(20, Math.min(120, duration));
-    if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(5, rounds));
+    if (typeof rounds === "number") room.totalRounds = Math.max(1, Math.min(50, rounds));
     room.players.forEach((p) => { p.points = 0; });
     gameNsp.to(roomId).emit("updated-players", room.players);
     gameNsp.to(roomId).emit("game-ready", {
@@ -354,9 +388,17 @@ gameNsp.on("connection", (socket) => {
   socket.on("word-select", ({ roomId, word }) => {
     const room = getGameRoom(roomId);
     if (!room) return;
+    if (getCurrentDrawer(room)?.id !== socket.id) return;
     room.word = word;
     gameNsp.to(roomId).emit("word-len", word.length);
     startDraw(roomId);
+  });
+
+  socket.on("skip-turn", ({ roomId }) => {
+    const room = gameRooms.get(roomId);
+    if (!room || !room.gameRunning || room.players.length === 0) return;
+    if (getCurrentDrawer(room)?.id !== socket.id) return;
+    endTurn(roomId);
   });
 
   socket.on("disconnect", () => {
@@ -389,6 +431,7 @@ gameNsp.on("connection", (socket) => {
 function startGame(roomId) {
   const room = getGameRoom(roomId);
   room.gameRunning = true;
+  room.pendingStart = null;
   room.drawerIndex = 0;
   room.roundsCompleted = 0;
   room.word = null;
@@ -405,6 +448,7 @@ function stopGame(roomId) {
   const room = gameRooms.get(roomId);
   if (!room) return;
   room.gameRunning = false;
+  room.pendingStart = null;
   room.drawerIndex = 0;
   room.word = null;
   room.playerGuessedRightWord = [];
@@ -416,6 +460,7 @@ function endGame(roomId) {
   const room = gameRooms.get(roomId);
   if (!room) return;
   room.gameRunning = false;
+  room.pendingStart = null;
   if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
   const sorted = [...room.players].sort((a, b) => b.points - a.points);
   gameNsp.to(roomId).emit("game-end", { players: sorted });
@@ -427,13 +472,16 @@ function startTurn(roomId) {
   if (room.drawerIndex >= room.players.length) room.drawerIndex = 0;
   room.word = null;
   room.playerGuessedRightWord = [];
+  room.currentDrawerId = room.players[room.drawerIndex]?.id ?? null;
   gameNsp.to(roomId).emit("start-turn", room.players[room.drawerIndex]);
 }
 
 function startDraw(roomId) {
   const room = getGameRoom(roomId);
   if (!room || room.players.length === 0) return;
-  gameNsp.to(roomId).emit("start-draw", room.players[room.drawerIndex]);
+  const drawer = getCurrentDrawer(room);
+  if (!drawer) return;
+  gameNsp.to(roomId).emit("start-draw", drawer);
   if (room.turnTimeout) clearTimeout(room.turnTimeout);
   room.turnTimeout = setTimeout(() => endTurn(roomId), room.turnDuration * 1000);
 }
@@ -442,11 +490,16 @@ function endTurn(roomId) {
   const room = gameRooms.get(roomId);
   if (!room || room.players.length === 0) return;
 
-  gameNsp.to(roomId).emit("end-turn", room.players[room.drawerIndex]);
+  const drawer = getCurrentDrawer(room);
+  if (!drawer) return;
+
+  gameNsp.to(roomId).emit("end-turn", drawer);
   room.playerGuessedRightWord = [];
   if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
 
-  room.drawerIndex++;
+  const drawerIndex = room.players.findIndex((p) => p.id === drawer.id);
+  room.drawerIndex = (drawerIndex > -1 ? drawerIndex : room.drawerIndex) + 1;
+  room.currentDrawerId = null;
   if (room.drawerIndex >= room.players.length) {
     room.drawerIndex = 0;
     room.roundsCompleted++;

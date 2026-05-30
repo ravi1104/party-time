@@ -37,7 +37,7 @@ export function DropdownMenu({
       />
       <div
         className={cn(
-          "absolute z-9999",
+          "fixed z-9999",
           !unstyled && "animate-slide-down overflow-hidden rounded-xl border shadow-2xl backdrop-blur-xl",
           !unstyled && panelClass,
           className

@@ -19,6 +19,13 @@ export interface GameChatMessage {
   timestamp: number;
 }
 
+export interface GameInvite {
+  requestedBy: string;
+  requestedByName: string;
+  turnDuration: number;
+  totalRounds: number;
+}
+
 // Compact draw-command types — short keys minimise socket payload
 export type DrawCommand =
   | { t: "s"; x1: number; y1: number; x2: number; y2: number; c: string; r: number; e: boolean }
@@ -42,11 +49,13 @@ export function useDrawingGame({
   viewerName,
   viewerAvatar,
   enabled,
+  joined,
 }: {
   roomId: string;
   viewerName: string;
   viewerAvatar?: string | null;
   enabled: boolean;
+  joined: boolean;
 }) {
   const socketRef = useRef<Socket | null>(null);
   const viewerNameRef = useRef(viewerName);
@@ -64,8 +73,8 @@ export function useDrawingGame({
   const [gameEnded, setGameEnded] = useState(false);
   const [finalPlayers, setFinalPlayers] = useState<GamePlayer[]>([]);
   const [currentRound, setCurrentRound] = useState(1);
-  const [totalRounds, setTotalRounds] = useState(2);
-  const [turnDuration, setTurnDuration] = useState(60);
+  const [totalRounds, setTotalRounds] = useState(10);
+  const [turnDuration, setTurnDuration] = useState(45);
   const [currentUserDrawing, setCurrentUserDrawing] = useState(false);
   const [playerDrawing, setPlayerDrawing] = useState<GamePlayer | null>(null);
   const [showWords, setShowWords] = useState(false);
@@ -73,13 +82,32 @@ export function useDrawingGame({
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [wordLen, setWordLen] = useState(0);
   const [guessedWord, setGuessedWord] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(60);
+  const [timeLeft, setTimeLeft] = useState(45);
   const [showClock, setShowClock] = useState(false);
   const [clearCanvasSignal, setClearCanvasSignal] = useState(0);
   const [gameChatMessages, setGameChatMessages] = useState<GameChatMessage[]>([]);
+  const [gameInvite, setGameInvite] = useState<GameInvite | null>(null);
+  const [waitingForPlayers, setWaitingForPlayers] = useState(false);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const turnDurationRef = useRef(60); // keep in sync with state so startTimer closure always has latest value
+  const joinedRef = useRef(joined);
+  joinedRef.current = joined;
+
+  // When joined transitions false→true on an already-connected socket,
+  // emit join-room immediately (the connect handler only fires once at
+  // connection time, so we need this separate path for late joins).
+  useEffect(() => {
+    if (!joined) return;
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    socket.emit("join-room", {
+      roomId,
+      username: viewerNameRef.current,
+      avatar: viewerAvatarRef.current,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joined]);
 
   useEffect(() => {
     if (!enabled) {
@@ -102,6 +130,8 @@ export function useDrawingGame({
       setShowClock(false);
       setClearCanvasSignal(0);
       setGameChatMessages([]);
+      setGameInvite(null);
+      setWaitingForPlayers(false);
       stopTimer();
       return;
     }
@@ -118,7 +148,10 @@ export function useDrawingGame({
 
     socket.on("connect", () => {
       setConnected(true);
-      socket.emit("join-room", { roomId, username: viewerNameRef.current, avatar: viewerAvatarRef.current });
+      socket.emit("watch-room", { roomId });
+      if (joinedRef.current) {
+        socket.emit("join-room", { roomId, username: viewerNameRef.current, avatar: viewerAvatarRef.current });
+      }
     });
 
     socket.on("disconnect", () => setConnected(false));
@@ -136,6 +169,8 @@ export function useDrawingGame({
     socket.on("game-start", ({ turnDuration: td, totalRounds: tr }: { turnDuration: number; totalRounds: number }) => {
       setGameStarted(true);
       setGameEnded(false);
+      setGameInvite(null);
+      setWaitingForPlayers(false);
       setTurnDuration(td); turnDurationRef.current = td;
       setTotalRounds(tr);
     });
@@ -155,7 +190,17 @@ export function useDrawingGame({
       setCurrentUserDrawing(false);
       setPlayerDrawing(null);
       setShowWords(false);
+      setWaitingForPlayers(false);
       stopTimer();
+    });
+
+    socket.on("game-invite", (invite: GameInvite) => {
+      if (invite.requestedBy === socket.id) {
+        setWaitingForPlayers(true);
+        setGameInvite(null);
+      } else {
+        setGameInvite(invite);
+      }
     });
 
     socket.on("start-turn", (player: GamePlayer) => {
@@ -226,6 +271,8 @@ export function useDrawingGame({
       setGameStarted(false);
       setGameEnded(true);
       setFinalPlayers(sorted);
+      setGameInvite(null);
+      setWaitingForPlayers(false);
       setShowClock(false);
       setCurrentUserDrawing(false);
       setPlayerDrawing(null);
@@ -239,6 +286,11 @@ export function useDrawingGame({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, roomId]);
+
+  useEffect(() => {
+    if (!enabled || !joined) return;
+    socketRef.current?.emit("join-room", { roomId, username: viewerNameRef.current, avatar: viewerAvatarRef.current });
+  }, [enabled, joined, roomId]);
 
   function startTimer() {
     stopTimer();
@@ -271,12 +323,25 @@ export function useDrawingGame({
     setWordChoices([]);
   }
 
+  function handleSkipTurn() {
+    // Don't pre-emptively clear showWords/wordChoices here — if we do and
+    // the server's start-turn arrives in the same React batch the state
+    // reset wins and the next player never sees the word picker.
+    // Let end-turn + start-turn from the server drive all state transitions.
+    socketRef.current?.emit("skip-turn", { roomId });
+  }
+
   function sendGuess(text: string) {
     socketRef.current?.emit("sending-chat", { roomId, inputMessage: text.toLowerCase() });
   }
 
   function requestStart(settings: { duration: number; rounds: number }) {
+    setWaitingForPlayers(players.length < 2);
     socketRef.current?.emit("request-start", { roomId, duration: settings.duration, rounds: settings.rounds });
+  }
+
+  function dismissInvite() {
+    setGameInvite(null);
   }
 
   function stopGame() {
@@ -311,11 +376,15 @@ export function useDrawingGame({
     showClock,
     clearCanvasSignal,
     gameChatMessages,
+    gameInvite,
+    waitingForPlayers,
     setReceiveHandler,
     emitDraw,
     handleWordSelect,
+    handleSkipTurn,
     sendGuess,
     requestStart,
+    dismissInvite,
     stopGame,
     playAgain,
   };

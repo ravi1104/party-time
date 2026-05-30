@@ -74,7 +74,8 @@ export type RoomStreamEvent =
   | { type: "room"; room: RoomDetails }
   | { type: "temporaryItem"; item: RoomTemporaryItem }
   | { type: "temporaryItemsCleared" }
-  | { type: "message"; message: RoomMessage };
+  | { type: "message"; message: RoomMessage }
+  | { type: "notice"; message: RoomMessage };
 
 const memoryRoomListeners = new Map<string, Set<(event: RoomStreamEvent) => void>>();
 
@@ -87,6 +88,20 @@ function subscribeMemoryRoom(roomId: string, fn: (event: RoomStreamEvent) => voi
   if (!set) { set = new Set(); memoryRoomListeners.set(roomId, set); }
   set.add(fn);
   return () => { memoryRoomListeners.get(roomId)?.delete(fn); };
+}
+
+// Per-process pub/sub for ephemeral activity notices — never persisted to DB
+const noticeListeners = new Map<string, Set<(message: RoomMessage) => void>>();
+
+function emitRoomNotice(roomId: string, message: RoomMessage) {
+  noticeListeners.get(roomId)?.forEach((fn) => fn(message));
+}
+
+function subscribeRoomNotices(roomId: string, fn: (message: RoomMessage) => void): () => void {
+  let set = noticeListeners.get(roomId);
+  if (!set) { set = new Set(); noticeListeners.set(roomId, set); }
+  set.add(fn);
+  return () => { noticeListeners.get(roomId)?.delete(fn); };
 }
 
 type RoomStore =
@@ -610,27 +625,16 @@ export async function updateRoomDetails(
     });
     store.rooms.set(id, withoutEmbeddedMessages(nextRoom));
 
-    if (systemMessage) {
-      const currentMessages = store.messages.get(id) ?? current.messages;
-      store.messages.set(id, [...currentMessages, systemMessage].slice(-80));
-    }
-
     const result = await attachRoomMessages(store, nextRoom);
     emitMemoryRoomEvent(id, { type: "room", room: result });
-    if (systemMessage) emitMemoryRoomEvent(id, { type: "message", message: systemMessage });
+    if (systemMessage) emitRoomNotice(id, systemMessage);
     return result;
   }
 
   const updateOps: Record<string, unknown> = { ...updates, revision: FieldValue.increment(1) };
 
-  if (systemMessage) {
-    await Promise.all([
-      getFirestoreDb().collection(roomsCollection).doc(id).collection("messages").doc(systemMessage.id).set(systemMessage),
-      getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps),
-    ]);
-  } else {
-    await getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps);
-  }
+  await getFirestoreDb().collection(roomsCollection).doc(id).update(updateOps);
+  if (systemMessage) emitRoomNotice(id, systemMessage);
 
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
   return attachRoomMessages(
@@ -753,9 +757,6 @@ export async function clearRoomTemporaryItems(roomId: string) {
 
   if (store.mode === "memory") {
     store.temporaryItems.set(id, []);
-    // Also remove system notification messages (authorName === "Room")
-    const existingMessages = store.messages.get(id) ?? current.messages;
-    store.messages.set(id, existingMessages.filter((m) => m.authorName !== "Room"));
     const nextRoom = roomDetailsSchema.parse({
       ...current,
       temporaryItemsRevision: current.temporaryItemsRevision + 1,
@@ -765,24 +766,12 @@ export async function clearRoomTemporaryItems(roomId: string) {
     return attachRoomMessages(store, nextRoom);
   }
 
-  // Firebase: delete temp items + all system notification messages (authorName === "Room")
-  const notificationSnap = await getFirestoreDb()
-    .collection(roomsCollection)
-    .doc(id)
-    .collection("messages")
-    .where("authorName", "==", "Room")
-    .get();
-
-  const notifBatch = getFirestoreDb().batch();
-  notificationSnap.docs.forEach((doc) => notifBatch.delete(doc.ref));
-
   await Promise.all([
     getRealtimeDb().ref(`rooms/${id}/temporaryItems`).remove(),
     getFirestoreDb()
       .collection(roomsCollection)
       .doc(id)
       .update({ temporaryItemsRevision: FieldValue.increment(1) }),
-    notifBatch.commit(),
   ]);
 
   const doc = await getFirestoreDb().collection(roomsCollection).doc(id).get();
@@ -1329,7 +1318,8 @@ export async function subscribeToRoomStream(
 
   if (store.mode === "memory") {
     const unsub = subscribeMemoryRoom(id, onEvent);
-    signal.addEventListener("abort", unsub, { once: true });
+    const unsubNotices = subscribeRoomNotices(id, (message) => onEvent({ type: "notice", message }));
+    signal.addEventListener("abort", () => { unsub(); unsubNotices(); }, { once: true });
     return initial;
   }
 
@@ -1433,6 +1423,9 @@ export async function subscribeToRoomStream(
     // degraded but messages, room state, and presence still work via Firestore + SSE.
     console.warn("[room-store] RTDB unavailable, skipping real-time temp items listener:", rtdbError);
   }
+
+  const unsubNotices = subscribeRoomNotices(id, (message) => onEvent({ type: "notice", message }));
+  cleanups.push(unsubNotices);
 
   const cleanup = () => cleanups.forEach((fn) => fn());
   signal.addEventListener("abort", cleanup, { once: true });

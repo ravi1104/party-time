@@ -126,22 +126,20 @@ export function PlayerPanel({
     return Array.from(map.values());
   }, [onlineUsers]);
 
-  if (gameMode && drawingGameProps) {
-    return (
-      <div className={cn(
-        "order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3",
-        "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh]",
-        "lg:order-2 lg:h-full lg:max-h-none",
-        strongPanelClass
-      )}>
-        <DrawingGame {...drawingGameProps} />
-      </div>
-    );
-  }
+  const gamePanel = gameMode && drawingGameProps ? (
+    <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col p-2 sm:p-3">
+      <DrawingGame {...drawingGameProps} />
+    </div>
+  ) : null;
 
   return (
-    <div className={cn("order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full", strongPanelClass)}>
-      <form className="flex w-full flex-col gap-2 sm:flex-row sm:items-center" onSubmit={onLoadLink}>
+    <div className={cn(
+      "relative order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full",
+      gameMode && "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh] lg:max-h-none",
+      strongPanelClass
+    )}>
+      {gamePanel}
+      <form className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", gameMode && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
         <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
         <label className="sr-only" htmlFor="youtube-url">{inputLabel}</label>
         <div className="relative flex w-full items-center sm:flex-1">
@@ -209,7 +207,7 @@ export function PlayerPanel({
         </div>
       </form>
 
-      <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3">
+      <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", gameMode && "pointer-events-none h-px flex-none overflow-hidden opacity-0")}>
         <div className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
           <div
             ref={playerMountRef}
