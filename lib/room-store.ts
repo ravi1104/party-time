@@ -368,8 +368,10 @@ async function attachRoomMessages(store: RoomStore, room: RoomDetails) {
     return roomDetailsSchema.parse({ ...room, messages, temporaryItems });
   }
 
+  // Fetch 31 so the client can detect if more exist (length > 30 → show "Load more").
+  // The client displays only the last 30 via slice(-30).
   const [messages, temporaryItems] = await Promise.all([
-    getFirebaseMessages(room.id, { limit: 30 }),
+    getFirebaseMessages(room.id, { limit: 31 }),
     getFirebaseTemporaryItems(room.id),
   ]);
   return roomDetailsSchema.parse({ ...room, messages, temporaryItems });

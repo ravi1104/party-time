@@ -214,6 +214,15 @@ export function ChatPanel({
     setNameDraft(userProfile?.displayName ?? viewer?.name ?? "");
   }, [userProfile?.displayName, viewer?.name]);
 
+  // Scroll to the latest message immediately after ChatPanel mounts.
+  // We do this here (not in the parent) because ChatPanel is dynamically
+  // imported — the parent's useEffect fires while chatScrollRef is still null.
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // run once on mount
+
   useEffect(() => {
     if (pendingCursor !== null && chatInputRef.current) {
       chatInputRef.current.setSelectionRange(pendingCursor, pendingCursor);
@@ -292,9 +301,18 @@ export function ChatPanel({
   const longPressTimer = useRef<number | null>(null);
   const longPressStartPos = useRef<{ x: number; y: number } | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  // Only show media/emoji messages that fall within the loaded text window.
+  // Without this filter, ALL historical temp items (up to 80) are fetched unfiltered
+  // while only 30 text messages are loaded, so old emoji messages appear scattered
+  // far above the visible conversation.
+  const oldestTextTime = messages[0]?.createdAt ?? null;
+  const windowedMedia = oldestTextTime
+    ? mediaMessages.filter((m) => m.createdAt >= oldestTextTime)
+    : mediaMessages;
+
   const chatItems: ChatItem[] = [
     ...messages.map((message) => ({ kind: "text" as const, message })),
-    ...mediaMessages.map((message) => ({ kind: "media" as const, message })),
+    ...windowedMedia.map((message) => ({ kind: "media" as const, message })),
   ].sort((left, right) => left.message.createdAt.localeCompare(right.message.createdAt));
   const renderItems: Array<ChatItem | { kind: "day-separator"; label: string; key: string }> = [];
   let lastDayLabel: string | null = null;
@@ -325,16 +343,44 @@ export function ChatPanel({
 
   function openReactionMenu(messageId: string, rect: DOMRect) {
     cancelLongPress();
-    const menuH = 90, menuW = 234;
+    // Position below the message if there's room, otherwise above
     const spaceBelow = window.innerHeight - rect.bottom;
-    const top = spaceBelow >= menuH + 8 ? rect.bottom + 6 : rect.top - menuH - 6;
-    const left = Math.min(Math.max(4, rect.left), window.innerWidth - menuW - 4);
+    const top = spaceBelow >= 100 ? rect.bottom + 6 : rect.top - 6;
+    // Anchor to message left, clamped so it doesn't start off-screen
+    const left = Math.max(4, Math.min(rect.left, window.innerWidth - 180));
     setReactionMenuPos({ top: top + window.scrollY, left: left + window.scrollX });
     setActiveReactionMessageId(messageId);
   }
 
+  // Touch-based long press — touch events don't fire touchcancel on scroll,
+  // unlike pointer events which fire pointercancel as soon as the browser
+  // detects a potential scroll gesture, killing the timer before 520ms.
+  function startTouchLongPress(messageId: string, event: React.TouchEvent<HTMLDivElement>) {
+    cancelLongPress();
+    const touch = event.touches[0];
+    if (!touch) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    longPressStartPos.current = { x: touch.clientX, y: touch.clientY };
+    pendingLongPressRef.current = { id: messageId, rect };
+    longPressTimer.current = window.setTimeout(() => {
+      if (pendingLongPressRef.current) {
+        openReactionMenu(pendingLongPressRef.current.id, pendingLongPressRef.current.rect);
+      }
+    }, 500);
+  }
+
+  function handleTouchLongPressMove(event: React.TouchEvent<HTMLDivElement>) {
+    if (!longPressStartPos.current || !longPressTimer.current) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    const dx = touch.clientX - longPressStartPos.current.x;
+    const dy = touch.clientY - longPressStartPos.current.y;
+    if (Math.sqrt(dx * dx + dy * dy) > 8) cancelLongPress();
+  }
+
+  // Keep pointer-based long press for stylus / non-touch devices
   function startLongPress(messageId: string, event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse") return;
+    if (event.pointerType !== "pen") return; // touch handled by onTouchStart; mouse uses context menu
     cancelLongPress();
     const rect = event.currentTarget.getBoundingClientRect();
     longPressStartPos.current = { x: event.clientX, y: event.clientY };
@@ -343,16 +389,15 @@ export function ChatPanel({
       if (pendingLongPressRef.current) {
         openReactionMenu(pendingLongPressRef.current.id, pendingLongPressRef.current.rect);
       }
-    }, 520);
+    }, 500);
   }
 
   function handleLongPressMove(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "pen") return;
     if (!longPressStartPos.current || !longPressTimer.current) return;
     const dx = event.clientX - longPressStartPos.current.x;
     const dy = event.clientY - longPressStartPos.current.y;
-    if (Math.sqrt(dx * dx + dy * dy) > 10) {
-      cancelLongPress();
-    }
+    if (Math.sqrt(dx * dx + dy * dy) > 8) cancelLongPress();
   }
 
   function closeReactionMenu() {
@@ -415,8 +460,8 @@ export function ChatPanel({
             {gameMode
               ? isDrawingInGame ? "Draw the word!"
                 : !isGameStarted ? "Waiting for players…"
-                : guessedWordInGame ? "You guessed it!"
-                : "Type your guess below"
+                  : guessedWordInGame ? "You guessed it!"
+                    : "Type your guess below"
               : chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
           </p>
         </div>
@@ -508,153 +553,153 @@ export function ChatPanel({
         className="w-72 max-h-[80vh] overflow-y-auto no-scrollbar"
         panelClass={theme.panelStrong}
       >
-            <div className="grid gap-3 p-3">
-              {settingsError ? (
-                <p className="rounded-md bg-red-500/20 px-2 py-1.5 text-[10px] font-semibold text-red-300">{settingsError}</p>
-              ) : null}
+        <div className="grid gap-3 p-3">
+          {settingsError ? (
+            <p className="rounded-md bg-red-500/20 px-2 py-1.5 text-[10px] font-semibold text-red-300">{settingsError}</p>
+          ) : null}
 
-              {/* Profile section */}
-              <div className="grid gap-2">
-                <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Your Profile</p>
-                <div className="flex items-center gap-2">
-                  {/* Avatar */}
-                  <label className="relative shrink-0 cursor-pointer">
-                    <div className={cn("flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border text-sm font-bold", theme.chip)}>
-                      {userProfile?.avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img className="h-full w-full object-cover" src={userProfile.avatarUrl} alt="Avatar" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
-                      ) : (
-                        <span>{(userProfile?.displayName ?? viewer?.name ?? nameDraft ?? "?")[0]?.toUpperCase()}</span>
-                      )}
-                    </div>
-                    {avatarUploading ? (
-                      <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
-                        <Loader2 className="animate-spin" size={12} />
-                      </div>
-                    ) : (
-                      <div className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/60 text-white">
-                        <Upload size={9} />
-                      </div>
-                    )}
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      disabled={avatarUploading}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        e.target.value = "";
-                        setSettingsError("");
-                        setAvatarUploading(true);
-                        try { await onAvatarUpload(file); } catch (err) { setSettingsError(err instanceof Error ? err.message : "Avatar upload failed."); } finally { setAvatarUploading(false); }
-                      }}
-                    />
-                  </label>\
-                  <div className="min-w-0 flex-1">
-                    <input
-                      className={cn(inputClass, "min-h-8 w-full px-2 py-1 text-xs")}
-                      value={nameDraft}
-                      onChange={(e) => setNameDraft(e.target.value)}
-                      placeholder={userProfile?.displayName ?? viewer?.name ?? "Your name"}
-                      maxLength={40}
-                    />
+          {/* Profile section */}
+          <div className="grid gap-2">
+            <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Your Profile</p>
+            <div className="flex items-center gap-2">
+              {/* Avatar */}
+              <label className="relative shrink-0 cursor-pointer">
+                <div className={cn("flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border text-sm font-bold", theme.chip)}>
+                  {userProfile?.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="h-full w-full object-cover" src={userProfile.avatarUrl} alt="Avatar" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : (
+                    <span>{(userProfile?.displayName ?? viewer?.name ?? nameDraft ?? "?")[0]?.toUpperCase()}</span>
+                  )}
+                </div>
+                {avatarUploading ? (
+                  <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
+                    <Loader2 className="animate-spin" size={12} />
                   </div>
-                </div>
-                <button
-                  className={cn("inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:opacity-50", theme.button)}
-                  type="button"
-                  disabled={profileSaving}
-                  onClick={async () => {
+                ) : (
+                  <div className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/60 text-white">
+                    <Upload size={9} />
+                  </div>
+                )}
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  disabled={avatarUploading}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    e.target.value = "";
                     setSettingsError("");
-                    setProfileSaving(true);
-                    try {
-                      await onProfileSave(nameDraft.trim() || null, null);
-                    } catch (err) {
-                      setSettingsError(err instanceof Error ? err.message : "Save failed.");
-                    } finally {
-                      setProfileSaving(false);
-                    }
+                    setAvatarUploading(true);
+                    try { await onAvatarUpload(file); } catch (err) { setSettingsError(err instanceof Error ? err.message : "Avatar upload failed."); } finally { setAvatarUploading(false); }
                   }}
-                >
-                  {profileSaving ? <Loader2 className="animate-spin" size={12} /> : null}
-                  Save profile
-                </button>
-              </div>
-
-              {/* Chat background section */}
-              <div className="grid gap-2 border-t border-white/10 pt-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Chat background</p>
-                  <label className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition", chatBgUploading ? "pointer-events-none opacity-50" : theme.softButton)}>
-                    {chatBgUploading ? <Loader2 className="animate-spin" size={10} /> : <Upload size={10} />}
-                    {chatBgUploading ? "Uploading…" : "Upload"}
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      disabled={chatBgUploading}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        e.target.value = "";
-                        setSettingsError("");
-                        setChatBgUploading(true);
-                        try { await onChatBackgroundUpload(file); } catch (err) { setSettingsError(err instanceof Error ? err.message : "Upload failed."); } finally { setChatBgUploading(false); }
-                      }}
-                    />
-                  </label>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    className={cn("h-10 w-10 flex items-center justify-center rounded-full border text-[10px] font-bold transition", !room.activeChatBackgroundUrl ? theme.button : theme.softButton)}
-                    type="button"
-                    onClick={() => onChatBackgroundSelect(null)}
-                    title="No background"
-                  >
-                    <Plus size={16} />
-                  </button>
-                  {room.chatBackgroundImages.map((url, index) => (
-                    <div key={url} className="animate-pop-in relative shrink-0">
-                      <button
-                        className={cn(
-                          "block h-10 w-14 overflow-hidden rounded-md border p-0 transition",
-                          room.activeChatBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100",
-                          removingChatBg === url && "pointer-events-none"
-                        )}
-                        type="button"
-                        onClick={() => onChatBackgroundSelect(url)}
-                        title={`Chat background ${index + 1}`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          className="block h-full w-full object-cover"
-                          src={url}
-                          alt={`Chat background ${index + 1}`}
-                          loading="lazy"
-                          style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                        {removingChatBg === url ? (
-                          <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60">
-                            <Loader2 className="animate-spin text-white" size={14} />
-                          </div>
-                        ) : null}
-                      </button>
-                      <button
-                        className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600 disabled:opacity-50"
-                        type="button"
-                        disabled={removingChatBg === url}
-                        onClick={() => { setRemovingChatBg(url); onChatBackgroundRemove(url); }}
-                        title="Remove"
-                      >
-                        <X size={9} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <p className={cn("text-[10px]", theme.textMuted)}>{room.chatBackgroundImages.length}/5 · oldest auto-removed when full</p>
+                />
+              </label>\
+              <div className="min-w-0 flex-1">
+                <input
+                  className={cn(inputClass, "min-h-8 w-full px-2 py-1 text-xs")}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder={userProfile?.displayName ?? viewer?.name ?? "Your name"}
+                  maxLength={40}
+                />
               </div>
             </div>
+            <button
+              className={cn("inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:opacity-50", theme.button)}
+              type="button"
+              disabled={profileSaving}
+              onClick={async () => {
+                setSettingsError("");
+                setProfileSaving(true);
+                try {
+                  await onProfileSave(nameDraft.trim() || null, null);
+                } catch (err) {
+                  setSettingsError(err instanceof Error ? err.message : "Save failed.");
+                } finally {
+                  setProfileSaving(false);
+                }
+              }}
+            >
+              {profileSaving ? <Loader2 className="animate-spin" size={12} /> : null}
+              Save profile
+            </button>
+          </div>
+
+          {/* Chat background section */}
+          <div className="grid gap-2 border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Chat background</p>
+              <label className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition", chatBgUploading ? "pointer-events-none opacity-50" : theme.softButton)}>
+                {chatBgUploading ? <Loader2 className="animate-spin" size={10} /> : <Upload size={10} />}
+                {chatBgUploading ? "Uploading…" : "Upload"}
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  disabled={chatBgUploading}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    e.target.value = "";
+                    setSettingsError("");
+                    setChatBgUploading(true);
+                    try { await onChatBackgroundUpload(file); } catch (err) { setSettingsError(err instanceof Error ? err.message : "Upload failed."); } finally { setChatBgUploading(false); }
+                  }}
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                className={cn("h-10 w-10 flex items-center justify-center rounded-full border text-[10px] font-bold transition", !room.activeChatBackgroundUrl ? theme.button : theme.softButton)}
+                type="button"
+                onClick={() => onChatBackgroundSelect(null)}
+                title="No background"
+              >
+                <Plus size={16} />
+              </button>
+              {room.chatBackgroundImages.map((url, index) => (
+                <div key={url} className="animate-pop-in relative shrink-0">
+                  <button
+                    className={cn(
+                      "block h-10 w-14 overflow-hidden rounded-md border p-0 transition",
+                      room.activeChatBackgroundUrl === url ? "ring-2 ring-current ring-offset-1" : "opacity-70 hover:opacity-100",
+                      removingChatBg === url && "pointer-events-none"
+                    )}
+                    type="button"
+                    onClick={() => onChatBackgroundSelect(url)}
+                    title={`Chat background ${index + 1}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      className="block h-full w-full object-cover"
+                      src={url}
+                      alt={`Chat background ${index + 1}`}
+                      loading="lazy"
+                      style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                    {removingChatBg === url ? (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/60">
+                        <Loader2 className="animate-spin text-white" size={14} />
+                      </div>
+                    ) : null}
+                  </button>
+                  <button
+                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-white transition hover:bg-red-600 disabled:opacity-50"
+                    type="button"
+                    disabled={removingChatBg === url}
+                    onClick={() => { setRemovingChatBg(url); onChatBackgroundRemove(url); }}
+                    title="Remove"
+                  >
+                    <X size={9} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className={cn("text-[10px]", theme.textMuted)}>{room.chatBackgroundImages.length}/5 · oldest auto-removed when full</p>
+          </div>
+        </div>
       </DropdownMenu>
 
 
@@ -690,10 +735,15 @@ export function ChatPanel({
           renderItems.map((item) => {
             if (item.kind === "day-separator") {
               return (
-                <div key={item.key} className="flex items-center gap-2 py-1">
-                  <div className="h-px flex-1 bg-white/10" />
-                  <span className={cn("text-[11px] font-semibold", theme.textMuted)}>{item.label}</span>
-                  <div className="h-px flex-1 bg-white/10" />
+                <div key={item.key} className="flex items-center justify-center gap-3 py-2">
+                  <div className="h-px flex-1 bg-white/15" />
+                  <span className={cn(
+                    "shrink-0 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide",
+                    theme.chip
+                  )}>
+                    {item.label}
+                  </span>
+                  <div className="h-px flex-1 bg-white/15" />
                 </div>
               );
             }
@@ -709,6 +759,10 @@ export function ChatPanel({
                 <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                   <div
                     className={cn("relative max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}
+                    onTouchStart={(event) => startTouchLongPress(message.id, event)}
+                    onTouchEnd={cancelLongPress}
+                    onTouchCancel={cancelLongPress}
+                    onTouchMove={handleTouchLongPressMove}
                     onPointerDown={(event) => startLongPress(message.id, event)}
                     onPointerUp={cancelLongPress}
                     onPointerCancel={cancelLongPress}
@@ -732,65 +786,56 @@ export function ChatPanel({
                       </div>
                     ) : isImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img className={cn("w-auto max-w-full rounded-md object-contain", message.mimeType === "image/gif" ? "max-h-36" : "max-h-64")} src={message.dataUrl} alt={message.fileName} />
+                      <img className={cn("w-auto max-w-full rounded-md object-contain", message.mimeType === "image/gif" ? "max-h-36" : "max-h-64")} src={message.dataUrl} alt={message.fileName} draggable={false} style={{ WebkitTouchCallout: "none", userSelect: "none" } as CSSProperties} />
                     ) : isVideo ? (
-                      <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" />
+                      <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
                     ) : isAudio ? (
-                      <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" />
+                      <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
                     ) : (
                       <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2">
                         <FileText size={18} />
                         <span className="truncate text-sm">{message.fileName}</span>
                       </div>
                     )}
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      {message.mimeType === "image/gif" ? (
-                        <span />
-                      ) : message.dataUrl ? (
-                        <a className="truncate text-xs font-semibold underline decoration-white/35 underline-offset-4" href={message.dataUrl} download={message.fileName}>
-                          {message.fileName}
-                        </a>
-                      ) : (
-                        <span className="truncate text-xs font-semibold">{message.fileName}</span>
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {/* filename / download */}
+                      {message.mimeType !== "image/gif" && (
+                        message.dataUrl ? (
+                          <a className="truncate text-xs font-semibold underline decoration-white/35 underline-offset-4" href={message.dataUrl} download={message.fileName}>
+                            {message.fileName}
+                          </a>
+                        ) : (
+                          <span className="truncate text-xs font-semibold">{message.fileName}</span>
+                        )
                       )}
-                      <div className="flex shrink-0 items-center gap-1">
-                        {(isImage || isVideo) && message.dataUrl ? (
-                          <button
-                            className={cn(iconButtonClass, "h-7 w-7")}
-                            type="button"
-                            title="Play in main player"
-                            onClick={() => onPlayInPlayer(message.dataUrl!, message.mimeType)}
-                          >
-                            <Play size={13} />
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
 
-                    {(() => {
-                      const mediaSummary = getReactionSummary(message.reactions);
-                      return mediaSummary.length ? (
-                        <div className={cn("mt-2 flex flex-wrap gap-1", mine ? "justify-end" : "justify-start")}>
-                          {mediaSummary.map(([emoji, count]) => (
-                            <button
-                              key={emoji}
-                              className="inline-flex min-h-6 items-center gap-1 rounded-full border border-white/10 bg-black/20 px-2 text-xs font-bold shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-white/15"
-                              type="button"
-                              onPointerDown={(event) => event.stopPropagation()}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onReactEmoji(message.id, emoji, true);
-                                closeReactionMenu();
-                              }}
-                              title={`Remove ${emoji} reaction`}
-                            >
-                              <span className="text-sm leading-none">{emoji}</span>
-                              {count > 1 ? <span className="text-[10px] opacity-75">{count}</span> : null}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null;
-                    })()}
+                      {/* play button */}
+                      {(isImage || isVideo) && message.dataUrl && (
+                        <button
+                          className={cn(iconButtonClass, "h-4! w-auto! shrink-0 px-2! py-0!")}
+                          type="button"
+                          title="Play in main player"
+                          onClick={() => onPlayInPlayer(message.dataUrl!, message.mimeType)}
+                        >
+                          <Play size={10} />
+                        </button>
+                      )}
+
+                      {/* emoji reactions */}
+                      {getReactionSummary(message.reactions).map(([emoji, count]) => (
+                        <button
+                          key={emoji}
+                          className="inline-flex h-4 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-black/20 px-1 text-xs font-bold transition hover:-translate-y-0.5 hover:bg-white/15"
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => { e.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
+                          title={`Remove ${emoji} reaction`}
+                        >
+                          <span className="text-sm leading-none">{emoji}</span>
+                          {count > 1 && <span className="text-[10px] opacity-75">{count}</span>}
+                        </button>
+                      ))}
+                    </div>
 
                   </div>
                   {mine ? (
@@ -837,6 +882,10 @@ export function ChatPanel({
                     "relative max-w-[88%] rounded-lg border px-3 py-2 transition hover:shadow-xl hover:shadow-black/10",
                     mine ? theme.panelStrong : theme.chip
                   )}
+                  onTouchStart={(event) => startTouchLongPress(message.id, event)}
+                  onTouchEnd={cancelLongPress}
+                  onTouchCancel={cancelLongPress}
+                  onTouchMove={handleTouchLongPressMove}
                   onPointerDown={(event) => startLongPress(message.id, event)}
                   onPointerUp={cancelLongPress}
                   onPointerCancel={cancelLongPress}
@@ -892,7 +941,7 @@ export function ChatPanel({
                       {reactionSummary.map(([emoji, count]) => (
                         <button
                           key={emoji}
-                          className="inline-flex min-h-6 items-center gap-1 rounded-full border border-white/10 bg-black/20 px-2 text-xs font-bold shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-white/15"
+                          className="inline-flex h-5 items-center gap-0.5 rounded-full border border-white/10 bg-black/20 px-1 text-xs font-bold transition hover:-translate-y-0.5 hover:bg-white/15"
                           type="button"
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
@@ -903,7 +952,7 @@ export function ChatPanel({
                           title={`Remove ${emoji} reaction`}
                         >
                           <span className="text-sm leading-none">{emoji}</span>
-                          {count > 1 ? <span className="text-[10px] opacity-75">{count}</span> : null}
+                          {count > 1 ? <span className="text-[9px] opacity-75">{count}</span> : null}
                         </button>
                       ))}
                     </div>
@@ -964,21 +1013,21 @@ export function ChatPanel({
       <div ref={bottomBarRef} className="relative z-10 border-t border-white/10 pt-2 sm:pt-3">
         {emojiOpen ? createPortal(
           <>
-          <button
-            className="fixed inset-0 z-48 cursor-default bg-transparent"
-            type="button"
-            aria-label="Close emoji picker"
-            onClick={() => onEmojiOpenChange(false)}
-          />
-          <div className="fixed z-50 overflow-hidden rounded-lg shadow-2xl" style={{ top: pickerPos.top, left: pickerPos.left, width: 320 }}>
-            <EmojiPicker
-              height={320}
-              width={320}
-              lazyLoadEmojis
-              previewConfig={{ showPreview: false }}
-              onEmojiClick={(emojiData: { emoji: string }) => onEmojiClick(emojiData.emoji)}
+            <button
+              className="fixed inset-0 z-48 cursor-default bg-transparent"
+              type="button"
+              aria-label="Close emoji picker"
+              onClick={() => onEmojiOpenChange(false)}
             />
-          </div>
+            <div className="fixed z-50 overflow-hidden rounded-lg shadow-2xl" style={{ top: pickerPos.top, left: pickerPos.left, width: 320 }}>
+              <EmojiPicker
+                height={320}
+                width={320}
+                lazyLoadEmojis
+                previewConfig={{ showPreview: false }}
+                onEmojiClick={(emojiData: { emoji: string }) => onEmojiClick(emojiData.emoji)}
+              />
+            </div>
           </>,
           document.body
         ) : null}
@@ -1033,7 +1082,7 @@ export function ChatPanel({
         <TypingIndicator users={typingUsers ?? []} />
 
         <form
-          className="relative flex items-center gap-2 rounded-[25px] border border-white/10 bg-slate-950/40 backdrop-blur-sm px-3 py-2"
+          className="relative flex items-center gap-2 rounded-[25px] border border-white/10 bg-slate-950/40 backdrop-blur-sm px-2 py-1.5"
           onSubmit={(e) => {
             onTypingStop?.();
             if (gameMode && onSendGameGuess) {
@@ -1045,44 +1094,58 @@ export function ChatPanel({
             }
           }}
         >
-          <div className="hidden sm:contents">
-            <button className={iconButtonClass} title="More emojis" type="button" onClick={() => {
-              if (!emojiOpen && bottomBarRef.current) {
-                const r = bottomBarRef.current.getBoundingClientRect();
-                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-              }
-              onEmojiOpenChange(!emojiOpen);
-            }}>
-              <Plus size={16} />
+          {/* Three action buttons grouped into one compact pill */}
+          <div className="flex shrink-0 items-center divide-x divide-white/10 rounded-xl border border-white/10 bg-white/5">
+            <button
+              className="flex h-10 w-10 items-center justify-center rounded-l-xl transition hover:bg-white/10"
+              title="More emojis"
+              type="button"
+              onClick={() => {
+                if (!emojiOpen && bottomBarRef.current) {
+                  const r = bottomBarRef.current.getBoundingClientRect();
+                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+                }
+                onEmojiOpenChange(!emojiOpen);
+              }}
+            >
+              <Plus size={20} />
+            </button>
+            <button
+              className="flex h-10 w-10 items-center justify-center transition hover:bg-white/10"
+              title="Attach media"
+              type="button"
+              onClick={() => mediaInputRef.current?.click()}
+            >
+              <Paperclip size={20} />
+            </button>
+            <button
+              className="flex h-10 w-10 items-center justify-center rounded-r-xl transition hover:bg-white/10"
+              title="Pick a GIF"
+              type="button"
+              onClick={() => {
+                if (!gifOpen && bottomBarRef.current) {
+                  const r = bottomBarRef.current.getBoundingClientRect();
+                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+                }
+                setGifOpen((open) => !open);
+                onEmojiOpenChange(false);
+              }}
+            >
+              <ImagePlus size={20} />
             </button>
           </div>
+
           <input
             ref={mediaInputRef}
             className="hidden"
             type="file"
             onChange={(event) => {
               const file = event.target.files?.[0];
-
-              if (file) {
-                onSendMedia(file);
-              }
-
+              if (file) onSendMedia(file);
               event.target.value = "";
             }}
           />
-          <button className={iconButtonClass} title="Share media" type="button" onClick={() => mediaInputRef.current?.click()}>
-            <Paperclip size={16} />
-          </button>
-          <button className={iconButtonClass} title="Pick a GIF" type="button" onClick={() => {
-            if (!gifOpen && bottomBarRef.current) {
-              const r = bottomBarRef.current.getBoundingClientRect();
-              setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-            }
-            setGifOpen((open) => !open);
-            onEmojiOpenChange(false);
-          }}>
-            <ImagePlus size={16} />
-          </button>
+
           <div className="relative min-w-0 flex-1">
             {emojiSuggestions.length > 0 ? (
               <div className="absolute bottom-[calc(100%+0.4rem)] left-0 right-0 z-30 overflow-hidden rounded-lg border border-white/15 bg-slate-950/95 shadow-2xl shadow-black/40 backdrop-blur-xl">
@@ -1105,7 +1168,7 @@ export function ChatPanel({
             ) : null}
             <input
               ref={chatInputRef}
-              className={cn(inputClass, "w-full rounded-xl px-3 py-2 text-sm")}
+              className={cn(inputClass, "w-full rounded-xl px-3 py-2.5 text-sm")}
               value={chatInput}
               onChange={handleChatInputChange}
               onKeyDown={handleChatInputKeyDown}
@@ -1123,9 +1186,9 @@ export function ChatPanel({
                 gameMode
                   ? isDrawingInGame ? "You're drawing…"
                     : showWordsInGame ? "Choosing word…"
-                    : !isGameStarted ? "Waiting for game…"
-                    : guessedWordInGame ? "You guessed it ✓"
-                    : "Type your guess…"
+                      : !isGameStarted ? "Waiting for game…"
+                        : guessedWordInGame ? "You guessed it ✓"
+                          : "Type your guess…"
                   : "Message..."
               }
               disabled={gameMode && (isDrawingInGame || showWordsInGame || !isGameStarted || guessedWordInGame)}
@@ -1151,24 +1214,18 @@ export function ChatPanel({
             className="fixed z-50 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl"
             style={{ top: reactionMenuPos.top, left: reactionMenuPos.left }}
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">React</span>
-              <button
-                className="flex h-7 w-7 min-h-0 items-center justify-center rounded-md p-0 text-slate-300 transition hover:bg-white/10 hover:text-white"
-                type="button"
-                onClick={closeReactionMenu}
-                title="Close reactions"
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div className="flex gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5">
               {[
-                { label: "Happy", emoji: "😊" },
+                { label: "Love", emoji: "❤️" },
+                { label: "Kiss", emoji: "😘" },
+                { label: "Lip Kiss", emoji: "💋" },
+                { label: "Heart Eyes", emoji: "😍" },
+                { label: "Blush", emoji: "🥰" },
+                { label: "Cute", emoji: "😊" },
                 { label: "Fire", emoji: "🔥" },
-                { label: "Thumbs Up", emoji: "👍" },
-                { label: "Cry", emoji: "😢" },
-                { label: "Shocked", emoji: "😲" },
+                { label: "Laugh", emoji: "😂" },
+                { label: "Wow", emoji: "😲" },
+                { label: "Crying", emoji: "😭" },
               ].map((item) => (
                 <button
                   key={item.label}

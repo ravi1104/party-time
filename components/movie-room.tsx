@@ -163,12 +163,12 @@ const quickEmojiPack = [
   "\u2764\uFE0F",
   "\u{1F49B}",
   "\u{1F496}",
+  "\u{1F62D}",
+  "\u{1F614}",
   "\u{1F498}",
   "\u{1F49E}",
-  "\u{1F493}",
   "\u{1F497}",
   "\u{1F49D}",
-  "\u{1F49F}",
   "\u{1F495}",
   "\u{1F60D}",
   "\u{1F970}",
@@ -181,7 +181,6 @@ const quickEmojiPack = [
   "\u2728",
   "\u{1F389}",
   "\u{1F973}",
-  "\u{1F4AB}",
   "\u{1F31F}",
   "\u{1F60E}",
   "\u{1F60B}",
@@ -189,10 +188,7 @@ const quickEmojiPack = [
   "\u{1F917}",
   "\u{1F632}",
   "\u{1F622}",
-  "\u{1F62D}",
-  "\u{1F614}",
   "\u{1F972}",
-  "\u{1F483}",
 ];
 const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
 const maxEphemeralMediaBytes = 100 * 1024 * 1024;
@@ -263,7 +259,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         const parsed = Number(stored);
         if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) return parsed;
       }
-    } catch {}
+    } catch { }
     return initialRoom.volume;
   });
   const localVolumeRef = useRef(localVolume);
@@ -280,6 +276,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [localNotices, setLocalNotices] = useState<PendingRoomMessage[]>([]);
   const [hiddenNoticesBefore, setHiddenNoticesBefore] = useState<string | null>(null);
   const [pendingMediaMessages, setPendingMediaMessages] = useState<EphemeralMediaMessage[]>([]);
+  // If the server returned a full page of 40 messages, there are likely more in the DB.
+  // Server fetches 31; if length > 30 there are older messages in the DB.
   const [hasMoreMessages, setHasMoreMessages] = useState(initialRoom.messages.length > 30);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -554,7 +552,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       .then((data: { profile?: { displayName: string | null; decoratorEmoji: string | null; avatarUrl: string | null } }) => {
         if (data.profile) setUserProfile(data.profile);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -783,10 +781,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setRoom((currentRoom) =>
       nextRoom.revision >= currentRoom.revision
         ? {
-            ...nextRoom,
-            temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
-            temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
-          }
+          ...nextRoom,
+          temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
+          temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
+        }
         : currentRoom
     );
   }, [launchEmojiParty, viewer?.email]);
@@ -1226,8 +1224,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     return () => {
       source.close();
     };
-  // viewer?.email is stable for the session; adding it would reconnect SSE needlessly
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // viewer?.email is stable for the session; adding it would reconnect SSE needlessly
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, acceptRoom, mergeTemporaryItems]);
 
   useEffect(() => {
@@ -2164,9 +2162,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         <div className={cn(
           "grid min-h-0 flex-1 gap-2 sm:gap-3",
           playlistCollapsed && chatCollapsed ? "lg:grid-cols-[40px_1fr_40px]" :
-          playlistCollapsed ? "lg:grid-cols-[40px_1fr_25%]" :
-          chatCollapsed ? "lg:grid-cols-[25%_1fr_40px]" :
-          "lg:grid-cols-[1.5fr_3fr_1.5fr]"
+            playlistCollapsed ? "lg:grid-cols-[40px_1fr_25%]" :
+              chatCollapsed ? "lg:grid-cols-[25%_1fr_40px]" :
+                "lg:grid-cols-[1.5fr_3fr_1.5fr]"
         )}>
           <PlaylistSidebar
             room={room}
@@ -2209,7 +2207,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onLoadLink={handleLoadLink}
             onLocalVolumeChange={(nextVolume) => {
               setLocalVolume(nextVolume);
-              try { localStorage.setItem("party-time:volume", String(nextVolume)); } catch {}
+              try { localStorage.setItem("party-time:volume", String(nextVolume)); } catch { }
 
               try {
                 playerRef.current?.setVolume(nextVolume);
