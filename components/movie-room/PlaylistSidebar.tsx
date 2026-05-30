@@ -97,7 +97,7 @@ export function PlaylistSidebar({
 
   if (collapsed) {
     return (
-      <aside className={cn("relative order-3 min-h-0 overflow-hidden lg:order-1 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
+      <aside className={cn("relative order-3 min-h-0 overflow-hidden lg:order-1 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2 animate-fade-in", panelClass)}>
         <button
           className={compactIconButtonClass}
           onClick={onToggleCollapse}
@@ -112,7 +112,7 @@ export function PlaylistSidebar({
   }
 
   return (
-    <aside className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full", panelClass)}>
+    <aside className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full animate-slide-right", panelClass)}>
       <DropdownMenu
         open={!!pendingDelete}
         onClose={() => setPendingDelete(null)}

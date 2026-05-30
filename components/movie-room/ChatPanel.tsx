@@ -421,7 +421,7 @@ export function ChatPanel({
 
   if (collapsed) {
     return (
-      <aside className={cn("relative order-2 min-h-0 overflow-hidden lg:order-3 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
+      <aside className={cn("relative order-2 min-h-0 overflow-hidden lg:order-3 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2 animate-fade-in", panelClass)}>
         <button
           className={cn(iconButtonClass)}
           onClick={onToggleCollapse}
@@ -437,7 +437,7 @@ export function ChatPanel({
 
   return (
     <aside
-      className={cn("relative order-2 flex h-[80svh] max-h-[80svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none", panelClass)}
+      className={cn("relative order-2 flex h-[80svh] max-h-[80svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none animate-slide-left", panelClass)}
       style={room.activeChatBackgroundUrl ? {
         backgroundImage: `url("${room.activeChatBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
