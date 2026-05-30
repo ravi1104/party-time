@@ -758,7 +758,7 @@ export function ChatPanel({
               return (
                 <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                   <div
-                    className={cn("relative max-w-[88%] rounded-lg border px-3 py-2", mine ? theme.panelStrong : theme.chip)}
+                    className={cn("relative max-w-[88%] rounded-lg border px-3 py-2 pb-5", mine ? theme.panelStrong : theme.chip)}
                     onTouchStart={(event) => startTouchLongPress(message.id, event)}
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
@@ -797,7 +797,7 @@ export function ChatPanel({
                         <span className="truncate text-sm">{message.fileName}</span>
                       </div>
                     )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 flex items-center justify-center gap-1">
                       {/* filename / download */}
                       {message.mimeType !== "image/gif" && (
                         message.dataUrl ? (
@@ -812,7 +812,7 @@ export function ChatPanel({
                       {/* play button */}
                       {(isImage || isVideo) && message.dataUrl && (
                         <button
-                          className={cn(iconButtonClass, "h-4! w-auto! shrink-0 px-2! py-0!")}
+                          className={cn(iconButtonClass, "h-6! w-auto! shrink-0 px-2! py-0! bg-white-900/90 border-white/20! transition hover:-translate-y-0.5 hover:bg-slate-800")}
                           type="button"
                           title="Play in main player"
                           onClick={() => onPlayInPlayer(message.dataUrl!, message.mimeType)}
@@ -821,20 +821,24 @@ export function ChatPanel({
                         </button>
                       )}
 
-                      {/* emoji reactions */}
-                      {getReactionSummary(message.reactions).map(([emoji, count]) => (
-                        <button
-                          key={emoji}
-                          className="inline-flex h-4 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-black/20 px-1 text-xs font-bold transition hover:-translate-y-0.5 hover:bg-white/15"
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => { e.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
-                          title={`Remove ${emoji} reaction`}
-                        >
-                          <span className="text-sm leading-none">{emoji}</span>
-                          {count > 1 && <span className="text-[10px] opacity-75">{count}</span>}
-                        </button>
-                      ))}
+                      {/* emoji reactions — all in one shared pill */}
+                      {getReactionSummary(message.reactions).length > 0 && (
+                        <div className="inline-flex shrink-0 h-8 items-center gap-0.5 rounded-full border border-white/20 bg-slate-900/80 px-1 py-[0.2rem]">
+                          {getReactionSummary(message.reactions).map(([emoji, count]) => (
+                            <button
+                              key={emoji}
+                              className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
+                              type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
+                              title={`Remove ${emoji} reaction`}
+                            >
+                              <span className="text-sm leading-none">{emoji}</span>
+                              {count > 1 && <span className="text-[10px] opacity-75">{count}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                   </div>
@@ -879,7 +883,7 @@ export function ChatPanel({
               <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                 <div
                   className={cn(
-                    "relative max-w-[88%] rounded-lg border px-3 py-2 transition hover:shadow-xl hover:shadow-black/10",
+                    "relative max-w-[88%] rounded-lg border px-3 py-2 pb-5 transition hover:shadow-xl hover:shadow-black/10",
                     mine ? theme.panelStrong : theme.chip
                   )}
                   onTouchStart={(event) => startTouchLongPress(message.id, event)}
@@ -937,11 +941,11 @@ export function ChatPanel({
                   </p>
 
                   {reactionSummary.length ? (
-                    <div className={cn("mt-2 flex flex-wrap gap-1", mine ? "justify-end" : "justify-start")}>
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 inline-flex h-8 items-center gap-1 rounded-full border border-white/20 bg-slate-900/80 px-1.5">
                       {reactionSummary.map(([emoji, count]) => (
                         <button
                           key={emoji}
-                          className="inline-flex h-5 items-center gap-0.5 rounded-full border border-white/10 bg-black/20 px-1 text-xs font-bold transition hover:-translate-y-0.5 hover:bg-white/15"
+                          className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
                           type="button"
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
