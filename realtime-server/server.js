@@ -30,6 +30,31 @@ const typingState = new Map();
 /** Socket.IO drawing game room state */
 const gameRooms = new Map();
 
+/** Socket.IO snake-ladder game room state */
+const slRooms = new Map();
+
+const SL_SNAKES_LADDERS = {
+  3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
+  57: 76, 61: 78, 73: 86, 81: 98, 88: 91, // ladders
+  8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
+  83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63, // snakes
+};
+const SL_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"];
+
+function getSLRoom(roomId) {
+  if (!slRooms.has(roomId)) {
+    slRooms.set(roomId, {
+      players: [],
+      currentTurnIndex: 0,
+      gameRunning: false,
+      winner: null,
+      pendingStart: null,
+      stopTimeout: null,
+    });
+  }
+  return slRooms.get(roomId);
+}
+
 function getCurrentDrawer(room) {
   return room.players.find((p) => p.id === room.currentDrawerId) ?? room.players[room.drawerIndex] ?? null;
 }
@@ -516,6 +541,166 @@ function endTurn(roomId) {
   }
 
   startTurn(roomId);
+}
+
+// ─── Socket.IO snake-ladder game ─────────────────────────────────────────────
+
+const slNsp = io.of("/snakeladder");
+
+slNsp.on("connection", (socket) => {
+  let joinedRoom = null;
+
+  socket.on("watch-room", ({ roomId }) => {
+    joinedRoom = roomId;
+    socket.join(roomId);
+    const room = getSLRoom(roomId);
+    socket.emit("updated-players", room.players);
+    socket.emit("game-state", { gameStarted: room.gameRunning });
+    if (room.pendingStart && !room.players.some((p) => p.id === socket.id)) {
+      socket.emit("game-invite", room.pendingStart);
+    }
+  });
+
+  socket.on("join-room", ({ roomId, username, avatar }) => {
+    joinedRoom = roomId;
+    socket.join(roomId);
+    const room = getSLRoom(roomId);
+    if (room.stopTimeout) { clearTimeout(room.stopTimeout); room.stopTimeout = null; }
+    if (!room.players.some((p) => p.id === socket.id) && room.players.length < 4) {
+      const color = SL_COLORS[room.players.length];
+      room.players.push({ id: socket.id, name: username, avatar: avatar ?? "", pos: 1, color });
+    }
+    slNsp.to(roomId).emit("updated-players", room.players);
+    if (room.gameRunning) {
+      socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex });
+    } else {
+      socket.emit("game-state", { gameStarted: false });
+    }
+    if (room.pendingStart && room.players.length >= 2 && !room.gameRunning) {
+      startSLGame(roomId);
+    }
+  });
+
+  socket.on("request-start", ({ roomId }) => {
+    const room = slRooms.get(roomId);
+    if (!room || room.gameRunning) return;
+    if (room.players.length < 2) {
+      const requester = room.players.find((p) => p.id === socket.id);
+      room.pendingStart = { requestedBy: socket.id, requestedByName: requester?.name ?? "Someone" };
+      slNsp.to(roomId).emit("game-invite", room.pendingStart);
+      slNsp.to(roomId).emit("game-state", { gameStarted: false });
+      return;
+    }
+    startSLGame(roomId);
+  });
+
+  socket.on("stop-game", ({ roomId }) => {
+    const room = slRooms.get(roomId);
+    if (!room || !room.gameRunning) return;
+    stopSLGame(roomId);
+  });
+
+  socket.on("play-again", ({ roomId }) => {
+    const room = slRooms.get(roomId);
+    if (!room || room.gameRunning) return;
+    room.pendingStart = null;
+    room.players.forEach((p) => { p.pos = 1; });
+    slNsp.to(roomId).emit("updated-players", room.players);
+    slNsp.to(roomId).emit("game-ready", {});
+  });
+
+  socket.on("roll-dice", ({ roomId }) => {
+    const room = slRooms.get(roomId);
+    if (!room || !room.gameRunning) return;
+    const currentPlayer = room.players[room.currentTurnIndex];
+    if (!currentPlayer || currentPlayer.id !== socket.id) return;
+
+    const roll = Math.floor(Math.random() * 6) + 1;
+    const fromPos = currentPlayer.pos;
+    let toPos = fromPos + roll;
+    let event = "none";
+
+    if (toPos > 100) {
+      toPos = fromPos;
+      event = "bounce";
+    } else if (SL_SNAKES_LADDERS[toPos] !== undefined) {
+      const dest = SL_SNAKES_LADDERS[toPos];
+      event = dest > toPos ? "ladder" : "snake";
+      toPos = dest;
+    }
+
+    currentPlayer.pos = toPos;
+
+    if (toPos === 100) {
+      slNsp.to(roomId).emit("dice-rolled", {
+        roll, playerId: socket.id, fromPos, toPos, event,
+        players: room.players, nextTurnIndex: room.currentTurnIndex,
+      });
+      setTimeout(() => endSLGame(roomId, currentPlayer), 800);
+      return;
+    }
+
+    room.currentTurnIndex = (room.currentTurnIndex + 1) % room.players.length;
+    slNsp.to(roomId).emit("dice-rolled", {
+      roll, playerId: socket.id, fromPos, toPos, event,
+      players: room.players, nextTurnIndex: room.currentTurnIndex,
+    });
+  });
+
+  socket.on("disconnect", () => {
+    if (!joinedRoom) return;
+    const room = slRooms.get(joinedRoom);
+    if (!room) return;
+    const idx = room.players.findIndex((p) => p.id === socket.id);
+    if (idx > -1) room.players.splice(idx, 1);
+    // Reassign colors after someone leaves
+    room.players.forEach((p, i) => { p.color = SL_COLORS[i]; });
+    // Fix turn index if needed
+    if (room.currentTurnIndex >= room.players.length) {
+      room.currentTurnIndex = 0;
+    }
+    slNsp.to(joinedRoom).emit("updated-players", room.players);
+    if (room.players.length === 0) {
+      if (room.stopTimeout) clearTimeout(room.stopTimeout);
+      slRooms.delete(joinedRoom);
+      return;
+    }
+    if (room.players.length < 2 && room.gameRunning) {
+      if (room.stopTimeout) clearTimeout(room.stopTimeout);
+      room.stopTimeout = setTimeout(() => {
+        const r = slRooms.get(joinedRoom);
+        if (r && r.players.length < 2 && r.gameRunning) stopSLGame(joinedRoom);
+        if (r) r.stopTimeout = null;
+      }, 1500);
+    }
+  });
+});
+
+function startSLGame(roomId) {
+  const room = getSLRoom(roomId);
+  room.gameRunning = true;
+  room.pendingStart = null;
+  room.currentTurnIndex = 0;
+  room.winner = null;
+  room.players.forEach((p) => { p.pos = 1; });
+  slNsp.to(roomId).emit("updated-players", room.players);
+  slNsp.to(roomId).emit("game-start", {});
+}
+
+function stopSLGame(roomId) {
+  const room = slRooms.get(roomId);
+  if (!room) return;
+  room.gameRunning = false;
+  room.pendingStart = null;
+  slNsp.to(roomId).emit("game-stop", {});
+}
+
+function endSLGame(roomId, winner) {
+  const room = slRooms.get(roomId);
+  if (!room) return;
+  room.gameRunning = false;
+  room.winner = winner;
+  slNsp.to(roomId).emit("game-end", { winner, players: room.players });
 }
 
 // ─── Server-side heartbeat — terminates dead connections every 30s ─────────────
