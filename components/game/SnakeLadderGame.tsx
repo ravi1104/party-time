@@ -100,6 +100,7 @@ export interface SnakeLadderGameProps {
   lastRoll: SLDiceRoll | null;
   waitingForPlayers: boolean;
   gameInvite: SLInvite | null;
+  startError: string;
   onRollDice: () => void;
   onRequestStart: (difficulty: Difficulty, withBot: boolean) => void;
   onStopGame: () => void;
@@ -161,6 +162,7 @@ function PlayerTokensSVG({
 export function SnakeLadderGame({
   theme, connected, players, gameStarted, gameEnded, winner,
   currentTurnIndex, mySocketId, lastRoll, waitingForPlayers, gameInvite,
+  startError,
   onRollDice, onRequestStart, onStopGame, onPlayAgain, onExit,
 }: SnakeLadderGameProps) {
   // ── Difficulty / bot ────────────────────────────────────────────────────────
@@ -373,9 +375,15 @@ export function SnakeLadderGame({
         </div>
       )}
 
-      {waitingForPlayers ? (
+      {startError ? (
+        <p className="max-w-sm rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-xs font-semibold text-red-200">
+          {startError}
+        </p>
+      ) : null}
+
+      {waitingForPlayers && !withBot ? (
         <p className="animate-pulse text-sm font-semibold opacity-60">Waiting for more players…</p>
-      ) : gameInvite ? (
+      ) : gameInvite && !withBot ? (
         <div className="flex flex-col items-center gap-2">
           <p className="text-sm opacity-70">{gameInvite.requestedByName} wants to play!</p>
           <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95",theme.button)} onClick={()=>onRequestStart(difficulty,false)}>

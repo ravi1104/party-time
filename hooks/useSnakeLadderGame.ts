@@ -57,6 +57,7 @@ export function useSnakeLadderGame({
   viewerAvatarRef.current = viewerAvatar ?? "";
   const joinedRef = useRef(joined);
   joinedRef.current = joined;
+  const pendingBotStartRef = useRef(false);
 
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState<SLPlayer[]>([]);
@@ -68,6 +69,7 @@ export function useSnakeLadderGame({
   const [lastRoll, setLastRoll] = useState<SLDiceRoll | null>(null);
   const [waitingForPlayers, setWaitingForPlayers] = useState(false);
   const [gameInvite, setGameInvite] = useState<SLInvite | null>(null);
+  const [startError, setStartError] = useState("");
 
   // When joined flips to true on an already-connected socket, emit join-room
   useEffect(() => {
@@ -96,6 +98,7 @@ export function useSnakeLadderGame({
       setLastRoll(null);
       setWaitingForPlayers(false);
       setGameInvite(null);
+      setStartError("");
       return;
     }
 
@@ -132,12 +135,14 @@ export function useSnakeLadderGame({
     });
 
     socket.on("game-start", () => {
+      pendingBotStartRef.current = false;
       setGameStarted(true);
       setGameEnded(false);
       setWinner(null);
       setLastRoll(null);
       setWaitingForPlayers(false);
       setGameInvite(null);
+      setStartError("");
       setCurrentTurnIndex(0);
     });
 
@@ -160,12 +165,26 @@ export function useSnakeLadderGame({
     });
 
     socket.on("game-invite", (invite: SLInvite) => {
+      if (pendingBotStartRef.current) {
+        pendingBotStartRef.current = false;
+        setWaitingForPlayers(false);
+        setGameInvite(null);
+        setStartError("Bot mode is unavailable on the connected realtime server. Redeploy or restart the realtime server.");
+        return;
+      }
       if (invite.requestedBy === socket.id) {
         setWaitingForPlayers(true);
         setGameInvite(null);
       } else {
         setGameInvite(invite);
       }
+    });
+
+    socket.on("start-result", ({ ok, error }: { ok: boolean; error?: string }) => {
+      if (ok) return;
+      pendingBotStartRef.current = false;
+      setWaitingForPlayers(false);
+      setStartError(error ?? "Could not start Snake & Ladder.");
     });
 
     socket.on("dice-rolled", (data: SLDiceRoll) => {
@@ -193,6 +212,9 @@ export function useSnakeLadderGame({
   }
 
   function requestStart(difficulty: "easy" | "medium" | "hard" = "medium", withBot = false) {
+    pendingBotStartRef.current = withBot;
+    setStartError("");
+    setGameInvite(null);
     setWaitingForPlayers(!withBot && players.length < 2);
     socketRef.current?.emit("request-start", { roomId, difficulty, withBot });
   }
@@ -224,6 +246,7 @@ export function useSnakeLadderGame({
     lastRoll,
     waitingForPlayers,
     gameInvite,
+    startError,
     rollDice,
     requestStart,
     playAgain,

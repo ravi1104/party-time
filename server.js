@@ -426,14 +426,27 @@ app.prepare().then(() => {
 
     socket.on("request-start", ({ roomId, difficulty, withBot }) => {
       const room = slRooms.get(roomId);
-      if (!room || room.gameRunning) return;
+      if (!room) {
+        socket.emit("start-result", { ok: false, error: "Game room was not found. Reopen Snake & Ladder and try again." });
+        return;
+      }
+      if (room.gameRunning) {
+        socket.emit("start-result", { ok: false, error: "A Snake & Ladder game is already running." });
+        return;
+      }
       if (difficulty && DIFFICULTY_SL_MAPS[difficulty]) {
         room.snakesLadders = DIFFICULTY_SL_MAPS[difficulty];
       }
-      // Add bot if requested and only 1 human player
-      if (withBot && room.players.length === 1 && !room.players.some((p) => p.id === "sl-bot")) {
-        room.players.push({ id: "sl-bot", name: "Bot", avatar: "", pos: 1, color: SL_COLORS[1] });
+      const botIndex = room.players.findIndex((p) => p.id === "sl-bot");
+      if (withBot && botIndex === -1 && room.players.length < 4) {
+        room.players.push({ id: "sl-bot", name: "Bot", avatar: "", pos: 1, color: SL_COLORS[room.players.length] });
         room.hasBot = true;
+        slNsp.to(roomId).emit("updated-players", room.players);
+      } else if (!withBot && botIndex !== -1) {
+        room.players.splice(botIndex, 1);
+        room.hasBot = false;
+        room.players.forEach((p, i) => { p.color = SL_COLORS[i]; });
+        slNsp.to(roomId).emit("updated-players", room.players);
       }
       if (room.players.length < 2) {
         const requester = room.players.find((p) => p.id === socket.id);
@@ -442,6 +455,7 @@ app.prepare().then(() => {
         slNsp.to(roomId).emit("game-state", { gameStarted: false });
         return;
       }
+      socket.emit("start-result", { ok: true });
       startSLGame(roomId);
     });
 
@@ -601,6 +615,7 @@ app.prepare().then(() => {
   function stopSLGame(roomId) {
     const room = slRooms.get(roomId);
     if (!room) return;
+    if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
     room.gameRunning = false;
     room.pendingStart = null;
     slNsp.to(roomId).emit("game-stop", {});
@@ -609,6 +624,7 @@ app.prepare().then(() => {
   function endSLGame(roomId, winner) {
     const room = slRooms.get(roomId);
     if (!room) return;
+    if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
     room.gameRunning = false;
     room.winner = winner;
     slNsp.to(roomId).emit("game-end", { winner, players: room.players });

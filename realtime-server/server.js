@@ -50,6 +50,7 @@ function getSLRoom(roomId) {
       winner: null,
       pendingStart: null,
       stopTimeout: null,
+      botTurnTimeout: null,
     });
   }
   return slRooms.get(roomId);
@@ -581,9 +582,33 @@ slNsp.on("connection", (socket) => {
     }
   });
 
-  socket.on("request-start", ({ roomId }) => {
+  socket.on("request-start", ({ roomId, withBot = false }) => {
     const room = slRooms.get(roomId);
-    if (!room || room.gameRunning) return;
+    if (!room) {
+      socket.emit("start-result", { ok: false, error: "Game room was not found. Reopen Snake & Ladder and try again." });
+      return;
+    }
+    if (room.gameRunning) {
+      socket.emit("start-result", { ok: false, error: "A Snake & Ladder game is already running." });
+      return;
+    }
+
+    const botIndex = room.players.findIndex((p) => p.id === "sl-bot");
+    if (withBot && botIndex === -1 && room.players.length < 4) {
+      room.players.push({
+        id: "sl-bot",
+        name: "Bot",
+        avatar: "",
+        pos: 1,
+        color: SL_COLORS[room.players.length],
+      });
+      slNsp.to(roomId).emit("updated-players", room.players);
+    } else if (!withBot && botIndex !== -1) {
+      room.players.splice(botIndex, 1);
+      room.players.forEach((p, i) => { p.color = SL_COLORS[i]; });
+      slNsp.to(roomId).emit("updated-players", room.players);
+    }
+
     if (room.players.length < 2) {
       const requester = room.players.find((p) => p.id === socket.id);
       room.pendingStart = { requestedBy: socket.id, requestedByName: requester?.name ?? "Someone" };
@@ -591,6 +616,7 @@ slNsp.on("connection", (socket) => {
       slNsp.to(roomId).emit("game-state", { gameStarted: false });
       return;
     }
+    socket.emit("start-result", { ok: true });
     startSLGame(roomId);
   });
 
@@ -614,37 +640,7 @@ slNsp.on("connection", (socket) => {
     if (!room || !room.gameRunning) return;
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
-
-    const roll = Math.floor(Math.random() * 6) + 1;
-    const fromPos = currentPlayer.pos;
-    let toPos = fromPos + roll;
-    let event = "none";
-
-    if (toPos > 100) {
-      toPos = fromPos;
-      event = "bounce";
-    } else if (SL_SNAKES_LADDERS[toPos] !== undefined) {
-      const dest = SL_SNAKES_LADDERS[toPos];
-      event = dest > toPos ? "ladder" : "snake";
-      toPos = dest;
-    }
-
-    currentPlayer.pos = toPos;
-
-    if (toPos === 100) {
-      slNsp.to(roomId).emit("dice-rolled", {
-        roll, playerId: socket.id, fromPos, toPos, event,
-        players: room.players, nextTurnIndex: room.currentTurnIndex,
-      });
-      setTimeout(() => endSLGame(roomId, currentPlayer), 800);
-      return;
-    }
-
-    room.currentTurnIndex = (room.currentTurnIndex + 1) % room.players.length;
-    slNsp.to(roomId).emit("dice-rolled", {
-      roll, playerId: socket.id, fromPos, toPos, event,
-      players: room.players, nextTurnIndex: room.currentTurnIndex,
-    });
+    rollSLDice(roomId, socket.id);
   });
 
   socket.on("disconnect", () => {
@@ -660,8 +656,9 @@ slNsp.on("connection", (socket) => {
       room.currentTurnIndex = 0;
     }
     slNsp.to(joinedRoom).emit("updated-players", room.players);
-    if (room.players.length === 0) {
+    if (room.players.every((p) => p.id === "sl-bot")) {
       if (room.stopTimeout) clearTimeout(room.stopTimeout);
+      if (room.botTurnTimeout) clearTimeout(room.botTurnTimeout);
       slRooms.delete(joinedRoom);
       return;
     }
@@ -673,11 +670,14 @@ slNsp.on("connection", (socket) => {
         if (r) r.stopTimeout = null;
       }, 1500);
     }
+    scheduleSLBotTurn(joinedRoom);
   });
 });
 
 function startSLGame(roomId) {
   const room = getSLRoom(roomId);
+  if (room.botTurnTimeout) clearTimeout(room.botTurnTimeout);
+  room.botTurnTimeout = null;
   room.gameRunning = true;
   room.pendingStart = null;
   room.currentTurnIndex = 0;
@@ -685,11 +685,14 @@ function startSLGame(roomId) {
   room.players.forEach((p) => { p.pos = 1; });
   slNsp.to(roomId).emit("updated-players", room.players);
   slNsp.to(roomId).emit("game-start", {});
+  scheduleSLBotTurn(roomId);
 }
 
 function stopSLGame(roomId) {
   const room = slRooms.get(roomId);
   if (!room) return;
+  if (room.botTurnTimeout) clearTimeout(room.botTurnTimeout);
+  room.botTurnTimeout = null;
   room.gameRunning = false;
   room.pendingStart = null;
   slNsp.to(roomId).emit("game-stop", {});
@@ -698,9 +701,66 @@ function stopSLGame(roomId) {
 function endSLGame(roomId, winner) {
   const room = slRooms.get(roomId);
   if (!room) return;
+  if (room.botTurnTimeout) clearTimeout(room.botTurnTimeout);
+  room.botTurnTimeout = null;
   room.gameRunning = false;
   room.winner = winner;
   slNsp.to(roomId).emit("game-end", { winner, players: room.players });
+}
+
+function rollSLDice(roomId, playerId) {
+  const room = slRooms.get(roomId);
+  if (!room || !room.gameRunning) return;
+  const currentPlayer = room.players[room.currentTurnIndex];
+  if (!currentPlayer || currentPlayer.id !== playerId) return;
+
+  const roll = Math.floor(Math.random() * 6) + 1;
+  const fromPos = currentPlayer.pos;
+  let toPos = fromPos + roll;
+  let event = "none";
+
+  if (toPos > 100) {
+    toPos = fromPos;
+    event = "bounce";
+  } else if (SL_SNAKES_LADDERS[toPos] !== undefined) {
+    const dest = SL_SNAKES_LADDERS[toPos];
+    event = dest > toPos ? "ladder" : "snake";
+    toPos = dest;
+  }
+
+  currentPlayer.pos = toPos;
+
+  if (toPos === 100) {
+    slNsp.to(roomId).emit("dice-rolled", {
+      roll, playerId, fromPos, toPos, event,
+      players: room.players, nextTurnIndex: room.currentTurnIndex,
+    });
+    setTimeout(() => endSLGame(roomId, currentPlayer), 800);
+    return;
+  }
+
+  room.currentTurnIndex = (room.currentTurnIndex + 1) % room.players.length;
+  slNsp.to(roomId).emit("dice-rolled", {
+    roll, playerId, fromPos, toPos, event,
+    players: room.players, nextTurnIndex: room.currentTurnIndex,
+  });
+  scheduleSLBotTurn(roomId);
+}
+
+function scheduleSLBotTurn(roomId) {
+  const room = slRooms.get(roomId);
+  if (!room || !room.gameRunning) return;
+  if (room.botTurnTimeout) clearTimeout(room.botTurnTimeout);
+  room.botTurnTimeout = null;
+
+  const currentPlayer = room.players[room.currentTurnIndex];
+  if (currentPlayer?.id !== "sl-bot") return;
+
+  room.botTurnTimeout = setTimeout(() => {
+    const latestRoom = slRooms.get(roomId);
+    if (latestRoom) latestRoom.botTurnTimeout = null;
+    rollSLDice(roomId, "sl-bot");
+  }, 1200);
 }
 
 // ─── Server-side heartbeat — terminates dead connections every 30s ─────────────

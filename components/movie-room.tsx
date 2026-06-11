@@ -2428,6 +2428,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               lastRoll: sl.lastRoll,
               waitingForPlayers: sl.waitingForPlayers,
               gameInvite: sl.gameInvite,
+              startError: sl.startError,
               onRollDice: sl.rollDice,
               onRequestStart: (d, b) => sl.requestStart(d, b),
               onStopGame: sl.stopGame,
