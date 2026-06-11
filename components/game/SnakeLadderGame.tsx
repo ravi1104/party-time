@@ -66,7 +66,11 @@ const SORTED_CELLS = (() => {
 // ── Dice display ───────────────────────────────────────────────────────────────
 function DiceDisplay({ face, rolling }: { face: number; rolling: boolean }) {
   const [imgOk, setImgOk] = useState(true);
-  useEffect(() => { setImgOk(true); }, [face]);
+  const [prevFace, setPrevFace] = useState(face);
+  if (prevFace !== face) {
+    setPrevFace(face);
+    setImgOk(true);
+  }
 
   if (!face) {
     return <div className="flex h-14 w-14 items-center justify-center text-4xl select-none">🎲</div>;
