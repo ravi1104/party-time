@@ -192,9 +192,9 @@ export function useSnakeLadderGame({
     socketRef.current?.emit("roll-dice", { roomId });
   }
 
-  function requestStart(difficulty: "easy" | "medium" | "hard" = "medium") {
-    setWaitingForPlayers(players.length < 2);
-    socketRef.current?.emit("request-start", { roomId, difficulty });
+  function requestStart(difficulty: "easy" | "medium" | "hard" = "medium", withBot = false) {
+    setWaitingForPlayers(!withBot && players.length < 2);
+    socketRef.current?.emit("request-start", { roomId, difficulty, withBot });
   }
 
   function playAgain() {

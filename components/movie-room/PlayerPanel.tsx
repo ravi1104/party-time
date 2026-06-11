@@ -41,6 +41,8 @@ interface PlayerPanelProps {
   onCommitVolume: () => void;
   activeMediaItem?: { dataUrl: string; mimeType: string } | null;
   onClearActiveMedia?: () => void;
+  autoplayBlocked?: boolean;
+  onAutoplayUnblock?: () => void;
   onlineUsers: PresenceUser[];
   canControl: boolean;
   currentTime: number;
@@ -98,6 +100,8 @@ export function PlayerPanel({
   onCommitVolume,
   activeMediaItem,
   onClearActiveMedia,
+  autoplayBlocked,
+  onAutoplayUnblock,
   onlineUsers,
   canControl,
   currentTime,
@@ -253,6 +257,18 @@ export function PlayerPanel({
                 onClick={onClearActiveMedia}
               >
                 <X size={14} />
+              </button>
+            </div>
+          ) : null}
+          {autoplayBlocked && room.youtubeVideoId && !embedUrl ? (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-sm">
+              <p className="text-sm font-semibold text-white/70">Browser blocked autoplay</p>
+              <button
+                className="flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-black text-black transition hover:bg-white/90 active:scale-95"
+                type="button"
+                onClick={onAutoplayUnblock}
+              >
+                ▶ Click to sync &amp; play
               </button>
             </div>
           ) : null}

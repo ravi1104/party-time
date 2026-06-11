@@ -309,6 +309,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const playerRef = useRef<YouTubePlayer | null>(null);
   const loadedVideoIdRef = useRef("");
   const suppressPlayerEventsRef = useRef(false);
+  const pendingPlayRef = useRef(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const roomRef = useRef(initialRoom);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -1021,6 +1023,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         loadedVideoIdRef.current = nextRoom.youtubeVideoId;
 
         if (nextRoom.isPlaying) {
+          pendingPlayRef.current = true;
           player.loadVideoById({ videoId: nextRoom.youtubeVideoId, startSeconds });
         } else {
           player.cueVideoById({ videoId: nextRoom.youtubeVideoId, startSeconds });
@@ -1040,8 +1043,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         // Only issue play/pause commands when the state actually needs to change.
         // Calling playVideo() on an already-playing player causes a brief re-buffer.
         if (nextRoom.isPlaying && !isAlreadyPlaying) {
+          pendingPlayRef.current = true;
           player.playVideo();
         } else if (!nextRoom.isPlaying && isAlreadyPlaying) {
+          pendingPlayRef.current = false;
           player.pauseVideo();
         }
       }
@@ -1233,26 +1238,50 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handlePlayerStateChange = useCallback(
     (event: YouTubePlayerEvent) => {
+      const playerState = window.YT?.PlayerState;
+
+      // Detect autoplay block even inside the suppress window:
+      // PAUSED immediately after our own playVideo() call = browser rejected it.
       if (suppressPlayerEventsRef.current) {
+        if (event.data === playerState?.PLAYING) {
+          // Our playVideo() succeeded — clear the pending flag so a later PAUSED
+          // event isn't misread as an autoplay block.
+          pendingPlayRef.current = false;
+        } else if (event.data === playerState?.PAUSED && pendingPlayRef.current) {
+          // Browser blocked our autoplay attempt during the suppress window.
+          pendingPlayRef.current = false;
+          setAutoplayBlocked(true);
+        }
         return;
       }
 
-      const playerState = window.YT?.PlayerState;
       const latestRoom = roomRef.current;
       const positionSeconds = safePlayerTime(event.target, latestRoom.positionSeconds);
 
-      if (event.data === playerState?.PLAYING && !latestRoom.isPlaying) {
-        void patchRoom({ isPlaying: true, positionSeconds }, "play");
+      if (event.data === playerState?.PLAYING) {
+        pendingPlayRef.current = false;
+        setAutoplayBlocked(false);
+        if (!latestRoom.isPlaying) {
+          void patchRoom({ isPlaying: true, positionSeconds }, "play");
+        }
       }
 
       if (event.data === playerState?.ENDED && latestRoom.isPlaying) {
+        pendingPlayRef.current = false;
         if (!playNextPlaylistTrack(latestRoom)) {
           void patchRoom({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
         }
       }
 
       if (event.data === playerState?.PAUSED && latestRoom.isPlaying) {
-        void patchRoom({ isPlaying: false, positionSeconds }, "pause");
+        if (pendingPlayRef.current) {
+          // Browser blocked our autoplay attempt — don't write isPlaying=false to the server,
+          // just show a prompt so the local user can click to start playback.
+          pendingPlayRef.current = false;
+          setAutoplayBlocked(true);
+        } else {
+          void patchRoom({ isPlaying: false, positionSeconds }, "pause");
+        }
       }
     },
     [patchRoom, playNextPlaylistTrack]
@@ -2363,6 +2392,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onCommitVolume={() => commitVolume()}
             activeMediaItem={activeMediaItem}
             onClearActiveMedia={() => setActiveMediaItem(null)}
+            autoplayBlocked={autoplayBlocked}
+            onAutoplayUnblock={() => {
+              setAutoplayBlocked(false);
+              try { playerRef.current?.playVideo(); } catch { }
+            }}
             onlineUsers={effectiveOnlineUsers}
             canControl={isOwner}
             currentTime={playerCurrentTime}
@@ -2395,7 +2429,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               waitingForPlayers: sl.waitingForPlayers,
               gameInvite: sl.gameInvite,
               onRollDice: sl.rollDice,
-              onRequestStart: (d) => sl.requestStart(d),
+              onRequestStart: (d, b) => sl.requestStart(d, b),
               onStopGame: sl.stopGame,
               onPlayAgain: sl.playAgain,
               onExit: () => setSnakeLadderMode(false),

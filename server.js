@@ -52,6 +52,8 @@ function getSLRoom(roomId) {
       pendingStart: null,
       stopTimeout: null,
       snakesLadders: SL_SNAKES_LADDERS,
+      hasBot: false,
+      botTurnTimer: null,
     });
   }
   return slRooms.get(roomId);
@@ -422,11 +424,16 @@ app.prepare().then(() => {
       }
     });
 
-    socket.on("request-start", ({ roomId, difficulty }) => {
+    socket.on("request-start", ({ roomId, difficulty, withBot }) => {
       const room = slRooms.get(roomId);
       if (!room || room.gameRunning) return;
       if (difficulty && DIFFICULTY_SL_MAPS[difficulty]) {
         room.snakesLadders = DIFFICULTY_SL_MAPS[difficulty];
+      }
+      // Add bot if requested and only 1 human player
+      if (withBot && room.players.length === 1 && !room.players.some((p) => p.id === "sl-bot")) {
+        room.players.push({ id: "sl-bot", name: "Bot", avatar: "", pos: 1, color: SL_COLORS[1] });
+        room.hasBot = true;
       }
       if (room.players.length < 2) {
         const requester = room.players.find((p) => p.id === socket.id);
@@ -448,7 +455,12 @@ app.prepare().then(() => {
       const room = slRooms.get(roomId);
       if (!room || room.gameRunning) return;
       room.pendingStart = null;
-      room.players.forEach((p) => { p.pos = 1; });
+      if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
+      // Remove bot so pre-game screen lets player re-choose
+      const botIdx = room.players.findIndex((p) => p.id === "sl-bot");
+      if (botIdx > -1) room.players.splice(botIdx, 1);
+      room.hasBot = false;
+      room.players.forEach((p, i) => { p.pos = 1; p.color = SL_COLORS[i]; });
       slNsp.to(roomId).emit("updated-players", room.players);
       slNsp.to(roomId).emit("game-ready", {});
     });
@@ -459,6 +471,7 @@ app.prepare().then(() => {
       const currentPlayer = room.players[room.currentTurnIndex];
       if (!currentPlayer || currentPlayer.id !== socket.id) return;
 
+      const slMap = room.snakesLadders ?? SL_SNAKES_LADDERS;
       const roll = Math.floor(Math.random() * 6) + 1;
       const fromPos = currentPlayer.pos;
       let toPos = fromPos + roll;
@@ -467,8 +480,8 @@ app.prepare().then(() => {
       if (toPos > 100) {
         toPos = fromPos;
         event = "bounce";
-      } else if ((room.snakesLadders ?? SL_SNAKES_LADDERS)[toPos] !== undefined) {
-        const dest = (room.snakesLadders ?? SL_SNAKES_LADDERS)[toPos];
+      } else if (slMap[toPos] !== undefined) {
+        const dest = slMap[toPos];
         event = dest > toPos ? "ladder" : "snake";
         toPos = dest;
       }
@@ -489,14 +502,27 @@ app.prepare().then(() => {
         roll, playerId: socket.id, fromPos, toPos, event,
         players: room.players, nextTurnIndex: room.currentTurnIndex,
       });
+
+      // Auto-roll for bot after a delay
+      if (room.hasBot && room.players[room.currentTurnIndex]?.id === "sl-bot") {
+        if (room.botTurnTimer) clearTimeout(room.botTurnTimer);
+        room.botTurnTimer = setTimeout(() => executeBotRoll(roomId), 2000);
+      }
     });
 
     socket.on("disconnect", () => {
       if (!joinedRoom) return;
       const room = slRooms.get(joinedRoom);
       if (!room) return;
+      if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
       const idx = room.players.findIndex((p) => p.id === socket.id);
       if (idx > -1) room.players.splice(idx, 1);
+      // Also remove bot if no humans left
+      if (room.hasBot && !room.players.some((p) => p.id !== "sl-bot")) {
+        const bi = room.players.findIndex((p) => p.id === "sl-bot");
+        if (bi > -1) room.players.splice(bi, 1);
+        room.hasBot = false;
+      }
       room.players.forEach((p, i) => { p.color = SL_COLORS[i]; });
       if (room.currentTurnIndex >= room.players.length) room.currentTurnIndex = 0;
       slNsp.to(joinedRoom).emit("updated-players", room.players);
@@ -516,6 +542,46 @@ app.prepare().then(() => {
     });
   });
 
+  function executeBotRoll(roomId) {
+    const room = slRooms.get(roomId);
+    if (!room || !room.gameRunning) return;
+    const currentPlayer = room.players[room.currentTurnIndex];
+    if (!currentPlayer || currentPlayer.id !== "sl-bot") return;
+    room.botTurnTimer = null;
+
+    const slMap = room.snakesLadders ?? SL_SNAKES_LADDERS;
+    const roll = Math.floor(Math.random() * 6) + 1;
+    const fromPos = currentPlayer.pos;
+    let toPos = fromPos + roll;
+    let event = "none";
+
+    if (toPos > 100) {
+      toPos = fromPos;
+      event = "bounce";
+    } else if (slMap[toPos] !== undefined) {
+      const dest = slMap[toPos];
+      event = dest > toPos ? "ladder" : "snake";
+      toPos = dest;
+    }
+
+    currentPlayer.pos = toPos;
+
+    if (toPos === 100) {
+      slNsp.to(roomId).emit("dice-rolled", {
+        roll, playerId: "sl-bot", fromPos, toPos, event,
+        players: room.players, nextTurnIndex: room.currentTurnIndex,
+      });
+      setTimeout(() => endSLGame(roomId, currentPlayer), 800);
+      return;
+    }
+
+    room.currentTurnIndex = (room.currentTurnIndex + 1) % room.players.length;
+    slNsp.to(roomId).emit("dice-rolled", {
+      roll, playerId: "sl-bot", fromPos, toPos, event,
+      players: room.players, nextTurnIndex: room.currentTurnIndex,
+    });
+  }
+
   function startSLGame(roomId) {
     const room = getSLRoom(roomId);
     room.gameRunning = true;
@@ -525,6 +591,11 @@ app.prepare().then(() => {
     room.players.forEach((p) => { p.pos = 1; });
     slNsp.to(roomId).emit("updated-players", room.players);
     slNsp.to(roomId).emit("game-start", {});
+    // If bot goes first, schedule its roll
+    if (room.hasBot && room.players[0]?.id === "sl-bot") {
+      if (room.botTurnTimer) clearTimeout(room.botTurnTimer);
+      room.botTurnTimer = setTimeout(() => executeBotRoll(roomId), 2000);
+    }
   }
 
   function stopSLGame(roomId) {

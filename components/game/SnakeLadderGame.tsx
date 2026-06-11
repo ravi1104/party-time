@@ -24,11 +24,13 @@ const BOARDS: Record<Difficulty, { snakes: Record<number, number>; ladders: Reco
 };
 
 // ── Board constants ────────────────────────────────────────────────────────────
-const LADDER_W_PCT     = 13;
-const LADDER_MIN_H_PCT = LADDER_W_PCT * 2.4;
+// All in SVG user units (viewBox 0 0 100 100)
+const LADDER_W   = 13;    // ladder image width
+const LADDER_H_MIN = LADDER_W * 2.4; // minimum height
+const SNAKE_H    = 9;     // snake image height (perpendicular to body)
 const DICE_EMOJI = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-// Map each ladder (by step-span) to the right PNG from /public/games/snake-ladder/
+// ── Ladder image selection ─────────────────────────────────────────────────────
 function ladderSrc(bottom: number, top: number): string {
   const diff = top - bottom;
   if (diff <= 8)  return "/games/snake-ladder/3-step-ladder.png";
@@ -46,7 +48,7 @@ function cellCenter(cell: number): { cx: number; cy: number } {
   return { cx: (col + 0.5) * 10, cy: (9 - boardRow + 0.5) * 10 };
 }
 
-// ── CSS-grid cells ─────────────────────────────────────────────────────────────
+// ── Grid cell data ─────────────────────────────────────────────────────────────
 const ROW_PAIR_A = ["#fef08a", "#fde047"];
 const ROW_PAIR_B = ["#fed7aa", "#fdba74"];
 const SORTED_CELLS = (() => {
@@ -62,19 +64,13 @@ const SORTED_CELLS = (() => {
   return out;
 })();
 
-
 // ── Dice display ───────────────────────────────────────────────────────────────
 function DiceDisplay({ face, rolling }: { face: number; rolling: boolean }) {
   const [imgOk, setImgOk] = useState(true);
   const [prevFace, setPrevFace] = useState(face);
-  if (prevFace !== face) {
-    setPrevFace(face);
-    setImgOk(true);
-  }
+  if (prevFace !== face) { setPrevFace(face); setImgOk(true); }
 
-  if (!face) {
-    return <div className="flex h-14 w-14 items-center justify-center text-4xl select-none">🎲</div>;
-  }
+  if (!face) return <div className="flex h-14 w-14 items-center justify-center text-4xl select-none">🎲</div>;
   return (
     <div
       className={cn("relative flex h-14 w-14 items-center justify-center", rolling && "dice-tumble")}
@@ -82,13 +78,8 @@ function DiceDisplay({ face, rolling }: { face: number; rolling: boolean }) {
     >
       {imgOk ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={face}
-          src={`/games/dice/dice-${face}.png`}
-          alt={`Dice ${face}`}
-          className="h-full w-full object-contain"
-          onError={() => setImgOk(false)}
-        />
+        <img key={face} src={`/games/dice/dice-${face}.png`} alt={`Dice ${face}`}
+          className="h-full w-full object-contain" onError={() => setImgOk(false)} />
       ) : (
         <span className="text-4xl select-none">{DICE_EMOJI[face]}</span>
       )}
@@ -110,7 +101,7 @@ export interface SnakeLadderGameProps {
   waitingForPlayers: boolean;
   gameInvite: SLInvite | null;
   onRollDice: () => void;
-  onRequestStart: (difficulty: Difficulty) => void;
+  onRequestStart: (difficulty: Difficulty, withBot: boolean) => void;
   onStopGame: () => void;
   onPlayAgain: () => void;
   onExit: () => void;
@@ -132,41 +123,31 @@ function PlayerTokensSVG({
     const animClass =
       teleportOutId === p.id ? "sl-token-tele-out" :
       teleportInId  === p.id ? "sl-token-tele-in"  :
-      bouncingId    === p.id ? "sl-token-bouncing"  :
-      "sl-token";
+      bouncingId    === p.id ? "sl-token-bouncing"  : "sl-token";
     const keySuffix =
       teleportOutId === p.id ? "-out" :
       teleportInId  === p.id ? "-in"  :
-      bouncingId    === p.id ? "-bnc" :
-      "";
+      bouncingId    === p.id ? "-bnc" : "";
     const itemKey = `${p.id}-${pos}${keySuffix}`;
     const arr = byPos.get(pos) ?? [];
     arr.push({ p, animClass, itemKey });
     byPos.set(pos, arr);
   }
-
-  const offsets = [
-    { x: -1.6, y: -1.6 }, { x: 1.6, y: -1.6 },
-    { x: -1.6, y:  1.6 }, { x: 1.6, y:  1.6 },
-  ];
-
+  const offsets = [{ x:-1.6,y:-1.6 },{ x:1.6,y:-1.6 },{ x:-1.6,y:1.6 },{ x:1.6,y:1.6 }];
   return (
     <>
       {Array.from(byPos.entries()).flatMap(([pos, items]) =>
         items.map(({ p, animClass, itemKey }, i) => {
           const { cx, cy } = cellCenter(pos);
-          const off = items.length > 1 ? offsets[i] : { x: 0, y: 0 };
+          const off = items.length > 1 ? offsets[i] : { x:0, y:0 };
           return (
             <g key={itemKey} className={animClass}>
-              <circle cx={cx + off.x + 0.3} cy={cy + off.y + 0.4} r="2.8" fill="rgba(0,0,0,0.35)" />
-              <circle cx={cx + off.x} cy={cy + off.y} r="2.8" fill={p.color} stroke="white" strokeWidth="0.7" />
-              <text
-                x={cx + off.x} y={cy + off.y}
-                textAnchor="middle" dominantBaseline="central"
+              <circle cx={cx+off.x+0.3} cy={cy+off.y+0.4} r="2.8" fill="rgba(0,0,0,0.35)" />
+              <circle cx={cx+off.x} cy={cy+off.y} r="2.8" fill={p.color} stroke="white" strokeWidth="0.7" />
+              <text x={cx+off.x} y={cy+off.y} textAnchor="middle" dominantBaseline="central"
                 fontSize="2.5" fill="white" fontWeight="bold"
-                style={{ userSelect: "none", pointerEvents: "none" }}
-              >
-                {p.name[0]?.toUpperCase()}
+                style={{ userSelect:"none", pointerEvents:"none" }}>
+                {p.id === "sl-bot" ? "🤖" : p.name[0]?.toUpperCase()}
               </text>
             </g>
           );
@@ -176,25 +157,22 @@ function PlayerTokensSVG({
   );
 }
 
-function hideImg(e: React.SyntheticEvent<HTMLImageElement>) {
-  e.currentTarget.style.display = "none";
-}
-
 // ── Main component ─────────────────────────────────────────────────────────────
 export function SnakeLadderGame({
   theme, connected, players, gameStarted, gameEnded, winner,
   currentTurnIndex, mySocketId, lastRoll, waitingForPlayers, gameInvite,
   onRollDice, onRequestStart, onStopGame, onPlayAgain, onExit,
 }: SnakeLadderGameProps) {
-  // ── Difficulty ──────────────────────────────────────────────────────────────
-  const [difficulty, setDifficulty]       = useState<Difficulty>("medium");
+  // ── Difficulty / bot ────────────────────────────────────────────────────────
+  const [difficulty, setDifficulty]         = useState<Difficulty>("medium");
   const [gameDifficulty, setGameDifficulty] = useState<Difficulty>("medium");
+  const [withBot, setWithBot]               = useState(false);
 
   // ── Dice ────────────────────────────────────────────────────────────────────
   const [rolling, setRolling]         = useState(false);
   const [displayFace, setDisplayFace] = useState(0);
   const shuffleRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const rollRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rollRef    = useRef<ReturnType<typeof setTimeout>  | null>(null);
 
   // ── Token animation ─────────────────────────────────────────────────────────
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
@@ -205,12 +183,8 @@ export function SnakeLadderGame({
   const [teleportAnimKey, setTeleportAnimKey]     = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  function cancelAllTimers() {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  }
+  function cancelAllTimers() { timers.current.forEach(clearTimeout); timers.current = []; }
 
-  // Add new players without overriding in-progress animation positions
   useEffect(() => {
     setDisplayPositions(prev => {
       const next: Record<string, number> = {};
@@ -219,48 +193,34 @@ export function SnakeLadderGame({
     });
   }, [players]);
 
-  // Lock difficulty and reset state when a new game starts
   useEffect(() => {
     if (!gameStarted) return;
     cancelAllTimers();
     setGameDifficulty(difficulty);
-    setTeleportOutId(null);
-    setTeleportInId(null);
-    setBouncingId(null);
-    setActiveLandingCell(null);
+    setTeleportOutId(null); setTeleportInId(null); setBouncingId(null); setActiveLandingCell(null);
     const init: Record<string, number> = {};
     for (const p of players) init[p.id] = p.pos;
     setDisplayPositions(init);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStarted]);
 
-  // Animate tokens on dice roll
   useEffect(() => {
     if (!lastRoll) return;
     cancelAllTimers();
-    setTeleportOutId(null);
-    setTeleportInId(null);
-    setBouncingId(null);
-    setActiveLandingCell(null);
+    setTeleportOutId(null); setTeleportInId(null); setBouncingId(null); setActiveLandingCell(null);
 
     const { playerId, fromPos, toPos, event, roll } = lastRoll;
 
     setDisplayPositions(prev => {
       const next = { ...prev };
-      for (const p of players) {
-        if (p.id !== playerId) next[p.id] = p.pos;
-      }
+      for (const p of players) { if (p.id !== playerId) next[p.id] = p.pos; }
       next[playerId] = fromPos;
       return next;
     });
 
-    if (event === "bounce") {
-      setBouncingId(playerId);
-      return cancelAllTimers;
-    }
+    if (event === "bounce") { setBouncingId(playerId); return cancelAllTimers; }
 
     const STEP_MS = 240;
-
     for (let i = 1; i <= roll; i++) {
       const cell = fromPos + i;
       timers.current.push(setTimeout(() => {
@@ -271,23 +231,17 @@ export function SnakeLadderGame({
     if (event === "snake" || event === "ladder") {
       const landingCell = fromPos + roll;
       const arrivalMs   = roll * STEP_MS;
-
       timers.current.push(setTimeout(() => {
         setTeleportOutId(playerId);
         setActiveLandingCell(landingCell);
         setTeleportAnimKey(k => k + 1);
       }, arrivalMs + 340));
-
       timers.current.push(setTimeout(() => {
-        setTeleportOutId(null);
-        setActiveLandingCell(null);
+        setTeleportOutId(null); setActiveLandingCell(null);
         setDisplayPositions(prev => ({ ...prev, [playerId]: toPos }));
         setTeleportInId(playerId);
       }, arrivalMs + 340 + 420));
-
-      timers.current.push(setTimeout(() => {
-        setTeleportInId(null);
-      }, arrivalMs + 340 + 420 + 540));
+      timers.current.push(setTimeout(() => { setTeleportInId(null); }, arrivalMs + 340 + 420 + 540));
     }
 
     return cancelAllTimers;
@@ -313,14 +267,11 @@ export function SnakeLadderGame({
     setRolling(true);
     onRollDice();
     let frame = 0;
-    const FRAMES = 24;
     if (shuffleRef.current) clearInterval(shuffleRef.current);
     shuffleRef.current = setInterval(() => {
       setDisplayFace(Math.floor(Math.random() * 6) + 1);
-      frame++;
-      if (frame >= FRAMES) {
-        clearInterval(shuffleRef.current!);
-        shuffleRef.current = null;
+      if (++frame >= 24) {
+        clearInterval(shuffleRef.current!); shuffleRef.current = null;
         if (lastRoll?.roll) setDisplayFace(lastRoll.roll);
       }
     }, 100);
@@ -328,13 +279,14 @@ export function SnakeLadderGame({
 
   const currentPlayer = players[currentTurnIndex];
   const isMyTurn      = currentPlayer?.id === mySocketId;
+  const isBotTurn     = currentPlayer?.id === "sl-bot";
 
   const boardData     = gameStarted ? BOARDS[gameDifficulty] : BOARDS[difficulty];
   const activeSnakes  = boardData.snakes;
   const activeLadders = boardData.ladders;
 
   const lastMsg = lastRoll ? (() => {
-    const pname = players.find(p => p.id === lastRoll.playerId)?.name ?? "";
+    const pname  = players.find(p => p.id === lastRoll.playerId)?.name ?? "";
     const landed = lastRoll.fromPos + lastRoll.roll;
     if (lastRoll.event === "snake")  return `🐍 ${pname} hit a snake! ${landed}→${lastRoll.toPos}`;
     if (lastRoll.event === "ladder") return `🪜 ${pname} climbed a ladder! ${landed}→${lastRoll.toPos}`;
@@ -357,18 +309,18 @@ export function SnakeLadderGame({
       <Trophy size={48} className="text-yellow-400" />
       <p className="text-2xl font-black">{winner.name} wins! 🎉</p>
       <div className="flex w-56 flex-col gap-1">
-        {[...players].sort((a, b) => a.id === winner.id ? -1 : b.id === winner.id ? 1 : b.pos - a.pos).map((p, i) => (
+        {[...players].sort((a,b) => a.id===winner.id?-1:b.id===winner.id?1:b.pos-a.pos).map((p,i)=>(
           <div key={p.id} className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold">
-            <span>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}</span>
-            <span className="h-3 w-3 shrink-0 rounded-full border border-white/30" style={{ backgroundColor: p.color }} />
+            <span>{i===0?"🥇":i===1?"🥈":i===2?"🥉":`${i+1}.`}</span>
+            <span className="h-3 w-3 shrink-0 rounded-full border border-white/30" style={{backgroundColor:p.color}}/>
             <span className="flex-1 truncate">{p.name}</span>
             <span className="text-xs opacity-50">sq {p.pos}</span>
           </div>
         ))}
       </div>
       <div className="flex gap-2">
-        <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95", theme.button)} onClick={onPlayAgain}>Play again</button>
-        <button className={cn("rounded-lg border px-4 py-2 text-sm font-bold hover:bg-white/10", theme.softButton)} onClick={onExit}>Exit</button>
+        <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95",theme.button)} onClick={onPlayAgain}>Play again</button>
+        <button className={cn("rounded-lg border px-4 py-2 text-sm font-bold hover:bg-white/10",theme.softButton)} onClick={onExit}>Exit</button>
       </div>
     </div>
   );
@@ -376,73 +328,72 @@ export function SnakeLadderGame({
   // ── Pre-game ────────────────────────────────────────────────────────────────
   if (!gameStarted) return (
     <div className="relative flex h-full w-full flex-col items-center justify-center gap-4 rounded-xl bg-slate-950 text-white">
-      <button className="absolute right-3 top-3 rounded-full p-1.5 text-white/50 hover:bg-white/10 hover:text-white" onClick={onExit}><X size={15} /></button>
-      <Dices size={44} className="opacity-70" />
+      <button className="absolute right-3 top-3 rounded-full p-1.5 text-white/50 hover:bg-white/10 hover:text-white" onClick={onExit}><X size={15}/></button>
+      <Dices size={44} className="opacity-70"/>
       <p className="text-xl font-black">Snake &amp; Ladder</p>
       <p className="text-xs opacity-40">2–4 players · first to reach 100 wins</p>
 
-      {/* Difficulty selector */}
+      {/* Difficulty */}
       <div className="flex flex-col items-center gap-1.5">
         <p className="text-[10px] font-semibold uppercase tracking-widest opacity-40">Difficulty</p>
         <div className="flex gap-1.5">
-          {(["easy", "medium", "hard"] as Difficulty[]).map(d => (
-            <button
-              key={d}
-              onClick={() => setDifficulty(d)}
-              className={cn(
-                "rounded-lg px-3 py-1 text-xs font-bold capitalize transition active:scale-95",
-                difficulty === d
-                  ? d === "easy"   ? "bg-green-500 text-white shadow-lg shadow-green-500/40"
-                  : d === "medium" ? "bg-amber-500 text-white shadow-lg shadow-amber-500/40"
-                  :                  "bg-red-500 text-white shadow-lg shadow-red-500/40"
-                  : "bg-white/10 text-white/50 hover:bg-white/20"
-              )}
-            >
+          {(["easy","medium","hard"] as Difficulty[]).map(d => (
+            <button key={d} onClick={()=>setDifficulty(d)}
+              className={cn("rounded-lg px-3 py-1 text-xs font-bold capitalize transition active:scale-95",
+                difficulty===d
+                  ? d==="easy" ?"bg-green-500 text-white shadow-lg shadow-green-500/40"
+                  : d==="medium"?"bg-amber-500 text-white shadow-lg shadow-amber-500/40"
+                  :              "bg-red-500 text-white shadow-lg shadow-red-500/40"
+                  :"bg-white/10 text-white/50 hover:bg-white/20")}>
               {d}
             </button>
           ))}
         </div>
         <p className="text-[10px] opacity-30">
-          {difficulty === "easy"   ? "13 ladders · 7 snakes"
-          : difficulty === "medium" ? "13 ladders · 14 snakes"
-          :                           "5 ladders · 14 snakes"}
+          {difficulty==="easy"?"13 ladders · 7 snakes":difficulty==="medium"?"13 ladders · 14 snakes":"5 ladders · 14 snakes"}
         </p>
       </div>
 
+      {/* Bot toggle */}
+      <button onClick={()=>setWithBot(w=>!w)}
+        className={cn("flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-bold transition active:scale-95",
+          withBot?"bg-violet-500 text-white shadow-lg shadow-violet-500/40":"bg-white/10 text-white/50 hover:bg-white/20")}>
+        <span>🤖</span><span>Play vs Bot</span>
+      </button>
+
       {players.length > 0 && (
         <div className="flex w-52 flex-col gap-1">
-          {players.map(p => (
+          {players.filter(p=>p.id!=="sl-bot").map(p=>(
             <div key={p.id} className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm">
-              <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:p.color}}/>
               <span className="flex-1 truncate font-semibold">{p.name}</span>
-              {p.id === mySocketId && <span className="text-[10px] opacity-50">(you)</span>}
+              {p.id===mySocketId&&<span className="text-[10px] opacity-50">(you)</span>}
             </div>
           ))}
         </div>
       )}
+
       {waitingForPlayers ? (
         <p className="animate-pulse text-sm font-semibold opacity-60">Waiting for more players…</p>
       ) : gameInvite ? (
         <div className="flex flex-col items-center gap-2">
           <p className="text-sm opacity-70">{gameInvite.requestedByName} wants to play!</p>
-          <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95", theme.button)} onClick={() => onRequestStart(difficulty)}>
+          <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95",theme.button)} onClick={()=>onRequestStart(difficulty,false)}>
             Join &amp; Start
           </button>
         </div>
       ) : (
-        <button
-          className={cn("rounded-lg px-6 py-2.5 text-sm font-bold active:scale-95 disabled:opacity-40", theme.button)}
-          onClick={() => onRequestStart(difficulty)}
-          disabled={players.length < 1}
-        >
-          {players.length < 2 ? "Invite players & Start" : "Start Game"}
+        <button className={cn("rounded-lg px-6 py-2.5 text-sm font-bold active:scale-95 disabled:opacity-40",theme.button)}
+          onClick={()=>onRequestStart(difficulty,withBot)}
+          disabled={players.length<1}>
+          {withBot?"Play vs Bot":players.length<2?"Invite players & Start":"Start Game"}
         </button>
       )}
     </div>
   );
 
   // ── In-game ─────────────────────────────────────────────────────────────────
-  const diffColor = gameDifficulty === "easy" ? "text-green-400" : gameDifficulty === "hard" ? "text-red-400" : "text-amber-400";
+  const diffColor = gameDifficulty==="easy"?"text-green-400":gameDifficulty==="hard"?"text-red-400":"text-amber-400";
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-xl bg-slate-950 text-white">
@@ -451,124 +402,92 @@ export function SnakeLadderGame({
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5">
         <div className="flex items-center gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold opacity-70">
-            <Dices size={13} /> Snake &amp; Ladder
+            <Dices size={13}/> Snake &amp; Ladder
           </span>
-          <span className={cn("text-[10px] font-black uppercase tracking-wide", diffColor)}>
-            {gameDifficulty}
-          </span>
+          <span className={cn("text-[10px] font-black uppercase tracking-wide",diffColor)}>{gameDifficulty}</span>
         </div>
         <div className="flex items-center gap-1">
           <button className="rounded border border-white/20 px-2 py-0.5 text-[10px] font-bold hover:bg-white/10 transition" onClick={onStopGame}>End</button>
-          <button className="rounded-full p-1 text-white/50 hover:bg-white/10 hover:text-white transition" onClick={onExit}><X size={13} /></button>
+          <button className="rounded-full p-1 text-white/50 hover:bg-white/10 hover:text-white transition" onClick={onExit}><X size={13}/></button>
         </div>
       </div>
 
-      {/* Board */}
+      {/* Board — single unified SVG so coordinates are pixel-perfect on all screens */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-1.5">
-        <div
-          className="relative overflow-hidden rounded"
-          style={{ height: "100%", aspectRatio: "1 / 1", maxWidth: "100%" }}
-        >
-          {/* Layer 1: CSS grid */}
-          <div
-            className="absolute inset-0"
-            style={{ display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gridTemplateRows: "repeat(10, 1fr)" }}
-          >
-            {SORTED_CELLS.map(({ cell, svgRow, col }) => {
-              const isSnake  = activeSnakes[cell]  !== undefined;
-              const isLadder = activeLadders[cell] !== undefined;
-              const isGoal   = cell === 100;
-              const pair     = svgRow % 2 === 0 ? ROW_PAIR_A : ROW_PAIR_B;
-              const bg       = isGoal ? "#fbbf24" : isSnake ? "#fecaca" : isLadder ? "#bbf7d0" : pair[(svgRow + col) % 2];
-              const numColor = isGoal ? "#78350f" : isSnake ? "#991b1b" : isLadder ? "#14532d" : "#78350f";
+        <div className="relative overflow-hidden rounded" style={{height:"100%",aspectRatio:"1/1",maxWidth:"100%"}}>
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+
+            {/* Layer 1: Cell backgrounds + numbers */}
+            {SORTED_CELLS.map(({cell,svgRow,col})=>{
+              const {cx,cy}=cellCenter(cell);
+              const isSnake =activeSnakes[cell] !==undefined;
+              const isLadder=activeLadders[cell]!==undefined;
+              const isGoal  =cell===100;
+              const pair    =svgRow%2===0?ROW_PAIR_A:ROW_PAIR_B;
+              const fill    =isGoal?"#fbbf24":isSnake?"#fecaca":isLadder?"#bbf7d0":pair[(svgRow+col)%2];
+              const numColor=isGoal?"#78350f":isSnake?"#991b1b":isLadder?"#14532d":"#78350f";
               return (
-                <div key={cell} className="relative flex items-center justify-center border border-amber-900/20" style={{ backgroundColor: bg }}>
-                  <span className="pointer-events-none select-none font-black" style={{ fontSize: "clamp(5px, 1.2vmin, 10px)", color: numColor, lineHeight: 1 }}>
-                    {isGoal ? "★" : cell}
-                  </span>
-                </div>
+                <g key={cell}>
+                  <rect x={cx-5} y={cy-5} width={10} height={10} fill={fill} stroke="#92400e" strokeWidth="0.1"/>
+                  <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central"
+                    fontSize="3" fill={numColor} fontWeight="900"
+                    style={{userSelect:"none",fontFamily:"sans-serif"}}>
+                    {isGoal?"★":cell}
+                  </text>
+                </g>
               );
             })}
-          </div>
 
-          {/* Layer 2: board.svg overlay */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/games/snake-ladder/board.svg" alt="" className="absolute inset-0 h-full w-full" style={{ objectFit: "fill" }} onError={hideImg} />
+            {/* Layer 2: Board SVG overlay (decorative) */}
+            <image href="/games/snake-ladder/board.svg" x="0" y="0" width="100" height="100" preserveAspectRatio="none"/>
 
-          {/* Layer 3: Ladders */}
-          {Object.entries(activeLadders).map(([bottomStr, top]) => {
-            const bottom = parseInt(bottomStr);
-            const { cx: bx, cy: by } = cellCenter(bottom);
-            const { cx: tx, cy: ty } = cellCenter(top);
-            const dx = tx - bx; const dy = ty - by;
-            const spanPct   = Math.sqrt(dx * dx + dy * dy);
-            const heightPct = Math.max(spanPct, LADDER_MIN_H_PCT);
-            const angleDeg  = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
-            const isActive  = activeLandingCell === bottom;
-            return (
-              <div
-                key={isActive ? `ladder-${bottom}-${teleportAnimKey}` : `ladder-${bottom}`}
-                className={isActive ? "ladder-active" : undefined}
-                style={{
-                  position: "absolute",
-                  left: `${(bx + tx) / 2}%`, top: `${(by + ty) / 2}%`,
-                  width: `${LADDER_W_PCT}%`, height: `${heightPct}%`,
-                  transform: `translate(-50%,-50%) rotate(${angleDeg}deg)`,
-                  transformOrigin: "center center",
-                  pointerEvents: "none",
-                }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ladderSrc(bottom, top)}
-                  alt={`Ladder ${bottom}`}
-                  onError={hideImg}
-                  style={{ width: "100%", height: "100%", objectFit: "fill" }}
+            {/* Layer 3: Ladders */}
+            {Object.entries(activeLadders).map(([bottomStr,top])=>{
+              const bottom=parseInt(bottomStr);
+              const {cx:bx,cy:by}=cellCenter(bottom);
+              const {cx:tx,cy:ty}=cellCenter(top);
+              const dx=tx-bx,dy=ty-by;
+              const span  =Math.sqrt(dx*dx+dy*dy);
+              const h     =Math.max(span,LADDER_H_MIN);
+              const angle =Math.atan2(dy,dx)*(180/Math.PI)+90;
+              const mx    =(bx+tx)/2,my=(by+ty)/2;
+              const isActive=activeLandingCell===bottom;
+              return (
+                <image
+                  key={isActive?`ladder-${bottom}-${teleportAnimKey}`:`ladder-${bottom}`}
+                  href={ladderSrc(bottom,top)}
+                  x={-LADDER_W/2} y={-h/2} width={LADDER_W} height={h}
+                  transform={`translate(${mx},${my}) rotate(${angle})`}
+                  preserveAspectRatio="none"
+                  className={isActive?"ladder-active":undefined}
                 />
-              </div>
-            );
-          })}
+              );
+            })}
 
-          {/* Layer 4: Snakes */}
-          {Object.entries(activeSnakes).map(([headStr]) => {
-            const head = parseInt(headStr);
-            const tail = activeSnakes[head];
-            const { cx: hx, cy: hy } = cellCenter(head);
-            const { cx: tx, cy: ty } = cellCenter(tail);
-            const dx = tx - hx; const dy = ty - hy;
-            const length   = Math.sqrt(dx * dx + dy * dy);
-            const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI) + 180;
-            const isActive = activeLandingCell === head;
-            return (
-              <div
-                key={isActive ? `snake-${head}-${teleportAnimKey}` : `snake-${head}`}
-                className={isActive ? "snake-active" : undefined}
-                style={{
-                  position: "absolute",
-                  left: `${(hx + tx) / 2}%`, top: `${(hy + ty) / 2}%`,
-                  width: `${length}%`, height: "9%",
-                  transform: `translate(-50%,-50%) rotate(${angleDeg}deg)`,
-                  transformOrigin: "center center",
-                  pointerEvents: "none",
-                }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`/games/snake-ladder/snake-${head}.svg`}
-                  alt={`Snake ${head}`}
-                  onError={hideImg}
-                  style={{ width: "100%", height: "100%", objectFit: "fill" }}
+            {/* Layer 4: Snakes */}
+            {Object.entries(activeSnakes).map(([headStr])=>{
+              const head=parseInt(headStr);
+              const tail=activeSnakes[head];
+              const {cx:hx,cy:hy}=cellCenter(head);
+              const {cx:tx,cy:ty}=cellCenter(tail);
+              const dx=tx-hx,dy=ty-hy;
+              const len  =Math.sqrt(dx*dx+dy*dy);
+              const angle=Math.atan2(dy,dx)*(180/Math.PI)+180;
+              const mx   =(hx+tx)/2,my=(hy+ty)/2;
+              const isActive=activeLandingCell===head;
+              return (
+                <image
+                  key={isActive?`snake-${head}-${teleportAnimKey}`:`snake-${head}`}
+                  href={`/games/snake-ladder/snake-${head}.svg`}
+                  x={-len/2} y={-SNAKE_H/2} width={len} height={SNAKE_H}
+                  transform={`translate(${mx},${my}) rotate(${angle})`}
+                  preserveAspectRatio="none"
+                  className={isActive?"snake-active":undefined}
                 />
-              </div>
-            );
-          })}
+              );
+            })}
 
-          {/* Layer 5: Animated player tokens */}
-          <svg
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-          >
+            {/* Layer 5: Player tokens */}
             <PlayerTokensSVG
               players={players}
               displayPositions={displayPositions}
@@ -585,17 +504,13 @@ export function SnakeLadderGame({
 
         {/* Player chips */}
         <div className="flex flex-1 flex-wrap gap-1 overflow-hidden">
-          {players.map((p, i) => (
-            <div
-              key={p.id}
-              className={cn(
-                "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition",
-                i === currentTurnIndex ? "opacity-100 ring-1 ring-white/30" : "opacity-50"
-              )}
-              style={{ backgroundColor: `${p.color}22`, borderColor: `${p.color}88` }}
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
-              <span className="max-w-16 truncate">{p.name}{p.id === mySocketId ? " ★" : ""}</span>
+          {players.map((p,i)=>(
+            <div key={p.id}
+              className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition",
+                i===currentTurnIndex?"opacity-100 ring-1 ring-white/30":"opacity-50")}
+              style={{backgroundColor:`${p.color}22`,borderColor:`${p.color}88`}}>
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{backgroundColor:p.color}}/>
+              <span className="max-w-16 truncate">{p.name}{p.id===mySocketId?" ★":""}</span>
               <span className="opacity-60">{p.pos}</span>
             </div>
           ))}
@@ -603,26 +518,21 @@ export function SnakeLadderGame({
 
         {/* Dice + message + roll button */}
         <div className="flex shrink-0 flex-col items-end gap-0.5">
-          {lastMsg && (
-            <p className={cn(
-              "max-w-40 truncate text-right text-[10px] font-semibold",
-              lastRoll?.event === "snake"   ? "text-red-400"
-              : lastRoll?.event === "ladder" ? "text-green-400"
-              : "text-white/50"
-            )}>
+          {lastMsg&&(
+            <p className={cn("max-w-40 truncate text-right text-[10px] font-semibold",
+              lastRoll?.event==="snake"?"text-red-400":lastRoll?.event==="ladder"?"text-green-400":"text-white/50")}>
               {lastMsg}
             </p>
           )}
           <div className="flex items-center gap-2">
-            <DiceDisplay face={displayFace} rolling={rolling} />
+            <DiceDisplay face={displayFace} rolling={rolling}/>
             {isMyTurn ? (
-              <button
-                className={cn("rounded-lg px-3 py-2 text-xs font-black active:scale-95 disabled:opacity-40", theme.button)}
-                onClick={handleRoll}
-                disabled={rolling}
-              >
-                {rolling ? "Rolling…" : "Roll!"}
+              <button className={cn("rounded-lg px-3 py-2 text-xs font-black active:scale-95 disabled:opacity-40",theme.button)}
+                onClick={handleRoll} disabled={rolling}>
+                {rolling?"Rolling…":"Roll!"}
               </button>
+            ) : isBotTurn ? (
+              <span className="animate-pulse text-[11px] font-semibold opacity-60">Bot thinking…</span>
             ) : (
               <span className="max-w-20 truncate text-[11px] font-semibold opacity-50">
                 {currentPlayer?.name}&apos;s turn
