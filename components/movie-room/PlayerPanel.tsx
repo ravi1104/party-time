@@ -52,6 +52,7 @@ interface PlayerPanelProps {
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
   onSeekTo: (seconds: number) => void;
+  onForceSync?: () => void | Promise<void>;
   youtubeSearchResults: YouTubeSearchResult[];
   youtubeSearchOpen: boolean;
   youtubeSearchLoading: boolean;
@@ -111,6 +112,7 @@ export function PlayerPanel({
   onSkipPrev,
   onLoadAndPlay,
   onSeekTo,
+  onForceSync,
   youtubeSearchResults,
   youtubeSearchOpen,
   youtubeSearchLoading,
@@ -319,6 +321,7 @@ export function PlayerPanel({
             onSkipPrev={onSkipPrev}
             onLoadAndPlay={onLoadAndPlay}
             onSeekTo={onSeekTo}
+            onForceSync={onForceSync}
           />
 
           <div className="mx-3 h-px bg-white/10" />

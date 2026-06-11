@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
@@ -255,8 +256,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const [chatCollapsed, setChatCollapsed] = useState(false);
-  const [playlistCollapsed, setPlaylistCollapsed] = useState(false);
+  const [chatCollapsed, setChatCollapsed] = useLocalStorage("party-time:chat-collapsed", false);
+  const [playlistCollapsed, setPlaylistCollapsed] = useLocalStorage("party-time:playlist-collapsed", false);
   const [gameMode, setGameMode] = useState(false);
   const [gameJoined, setGameJoined] = useState(false);
   const [gameBannerDismissed, setGameBannerDismissed] = useState(false);
@@ -315,8 +316,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const autoAdvanceRef = useRef("");
-  const playlistModeRef = useRef<"sequential" | "loop-playlist" | "once">("sequential");
-  const [playlistMode, setPlaylistMode] = useState<"sequential" | "loop-playlist" | "once">("sequential");
+  const [playlistMode, setPlaylistMode] = useLocalStorage<"sequential" | "loop-playlist" | "once">("party-time:playlist-mode", "sequential");
+  const playlistModeRef = useRef(playlistMode);
+  playlistModeRef.current = playlistMode;
   const chatShouldStickRef = useRef(true);
   const initialChatScrollRef = useRef(false);
   const chatSendQueueRef = useRef(Promise.resolve());
@@ -1014,12 +1016,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
-    suppressPlayerEventsRef.current = true;
-
     try {
       const startSeconds = Math.max(0, Math.floor(getLivePositionSeconds(nextRoom)));
 
       if (loadedVideoIdRef.current !== nextRoom.youtubeVideoId) {
+        suppressPlayerEventsRef.current = true;
         loadedVideoIdRef.current = nextRoom.youtubeVideoId;
 
         if (nextRoom.isPlaying) {
@@ -1033,10 +1034,22 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         const currentState = safeGetPlayerState(player);
         // 1=playing, 2=paused, 3=buffering
         const isAlreadyPlaying = currentState === 1 || currentState === 3;
+        const needsPlayStateChange =
+          (nextRoom.isPlaying && !isAlreadyPlaying) || (!nextRoom.isPlaying && isAlreadyPlaying);
 
-        // Only re-seek on significant drift AND the player isn't mid-buffer
+        const drift = Math.abs(currentSeconds - startSeconds);
+
+        // Skip if already within 0.5s and play state is correct — avoids unnecessary
+        // re-seeks on natural position updates while still applying intentional seeks.
+        if (drift < 0.5 && !needsPlayStateChange) {
+          return;
+        }
+
+        suppressPlayerEventsRef.current = true;
+
+        // Re-seek whenever drift exceeds 0.5s and the player isn't mid-buffer
         // (re-seeking while buffering causes an infinite rebuffer loop)
-        if (currentState !== 3 && Math.abs(currentSeconds - startSeconds) > 3.5) {
+        if (currentState !== 3 && drift >= 0.5) {
           player.seekTo(startSeconds, true);
         }
 
@@ -1064,6 +1077,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const handleSetPlaying = useCallback(
     (nextIsPlaying: boolean) => {
       const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
+
+      // Optimistically drive the player immediately — don't wait for the server round-trip.
+      suppressPlayerEventsRef.current = true;
+      try {
+        if (nextIsPlaying) {
+          pendingPlayRef.current = true;
+          playerRef.current?.playVideo();
+        } else {
+          pendingPlayRef.current = false;
+          playerRef.current?.pauseVideo();
+        }
+      } catch { /* best-effort */ }
+      window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
+
       void patchRoom({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
     },
     [patchRoom]
@@ -1096,6 +1123,24 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [patchRoom]
   );
 
+  const handleForceSync = useCallback(async () => {
+    const t1 = performance.now();
+    try {
+      const res = await fetch(`/api/rooms/${room.id}`);
+      const t2 = performance.now();
+      if (!res.ok) return;
+      const fresh = await res.json() as { isPlaying: boolean; positionSeconds: number; updatedAt: string };
+      if (!fresh.isPlaying) return;
+      // Half RTT is already captured in (Date.now() - updatedAt) since we measure after receiving.
+      // Add half of fetch RTT to compensate for any clock skew / remaining network delay.
+      const halfRttSec = (t2 - t1) / 2 / 1000;
+      const elapsed = (Date.now() - Date.parse(fresh.updatedAt)) / 1000;
+      const livePos = Math.max(0, fresh.positionSeconds + elapsed + halfRttSec);
+      try { playerRef.current?.seekTo(livePos, true); } catch { /* best-effort */ }
+      setPlayerCurrentTime(livePos);
+    } catch { /* best-effort */ }
+  }, [room.id]);
+
   const handleSeek = useCallback(
     (deltaSeconds: number) => {
       const currentSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
@@ -1123,6 +1168,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const playPlaylistTrack = useCallback(
     (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
       setActiveMediaItem(null);
+
+      // Optimistically start loading the new video without waiting for the server.
+      if (playerRef.current && track.videoId) {
+        suppressPlayerEventsRef.current = true;
+        loadedVideoIdRef.current = track.videoId;
+        pendingPlayRef.current = true;
+        try { playerRef.current.loadVideoById({ videoId: track.videoId, startSeconds: 0 }); } catch {}
+        window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
+      }
+
       void patchRoom(
         {
           youtubeUrl: track.url,
@@ -1870,6 +1925,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
         setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
         setRoom(data.room);
+
+        // If the message mentions @bot, fire the bot in the background (no await — response arrives via SSE)
+        if (/^@bot\b/i.test(text)) {
+          fetch(`/api/rooms/${encodeURIComponent(roomId)}/bot`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+          }).catch(() => {/* best-effort */});
+        }
       } catch (caughtError) {
         setPendingChatMessages((currentMessages) =>
           currentMessages.map((message) =>
@@ -2406,6 +2470,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
             onLoadAndPlay={handleLoadAndPlay}
             onSeekTo={handleSeekTo}
+            onForceSync={handleForceSync}
             youtubeSearchResults={youtubeSearchResults}
             youtubeSearchOpen={youtubeSearchOpen}
             youtubeSearchLoading={youtubeSearchLoading}

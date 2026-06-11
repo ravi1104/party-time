@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import { X } from "lucide-react";
 import { cn } from "./theme";
 import type { MovieRoomTheme } from "./theme";
@@ -48,8 +48,8 @@ interface EqualizerPanelProps {
 }
 
 export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelProps) {
-  const [gains, setGains] = useState<Gains>([0, 0, 0, 0, 0]);
-  const [activePreset, setActivePreset] = useState("Flat");
+  const [gains, setGains] = useLocalStorage<Gains>("party-time:eq-gains", [0, 0, 0, 0, 0]);
+  const [activePreset, setActivePreset] = useLocalStorage("party-time:eq-preset", "Flat");
 
   const updateGain = (idx: number, val: number) => {
     const next = [...gains] as Gains;

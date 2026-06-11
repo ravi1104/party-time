@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useState } from "react";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import { ChevronDown, ChevronLeft, ChevronRight, ListMusic, Loader2, Play, Radio, Trash2 } from "lucide-react";
 import type { RoomDetails, RoomHistoryItem, RoomPlaylist, RoomPlaylistTrack } from "@/lib/room-schema";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -60,7 +61,7 @@ export function PlaylistSidebar({
   collapsed = false,
   onToggleCollapse,
 }: PlaylistSidebarProps) {
-  const [activeTab, setActiveTab] = useState<"playlists" | "history">("playlists");
+  const [activeTab, setActiveTab] = useLocalStorage<"playlists" | "history">("party-time:sidebar-tab", "playlists");
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import { createPortal } from "react-dom";
-import { Moon, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Moon, Pause, Play, RefreshCw, SkipBack, SkipForward } from "lucide-react";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import VolumeSlider from "./VolumeSlider";
-import { MusicProgressBar } from "./MusicProgressBar";
 
 interface MusicPlayerCardProps {
   isPlaying: boolean;
@@ -27,6 +27,7 @@ interface MusicPlayerCardProps {
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
   onSeekTo: (seconds: number) => void;
+  onForceSync?: () => void;
 }
 
 const VinylSVG = () => (
@@ -74,8 +75,10 @@ export function MusicPlayerCard({
   onSkipPrev,
   onLoadAndPlay,
   onSeekTo,
+  onForceSync,
 }: MusicPlayerCardProps) {
-  const [isNightLight, setIsNightLight] = useState(false);
+  const [isNightLight, setIsNightLight] = useLocalStorage("party-time:night-light", false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Smooth vinyl rotation that doesn't snap on play/pause
   const vinylRef = useRef<HTMLDivElement>(null);
@@ -144,17 +147,14 @@ export function MusicPlayerCard({
 
       <div className="w-full select-none">
         <div className={cn(
-          "z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-20 sm:flex-nowrap sm:py-0",
+          "z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-20 sm:flex-nowrap sm:py-0 max-sm:justify-center",
           cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong)
         )}>
 
-          {/* Track info + equalizer */}
-          <div className="order-1 flex min-w-0 flex-1 items-center gap-2 sm:order-2">
+          {/* Track info */}
+          <div className="hidden sm:flex sm:order-2 min-w-0 flex-1 items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-xs font-bold leading-tight">{displayTitle}</p>
-              <p className={cn("truncate text-[10px] leading-tight mt-0.5", theme.textMuted)}>
-                {displaySub}
-              </p>
             </div>
           </div>
 
@@ -228,6 +228,20 @@ export function MusicPlayerCard({
             >
               <Moon size={16} />
             </button>
+
+            <button
+              type="button"
+              className={ctrlBtn}
+              disabled={isSyncing || !hasMedia}
+              title="Sync to server time"
+              onClick={async () => {
+                if (!onForceSync) return;
+                setIsSyncing(true);
+                try { await Promise.resolve(onForceSync()); } finally { setIsSyncing(false); }
+              }}
+            >
+              <RefreshCw size={16} className={isSyncing ? "animate-spin" : undefined} />
+            </button>
           </div>
 
           {/* Volume */}
@@ -241,15 +255,6 @@ export function MusicPlayerCard({
           </div>
         </div>
 
-        {/* Progress / seek bar */}
-        <MusicProgressBar
-          currentTime={currentTime}
-          duration={duration}
-          canSeek={canControl && hasMedia}
-          onSeekTo={onSeekTo}
-          accentColor={accent}
-          className="px-3 pb-2 pt-1"
-        />
       </div>
     </>
   );
