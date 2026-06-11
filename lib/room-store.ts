@@ -490,10 +490,8 @@ export async function listRooms(userId?: string) {
   const store = await getRoomStore();
 
   if (store.mode === "memory") {
-    const allRooms = await Promise.all(
-      Array.from(store.rooms.values()).map((room) =>
-        attachRoomMessages(store, roomDetailsSchema.parse(room))
-      )
+    const allRooms = Array.from(store.rooms.values()).map((room) =>
+      roomDetailsSchema.parse({ ...room, messages: [], temporaryItems: [] })
     );
     const filtered = userId
       ? allRooms.filter((room) => room.ownerId === userId || room.memberIds.includes(userId))
@@ -510,7 +508,7 @@ export async function listRooms(userId?: string) {
     const rooms = snapshot.docs.map((doc) =>
       roomDetailsSchema.parse({ ...doc.data(), messages: [], temporaryItems: [] })
     );
-    return Promise.all(rooms.map((room) => attachRoomMessages(store, room)));
+    return rooms;
   }
 
   // Firebase mode with userId: owned + member rooms only (no ownerless ghost rooms)
@@ -529,8 +527,7 @@ export async function listRooms(userId?: string) {
     }
   }
   merged.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const limited = merged.slice(0, 60);
-  return Promise.all(limited.map((room) => attachRoomMessages(store, room)));
+  return merged.slice(0, 60);
 }
 
 export async function createRoom(input: CreateRoomInput, actor: RoomActor) {

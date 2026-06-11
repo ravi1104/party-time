@@ -70,8 +70,8 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
   const ownedCount = ownedRooms.length;
   const atLimit = ownedCount >= 3;
 
-  const totalMessages = useMemo(
-    () => rooms.reduce((count, room) => count + room.messages.length, 0),
+  const totalMembers = useMemo(
+    () => rooms.reduce((count, room) => count + room.members.length, 0),
     [rooms]
   );
 
@@ -270,8 +270,8 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                 <p className="mt-1 text-2xl font-bold">{rooms.length}</p>
               </div>
               <div className="rounded-lg border border-white/10 bg-white/10 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-white/55">Messages</p>
-                <p className="mt-1 text-2xl font-bold">{totalMessages}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-white/55">Members</p>
+                <p className="mt-1 text-2xl font-bold">{totalMembers}</p>
               </div>
             </div>
           </aside>
@@ -340,7 +340,7 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
                             <DoorOpen size={15} />
                             {roomStateLabel(room)}
                           </span>
-                          <span>{room.messages.length} chat messages</span>
+                          <span>{room.members.length} members</span>
                         </div>
                       </div>
                       <RoomActionButton asSpan label="Enter" />

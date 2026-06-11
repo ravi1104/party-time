@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import MovieRoom from "@/components/movie-room";
-import { getRoomAccess, getRoomDetails, normalizeRoomId } from "@/lib/room-store";
+import { getRoomDetails, normalizeRoomId } from "@/lib/room-store";
 
 export const runtime = "nodejs";
 
@@ -21,27 +21,31 @@ export default async function RoomPage({ params }: RoomPageProps) {
 
   const normalizedId = normalizeRoomId(roomId);
 
-  let access: Awaited<ReturnType<typeof getRoomAccess>>;
+  let room;
   try {
-    access = await getRoomAccess(normalizedId, session.user.id ?? "");
+    room = await getRoomDetails(normalizedId);
   } catch (error) {
-    console.error("[room page] failed to check room access:", error);
+    console.error("[room page] failed to load room:", error);
     redirect("/rooms");
   }
+
+  const userId = session.user.id ?? "";
+  const access =
+    room.ownerId === userId
+      ? "owner"
+      : room.memberIds.includes(userId)
+        ? "member"
+        : room.pendingRequests.some((request) => request.userId === userId)
+          ? "pending"
+          : !room.ownerId
+            ? "open"
+            : "none";
 
   if (access === "none") {
     redirect(`/room/${roomId}/join`);
   }
   if (access === "pending") {
     redirect(`/room/${roomId}/join?status=pending`);
-  }
-
-  let room;
-  try {
-    room = await getRoomDetails(roomId);
-  } catch (error) {
-    console.error("[room page] failed to load room:", error);
-    redirect("/rooms");
   }
 
   return (
