@@ -167,8 +167,8 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
     >
       {/* Header */}
       <div className="mb-2.5 flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-widest opacity-60">Equalizer</span>
-        <button type="button" onClick={onClose} className="rounded-lg p-1 opacity-50 hover:opacity-100 transition">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-white/80">Equalizer</span>
+        <button type="button" onClick={onClose} className="rounded-lg p-1 text-white/60 hover:text-white transition">
           <X size={13} />
         </button>
       </div>
@@ -216,7 +216,7 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
         {BANDS.map((band, i) => (
           <div key={band.label} className="flex flex-col items-center gap-1">
             <span
-              className="text-[9px] font-bold tabular-nums"
+              className="text-[9px] font-bold tabular-nums text-white/70"
               style={{ color: gains[i] !== 0 ? accentColor : undefined, minWidth: 26, textAlign: "center" }}
             >
               {gains[i] > 0 ? `+${gains[i]}` : gains[i]}
@@ -234,8 +234,8 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
                 style={{ accentColor } as React.CSSProperties}
               />
             </div>
-            <span className="text-[10px] font-semibold opacity-70">{band.label}</span>
-            <span className="text-[9px] opacity-40">
+            <span className="text-[10px] font-semibold text-white/85">{band.label}</span>
+            <span className="text-[9px] text-white/50">
               {band.freq >= 1000 ? `${band.freq / 1000}k` : band.freq}
             </span>
           </div>
@@ -271,7 +271,7 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
           "flex w-full items-center justify-center gap-2 rounded-xl border py-1.5 text-[11px] font-bold transition disabled:cursor-wait",
           connected
             ? "border-green-500/40 bg-green-500/15 text-green-400"
-            : "border-white/20 opacity-65 hover:opacity-100"
+            : "border-white/30 text-white/75 hover:text-white hover:border-white/50"
         )}
       >
         {connecting ? (
@@ -293,11 +293,11 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
       )}
 
       {connected ? (
-        <p className="mt-1 text-center text-[9px] opacity-35">
+        <p className="mt-1 text-center text-[9px] text-white/45">
           Lower the YouTube volume slider for a cleaner EQ effect
         </p>
       ) : (
-        <p className="mt-1 text-center text-[9px] opacity-35">
+        <p className="mt-1 text-center text-[9px] text-white/45">
           Captures tab audio via Web Audio API · sliders are always saved
         </p>
       )}
