@@ -4,9 +4,14 @@ import { useMemo, type FormEvent, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
 import type { DrawingGameProps } from "@/components/game/DrawingGame";
+import type { SnakeLadderGameProps } from "@/components/game/SnakeLadderGame";
 
 const DrawingGame = dynamic(
   () => import("@/components/game/DrawingGame").then((m) => m.DrawingGame),
+  { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
+);
+const SnakeLadderGame = dynamic(
+  () => import("@/components/game/SnakeLadderGame").then((m) => m.SnakeLadderGame),
   { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
 );
 import type { RoomDetails } from "@/lib/room-schema";
@@ -38,10 +43,13 @@ interface PlayerPanelProps {
   onClearActiveMedia?: () => void;
   onlineUsers: PresenceUser[];
   canControl: boolean;
+  currentTime: number;
+  duration: number;
   onPlayPause: () => void;
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
+  onSeekTo: (seconds: number) => void;
   youtubeSearchResults: YouTubeSearchResult[];
   youtubeSearchOpen: boolean;
   youtubeSearchLoading: boolean;
@@ -49,6 +57,8 @@ interface PlayerPanelProps {
   onYoutubeSearchSelect: (result: YouTubeSearchResult) => void;
   gameMode?: boolean;
   drawingGameProps?: DrawingGameProps;
+  snakeLadderMode?: boolean;
+  snakeLadderGameProps?: SnakeLadderGameProps;
 }
 
 export interface YouTubeSearchResult {
@@ -90,10 +100,13 @@ export function PlayerPanel({
   onClearActiveMedia,
   onlineUsers,
   canControl,
+  currentTime,
+  duration,
   onPlayPause,
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
+  onSeekTo,
   youtubeSearchResults,
   youtubeSearchOpen,
   youtubeSearchLoading,
@@ -101,6 +114,8 @@ export function PlayerPanel({
   onYoutubeSearchSelect,
   gameMode = false,
   drawingGameProps,
+  snakeLadderMode = false,
+  snakeLadderGameProps,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
@@ -128,7 +143,11 @@ export function PlayerPanel({
     return Array.from(map.values());
   }, [onlineUsers]);
 
-  const gamePanel = gameMode && drawingGameProps ? (
+  const gamePanel = snakeLadderMode && snakeLadderGameProps ? (
+    <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col bg-slate-950 p-2 sm:p-3">
+      <SnakeLadderGame {...snakeLadderGameProps} />
+    </div>
+  ) : gameMode && drawingGameProps ? (
     <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col p-2 sm:p-3">
       <DrawingGame {...drawingGameProps} />
     </div>
@@ -137,11 +156,11 @@ export function PlayerPanel({
   return (
     <div className={cn(
       "relative order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full",
-      gameMode && "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh] lg:max-h-none",
+      (gameMode || snakeLadderMode) && "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh] lg:max-h-none",
       strongPanelClass
     )}>
       {gamePanel}
-      <form className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", gameMode && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
+      <form className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
         <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
         <label className="sr-only" htmlFor="youtube-url">{inputLabel}</label>
         <div className="relative flex w-full items-center sm:flex-1">
@@ -209,7 +228,7 @@ export function PlayerPanel({
         </div>
       </form>
 
-      <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", gameMode && "pointer-events-none h-px flex-none overflow-hidden opacity-0")}>
+      <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none h-px flex-none overflow-hidden opacity-0")}>
         <div className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
           <div
             ref={playerMountRef}
@@ -275,12 +294,15 @@ export function PlayerPanel({
             cardClassName="rounded-t-2xl"
             iconButtonClass={iconButtonClass}
             localVolume={localVolume}
+            currentTime={currentTime}
+            duration={duration}
             onLocalVolumeChange={onLocalVolumeChange}
             onCommitVolume={onCommitVolume}
             onPlayPause={onPlayPause}
             onSkipNext={onSkipNext}
             onSkipPrev={onSkipPrev}
             onLoadAndPlay={onLoadAndPlay}
+            onSeekTo={onSeekTo}
           />
 
           <div className="mx-3 h-px bg-white/10" />

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40">
+  <!-- Drop shadow -->
+  <path d="M 22 22 Q 52 7 82 22 Q 112 37 142 22 Q 162 10 174 22"
+        stroke="rgba(0,0,0,0.2)" stroke-width="20" fill="none"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Body -->
+  <path d="M 22 20 Q 52 5 82 20 Q 112 35 142 20 Q 162 8 174 20"
+        stroke="#10b981" stroke-width="17" fill="none"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Body sheen -->
+  <path d="M 22 20 Q 52 5 82 20 Q 112 35 142 20 Q 162 8 174 20"
+        stroke="#6ee7b7" stroke-width="7" fill="none"
+        stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>
+  <!-- Scale dots along body -->
+  <circle cx="52"  cy="11" r="2.5" fill="#6ee7b7" opacity="0.6"/>
+  <circle cx="82"  cy="20" r="2.5" fill="#6ee7b7" opacity="0.6"/>
+  <circle cx="112" cy="29" r="2.5" fill="#6ee7b7" opacity="0.6"/>
+  <circle cx="142" cy="20" r="2.5" fill="#6ee7b7" opacity="0.6"/>
+  <!-- Head oval -->
+  <ellipse cx="186" cy="20" rx="15" ry="13" fill="#10b981"/>
+  <ellipse cx="186" cy="20" rx="15" ry="13" fill="white" opacity="0.12"/>
+  <!-- Eye white + pupil + shine -->
+  <circle cx="192" cy="13" r="5.5" fill="white"/>
+  <circle cx="193" cy="13" r="2.8" fill="#1e1b4b"/>
+  <circle cx="194" cy="12" r="1.1" fill="white"/>
+  <!-- Nostril -->
+  <circle cx="198" cy="20" r="1.8" fill="#10b981" opacity="0.6"/>
+  <!-- Tongue -->
+  <path d="M 172 22 L 163 22" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M 163 22 L 157 16" stroke="#ef4444" stroke-width="2"   stroke-linecap="round"/>
+  <path d="M 163 22 L 157 28" stroke="#ef4444" stroke-width="2"   stroke-linecap="round"/>
+  <!-- Tail taper -->
+  <path d="M 22 20 Q 11 18 4 23" stroke="#10b981" stroke-width="9"
+        fill="none" stroke-linecap="round"/>
+</svg>

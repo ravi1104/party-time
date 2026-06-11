@@ -25,6 +25,7 @@ interface RoomHeaderProps {
   buttonSize?: "sm" | "md" | "lg";
   onButtonSizeChange?: (size: "sm" | "md" | "lg") => void;
   onGameClick?: () => void;
+  onSnakeLadderClick?: () => void;
   onRoomNameDraftChange: (value: string) => void;
   onSettingsOpenChange: (value: boolean) => void;
   onRoomNameSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -247,6 +248,7 @@ export function RoomHeader({
   buttonSize = "md",
   onButtonSizeChange,
   onGameClick,
+  onSnakeLadderClick,
   onRoomNameDraftChange,
   onSettingsOpenChange,
   onRoomNameSubmit,
@@ -363,9 +365,9 @@ export function RoomHeader({
             </button>
             <button
               className={iconButtonClass}
-              title="Game 2"
+              title="Snake & Ladder"
               type="button"
-              onClick={() => {}}
+              onClick={onSnakeLadderClick}
             >
               <Dices size={16} />
             </button>
@@ -431,10 +433,10 @@ export function RoomHeader({
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
               type="button"
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={() => { setMobileMenuOpen(false); onSnakeLadderClick?.(); }}
             >
               <Dices size={15} />
-              <span className="truncate">Game 2</span>
+              <span className="truncate">Snake &amp; Ladder</span>
             </button>
             <button
               className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"

@@ -2606,6 +2606,95 @@ h3 {
   }
 }
 
+/* ─── Music equalizer bars ──────────────────────────────────────────────── */
+@keyframes eq-dance {
+  from { transform: scaleY(var(--eq-lo, 0.1)); }
+  to   { transform: scaleY(var(--eq-hi, 1.0)); }
+}
+
+.music-eq-bar {
+  width: 3px;
+  height: 20px;
+  border-radius: 2px 2px 1px 1px;
+  transform-origin: bottom center;
+  transform: scaleY(var(--eq-lo, 0.1));
+  will-change: transform;
+  animation-name: eq-dance;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-fill-mode: both;
+}
+
+/* Vinyl glow ring when playing */
+@keyframes vinyl-glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50%       { box-shadow: 0 0 14px 4px var(--vinyl-glow, rgba(168, 85, 247, 0.5)); }
+}
+
+.vinyl-playing {
+  animation: vinyl-glow-pulse 2s ease-in-out infinite;
+}
+
+/* Play button pulse ring */
+@keyframes play-ring-pulse {
+  0%   { transform: scale(1);   opacity: 0.6; }
+  70%  { transform: scale(1.6); opacity: 0; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+.play-pulse-ring {
+  animation: play-ring-pulse 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ─── Music progress / seek bar ──────────────────────────────────────────── */
+.seek-bar {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.seek-bar__range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.seek-bar__range:disabled {
+  cursor: default;
+}
+
+.seek-bar__track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  position: relative;
+  transition: height 0.15s ease;
+}
+
+.seek-bar:hover .seek-bar__track {
+  height: 5px;
+}
+
+.seek-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--seek-color, #a855f7);
+  width: var(--seek-pct, 0%);
+  transition: width 0.95s linear;
+}
+
 /* ─── Volume slider ─────────────────────────────────────────────────────── */
 .vol-slider {
   --slider-height: 6px;
@@ -2896,6 +2985,87 @@ h3 {
 /* ─── Hide Giphy GIF title attribution in the picker ─────────────────────── */
 .giphy-attribution {
   display: none;
+}
+
+/* ─── Snake & Ladder game animations ──────────────────────────────────────── */
+
+@keyframes dice-tumble {
+  0%   { transform: rotate(-25deg) scale(1.0); }
+  25%  { transform: rotate(20deg)  scale(1.15); }
+  50%  { transform: rotate(-15deg) scale(0.9); }
+  75%  { transform: rotate(15deg)  scale(1.1); }
+  100% { transform: rotate(-5deg)  scale(0.95); }
+}
+.dice-tumble {
+  animation: dice-tumble 0.28s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes sl-token-hop {
+  0%   { transform: scale(0.35); opacity: 0.5; }
+  55%  { transform: scale(1.3);  opacity: 1;   }
+  80%  { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+.sl-token {
+  animation: sl-token-hop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes sl-token-bounce {
+  0%,100% { transform: scale(1);    filter: none; }
+  30%     { transform: scale(1.4);  filter: drop-shadow(0 0 3px #ef4444); }
+  60%     { transform: scale(0.88); }
+}
+.sl-token-bouncing {
+  animation: sl-token-bounce 0.42s ease-in-out 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes sl-token-tele-out {
+  0%   { transform: scale(1);    opacity: 1;   filter: drop-shadow(0 0 0px transparent); }
+  40%  { transform: scale(1.7);  opacity: 0.9; filter: drop-shadow(0 0 6px #fbbf24); }
+  100% { transform: scale(0.1);  opacity: 0;   filter: drop-shadow(0 0 2px #fbbf24); }
+}
+.sl-token-tele-out {
+  animation: sl-token-tele-out 0.4s ease-in both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes sl-token-tele-in {
+  0%   { transform: scale(0);    opacity: 0; filter: drop-shadow(0 0 8px #fbbf24); }
+  55%  { transform: scale(1.35); opacity: 1; filter: drop-shadow(0 0 5px #fbbf24); }
+  100% { transform: scale(1);    opacity: 1; filter: drop-shadow(0 0 0px transparent); }
+}
+.sl-token-tele-in {
+  animation: sl-token-tele-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes snake-bite {
+  0%   { filter: none; }
+  20%  { filter: drop-shadow(0 0 6px #ef4444) brightness(1.5); }
+  50%  { filter: drop-shadow(0 0 3px #dc2626) brightness(1.25); }
+  72%  { filter: drop-shadow(0 0 9px #ef4444) brightness(1.65); }
+  100% { filter: none; }
+}
+.snake-active {
+  animation: snake-bite 0.72s ease-in-out;
+}
+
+@keyframes ladder-glow {
+  0%   { filter: none; }
+  22%  { filter: drop-shadow(0 0 5px #fbbf24) brightness(1.4); }
+  55%  { filter: drop-shadow(0 0 10px #f59e0b) brightness(1.65); }
+  80%  { filter: drop-shadow(0 0 5px #fbbf24) brightness(1.4); }
+  100% { filter: none; }
+}
+.ladder-active {
+  animation: ladder-glow 0.72s ease-in-out;
 }
 
 /* ─── Respect user's reduce-motion preference everywhere ─────────────────── */

@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
+import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
@@ -63,6 +64,8 @@ interface YouTubePlayer {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume: (volume: number) => void;
   getCurrentTime: () => number;
+  getDuration: () => number;
+  getPlayerState: () => number;
   loadVideoById: (options: PlayerVideoOptions) => void;
   cueVideoById: (options: PlayerVideoOptions) => void;
   destroy: () => void;
@@ -115,6 +118,15 @@ function safePlayerTime(player: YouTubePlayer | null, fallback: number) {
     return player?.getCurrentTime() ?? fallback;
   } catch {
     return fallback;
+  }
+}
+
+// YouTube player states: -1=unstarted, 0=ended, 1=playing, 2=paused, 3=buffering, 5=cued
+function safeGetPlayerState(player: YouTubePlayer | null): number {
+  try {
+    return player?.getPlayerState() ?? -1;
+  } catch {
+    return -1;
   }
 }
 
@@ -248,9 +260,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [gameMode, setGameMode] = useState(false);
   const [gameJoined, setGameJoined] = useState(false);
   const [gameBannerDismissed, setGameBannerDismissed] = useState(false);
+  const [snakeLadderMode, setSnakeLadderMode] = useState(false);
+  const [snakeLadderJoined, setSnakeLadderJoined] = useState(false);
+  const [slBannerDismissed, setSlBannerDismissed] = useState(false);
   const gameStartNotifiedRef = useRef(false);
+  const slStartNotifiedRef = useRef(false);
   const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
   const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: gameJoined });
+  const sl = useSnakeLadderGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: snakeLadderJoined });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -264,6 +281,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   });
   const localVolumeRef = useRef(localVolume);
   localVolumeRef.current = localVolume;
+  const [playerCurrentTime, setPlayerCurrentTime] = useState(0);
+  const [playerDuration, setPlayerDuration] = useState(0);
   const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -422,6 +441,33 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     if (game.gameInvite) setGameBannerDismissed(false);
   }, [game.gameInvite]);
+
+  useEffect(() => {
+    if (!sl.gameStarted) {
+      slStartNotifiedRef.current = false;
+      setSlBannerDismissed(false);
+      return;
+    }
+    if (slStartNotifiedRef.current || snakeLadderJoined) return;
+    slStartNotifiedRef.current = true;
+    setSlBannerDismissed(false);
+    setLocalNotices((prev) => [
+      ...prev,
+      {
+        id: `local-notice-sl-start-${Date.now()}`,
+        authorName: "Room",
+        authorEmail: null,
+        text: "A Snake & Ladder game has started! Tap \"Join game\" to play.",
+        createdAt: new Date().toISOString(),
+        reactions: [] as [],
+        deliveryStatus: "sending" as const,
+      },
+    ]);
+  }, [sl.gameStarted, snakeLadderJoined]);
+
+  useEffect(() => {
+    if (sl.gameInvite) setSlBannerDismissed(false);
+  }, [sl.gameInvite]);
 
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
@@ -981,14 +1027,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
       } else {
         const currentSeconds = safePlayerTime(player, startSeconds);
+        const currentState = safeGetPlayerState(player);
+        // 1=playing, 2=paused, 3=buffering
+        const isAlreadyPlaying = currentState === 1 || currentState === 3;
 
-        if (Math.abs(currentSeconds - startSeconds) > 3.5) {
+        // Only re-seek on significant drift AND the player isn't mid-buffer
+        // (re-seeking while buffering causes an infinite rebuffer loop)
+        if (currentState !== 3 && Math.abs(currentSeconds - startSeconds) > 3.5) {
           player.seekTo(startSeconds, true);
         }
 
-        if (nextRoom.isPlaying) {
+        // Only issue play/pause commands when the state actually needs to change.
+        // Calling playVideo() on an already-playing player causes a brief re-buffer.
+        if (nextRoom.isPlaying && !isAlreadyPlaying) {
           player.playVideo();
-        } else {
+        } else if (!nextRoom.isPlaying && isAlreadyPlaying) {
           player.pauseVideo();
         }
       }
@@ -1007,6 +1060,33 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     (nextIsPlaying: boolean) => {
       const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
       void patchRoom({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
+    },
+    [patchRoom]
+  );
+
+  // Poll playback position every second while playing so the progress bar stays current.
+  useEffect(() => {
+    const tick = () => {
+      try {
+        const t = playerRef.current?.getCurrentTime();
+        const d = playerRef.current?.getDuration?.();
+        if (typeof t === "number" && isFinite(t)) setPlayerCurrentTime(t);
+        if (typeof d === "number" && isFinite(d) && d > 0) setPlayerDuration(d);
+      } catch { /* player may not be ready */ }
+    };
+    if (!room.isPlaying) return;
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [room.isPlaying]);
+
+  const handleSeekTo = useCallback(
+    (positionSeconds: number) => {
+      try {
+        playerRef.current?.seekTo(positionSeconds, true);
+      } catch { /* best-effort */ }
+      setPlayerCurrentTime(positionSeconds);
+      void patchRoom({ positionSeconds }, "seek");
     },
     [patchRoom]
   );
@@ -2103,7 +2183,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onGameClick={() => {
             setGameJoined(true);
             setGameMode((g) => !g);
+            if (!gameMode) setSnakeLadderMode(false);
             game.dismissInvite();
+          }}
+          onSnakeLadderClick={() => {
+            setSnakeLadderJoined(true);
+            setSnakeLadderMode((m) => !m);
+            if (!snakeLadderMode) setGameMode(false);
+            sl.dismissInvite();
           }}
         />
 
@@ -2139,6 +2226,42 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50 animate-slide-down">
             {error}
+          </div>
+        ) : null}
+
+        {(sl.gameInvite || (sl.gameStarted && !slBannerDismissed)) && !snakeLadderMode ? (
+          <div className={cn("flex flex-col gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold shadow-lg sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
+            <span>
+              {sl.gameInvite
+                ? `${sl.gameInvite.requestedByName} wants to play Snake & Ladder.`
+                : snakeLadderJoined
+                  ? "Snake & Ladder is still running in the background."
+                  : "A Snake & Ladder game is in progress!"}
+            </span>
+            <div className="flex gap-2">
+              <button
+                className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold transition active:scale-95", theme.button)}
+                type="button"
+                onClick={() => {
+                  setSnakeLadderJoined(true);
+                  setSnakeLadderMode(true);
+                  setGameMode(false);
+                  sl.dismissInvite();
+                  setSlBannerDismissed(false);
+                }}
+              >
+                {sl.gameInvite ? "Join game" : snakeLadderJoined ? "Resume game" : "Join game"}
+              </button>
+              {(sl.gameInvite || (!snakeLadderJoined && sl.gameStarted)) ? (
+                <button
+                  className={cn("rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
+                  type="button"
+                  onClick={() => { sl.dismissInvite(); setSlBannerDismissed(true); }}
+                >
+                  Not now
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -2242,10 +2365,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onClearActiveMedia={() => setActiveMediaItem(null)}
             onlineUsers={effectiveOnlineUsers}
             canControl={isOwner}
+            currentTime={playerCurrentTime}
+            duration={playerDuration}
             onPlayPause={() => handleSetPlaying(!room.isPlaying)}
             onSkipNext={() => playNextPlaylistTrack(roomRef.current)}
             onSkipPrev={() => playPrevPlaylistTrack(roomRef.current)}
             onLoadAndPlay={handleLoadAndPlay}
+            onSeekTo={handleSeekTo}
             youtubeSearchResults={youtubeSearchResults}
             youtubeSearchOpen={youtubeSearchOpen}
             youtubeSearchLoading={youtubeSearchLoading}
@@ -2255,6 +2381,25 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               setYoutubeSearchOpen(false);
             }}
             gameMode={gameMode}
+            snakeLadderMode={snakeLadderMode}
+            snakeLadderGameProps={{
+              theme,
+              connected: sl.connected,
+              players: sl.players,
+              gameStarted: sl.gameStarted,
+              gameEnded: sl.gameEnded,
+              winner: sl.winner,
+              currentTurnIndex: sl.currentTurnIndex,
+              mySocketId: sl.mySocketId,
+              lastRoll: sl.lastRoll,
+              waitingForPlayers: sl.waitingForPlayers,
+              gameInvite: sl.gameInvite,
+              onRollDice: sl.rollDice,
+              onRequestStart: (d) => sl.requestStart(d),
+              onStopGame: sl.stopGame,
+              onPlayAgain: sl.playAgain,
+              onExit: () => setSnakeLadderMode(false),
+            }}
             drawingGameProps={{
               theme,
               connected: game.connected,

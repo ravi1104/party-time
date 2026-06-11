@@ -642,7 +642,7 @@ export function ChatPanel({
       >
         {hasMoreMessages ? (
           loadingOlderMessages ? (
-            <div className="flex justify-center py-1">
+            <div className="flex justify-center py-1" style={{ fontSize: "0.6em" }}>
               <CapybaraLoader />
             </div>
           ) : (

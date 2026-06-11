@@ -19,6 +19,27 @@ const SL_SNAKES_LADDERS = {
   8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
   83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
 };
+const DIFFICULTY_SL_MAPS = {
+  easy: {
+    // 13 ladders + 7 snakes
+    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
+    57: 76, 61: 78, 73: 86, 81: 98, 88: 91,
+    8: 4, 18: 1, 26: 10, 54: 36, 60: 23, 75: 28, 90: 48,
+  },
+  medium: {
+    // 13 ladders + 14 snakes (original)
+    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
+    57: 76, 61: 78, 73: 86, 81: 98, 88: 91,
+    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
+    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
+  },
+  hard: {
+    // 5 ladders + 14 snakes
+    3: 20, 17: 74, 22: 37, 38: 59, 81: 98,
+    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
+    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
+  },
+};
 const SL_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"];
 
 function getSLRoom(roomId) {
@@ -30,6 +51,7 @@ function getSLRoom(roomId) {
       winner: null,
       pendingStart: null,
       stopTimeout: null,
+      snakesLadders: SL_SNAKES_LADDERS,
     });
   }
   return slRooms.get(roomId);
@@ -54,6 +76,7 @@ function getRoom(roomId) {
       totalRounds: 10,
       currentDrawerId: null,
       pendingStart: null,
+      turnId: 0,
     });
   }
   return gameRooms.get(roomId);
@@ -233,6 +256,8 @@ app.prepare().then(() => {
       const room = gameRooms.get(joinedRoom);
       if (!room) return;
 
+      const wasDrawer = room.gameRunning && room.currentDrawerId === socket.id;
+
       const idx = room.players.findIndex((p) => p.id === socket.id);
       if (idx > -1) room.players.splice(idx, 1);
       gameNsp.to(joinedRoom).emit("updated-players", room.players);
@@ -251,6 +276,16 @@ app.prepare().then(() => {
           if (r && r.players.length < 2 && r.gameRunning) stopGame(joinedRoom);
           if (r) r.stopTimeout = null;
         }, 1500);
+      } else if (wasDrawer) {
+        // Drawer left — clear the turn timer, notify clients, then start the next turn.
+        // drawerIndex still points to the removed slot; after splice the player at that
+        // index is already the next player, so startTurn uses it directly.
+        if (room.turnTimeout) { clearTimeout(room.turnTimeout); room.turnTimeout = null; }
+        room.playerGuessedRightWord = [];
+        room.currentDrawerId = null;
+        room.turnId = (room.turnId ?? 0) + 1; // invalidate any queued timer callback
+        gameNsp.to(joinedRoom).emit("end-turn", { id: socket.id, name: "?", points: 0 });
+        startTurn(joinedRoom);
       }
     });
   });
@@ -299,6 +334,7 @@ app.prepare().then(() => {
     if (room.drawerIndex >= room.players.length) room.drawerIndex = 0;
     room.word = null;
     room.playerGuessedRightWord = [];
+    room.turnId = (room.turnId ?? 0) + 1;
     room.currentDrawerId = room.players[room.drawerIndex]?.id ?? null;
     gameNsp.to(roomId).emit("start-turn", room.players[room.drawerIndex]);
   }
@@ -310,7 +346,11 @@ app.prepare().then(() => {
     if (!drawer) return;
     gameNsp.to(roomId).emit("start-draw", drawer);
     if (room.turnTimeout) clearTimeout(room.turnTimeout);
-    room.turnTimeout = setTimeout(() => endTurn(roomId), room.turnDuration * 1000);
+    const turnId = room.turnId;
+    room.turnTimeout = setTimeout(() => {
+      const r = gameRooms.get(roomId);
+      if (r && r.turnId === turnId) endTurn(roomId);
+    }, room.turnDuration * 1000);
   }
 
   function endTurn(roomId) {
@@ -382,9 +422,12 @@ app.prepare().then(() => {
       }
     });
 
-    socket.on("request-start", ({ roomId }) => {
+    socket.on("request-start", ({ roomId, difficulty }) => {
       const room = slRooms.get(roomId);
       if (!room || room.gameRunning) return;
+      if (difficulty && DIFFICULTY_SL_MAPS[difficulty]) {
+        room.snakesLadders = DIFFICULTY_SL_MAPS[difficulty];
+      }
       if (room.players.length < 2) {
         const requester = room.players.find((p) => p.id === socket.id);
         room.pendingStart = { requestedBy: socket.id, requestedByName: requester?.name ?? "Someone" };
@@ -424,8 +467,8 @@ app.prepare().then(() => {
       if (toPos > 100) {
         toPos = fromPos;
         event = "bounce";
-      } else if (SL_SNAKES_LADDERS[toPos] !== undefined) {
-        const dest = SL_SNAKES_LADDERS[toPos];
+      } else if ((room.snakesLadders ?? SL_SNAKES_LADDERS)[toPos] !== undefined) {
+        const dest = (room.snakesLadders ?? SL_SNAKES_LADDERS)[toPos];
         event = dest > toPos ? "ladder" : "snake";
         toPos = dest;
       }
