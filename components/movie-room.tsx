@@ -330,6 +330,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const temporaryItemsRevisionRef = useRef(initialRoom.temporaryItemsRevision);
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOnlineCountRef = useRef<number | null>(null);
+  const botRefillFiredRef = useRef(false);
   const [shuffleThemeIdx, setShuffleThemeIdx] = useState(0);
   const [shuffleColorIdx, setShuffleColorIdx] = useState<number | null>(null);
 
@@ -1466,6 +1467,34 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     };
   }, [applyRoomToPlayer, handlePlayerStateChange, room.youtubeVideoId]);
 
+  // Auto-refill Bot Mix when only 2 songs are left
+  useEffect(() => {
+    const BOT_PLAYLIST_ID = "partybot-mix";
+    if (room.activePlaylistId !== BOT_PLAYLIST_ID || room.activeTrackIndex === null) {
+      botRefillFiredRef.current = false;
+      return;
+    }
+    const botPlaylist = room.playlists.find((p) => p.id === BOT_PLAYLIST_ID);
+    if (!botPlaylist) return;
+
+    const remaining = botPlaylist.tracks.length - (room.activeTrackIndex + 1);
+
+    // Reset guard once the playlist grew (refill succeeded)
+    if (remaining > 3) { botRefillFiredRef.current = false; return; }
+    if (remaining > 2 || botRefillFiredRef.current) return;
+
+    const savedQuery = (() => { try { return localStorage.getItem("party-time:bot-query"); } catch { return null; } })();
+    if (!savedQuery) return;
+
+    botRefillFiredRef.current = true;
+    fetch(`/api/rooms/${encodeURIComponent(roomId)}/bot`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `@bot add ${savedQuery}` }),
+    }).catch(() => { botRefillFiredRef.current = false; });
+  }, [room.activePlaylistId, room.activeTrackIndex, room.playlists, roomId]);
+
+
   useEffect(() => {
     if (playerRef.current && room.youtubeVideoId) {
       applyRoomToPlayer(roomRef.current);
@@ -1928,6 +1957,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
         // If the message mentions @bot, fire the bot in the background (no await — response arrives via SSE)
         if (/^@bot\b/i.test(text)) {
+          // Save the search query so the auto-refill knows what to add when the playlist runs low
+          const playCmd = /^@bot\s+(?:play|queue|start|put\s+on|load)\s+(.+)/i.exec(text);
+          if (playCmd) {
+            try { localStorage.setItem("party-time:bot-query", playCmd[1].trim()); } catch {}
+            botRefillFiredRef.current = false; // new session — reset refill guard
+          }
           fetch(`/api/rooms/${encodeURIComponent(roomId)}/bot`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

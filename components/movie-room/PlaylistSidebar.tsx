@@ -156,7 +156,7 @@ export function PlaylistSidebar({
         <div className="grid flex-1 grid-cols-2 gap-1.5">
           <button
             className={cn(
-              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
+              "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
               activeTab === "playlists" ? theme.button : theme.softButton
             )}
             type="button"
@@ -169,7 +169,7 @@ export function PlaylistSidebar({
           </button>
           <button
             className={cn(
-              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
+              "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-bold transition [&>svg]:h-3.5 [&>svg]:w-3.5",
               activeTab === "history" ? theme.button : theme.softButton
             )}
             type="button"
@@ -182,12 +182,12 @@ export function PlaylistSidebar({
           </button>
         </div>
         <button
-          className={cn(compactIconButtonClass, "max-lg:hidden")}
+          className={cn(compactIconButtonClass, "h-9! w-9! [&>svg]:h-4! [&>svg]:w-4! max-lg:hidden")}
           onClick={onToggleCollapse}
           title="Collapse playlist"
           type="button"
         >
-          <ChevronLeft size={14} />
+          <ChevronLeft size={16} />
         </button>
       </div>
 

@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { auth } from "@/auth";
 import {
   addRoomMessage,
@@ -13,23 +12,63 @@ import { searchYouTube } from "@/lib/youtube-search";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SYSTEM_PROMPT = `You are PartyBot, a music DJ assistant in a Party Time room.
-Classify the user message into one of two intents:
-- "play": user wants to play / queue / start music (e.g. "play hindi songs", "put on party tracks", "queue some lo-fi")
-- "chat": anything else — questions, recommendations as text, small talk
+const BOT_PLAYLIST_ID = "partybot-mix";
+const SONGS_PER_REQUEST = 10;
 
-Respond ONLY with valid JSON:
-{"intent":"play","query":"<youtube search query>","reply":"<short fun confirmation, 1-2 sentences>"}
-or
-{"intent":"chat","query":"","reply":"<helpful reply, 2-3 sentences max>"}
+const TIPS = [
+  "▶ @bot play hindi party songs\n➕ @bot add more punjabi songs\n🎵 @bot what's playing",
+  "Try: @bot play lo-fi beats\nOr: @bot add old bollywood classics",
+  "💡 @bot play <genre> — starts a fresh mix\n💡 @bot add <genre> — adds to current mix",
+  "Commands: play, add, what's playing\nExample: @bot play 90s bollywood",
+];
 
-Never add markdown fences. Never make up song details you are unsure about.`;
+// Append a usage tip ~30% of the time (random 1-3 out of 10)
+function maybeAppendTip(reply: string): string {
+  if (Math.floor(Math.random() * 10) >= 3) return reply;
+  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
+  return `${reply}\n\n${tip}`;
+}
 
-type BotJSON = { intent: "play" | "chat"; query: string; reply: string };
+// Words stripped from the front of the message after @bot
+const COMMAND_PREFIX_RE = /^(?:play|queue|put\s+on|start|load|add(?:\s+more)?|more)\s+/i;
+
+// Words that add zero value to a YouTube search query — removed from anywhere
+const FILLER = new Set([
+  "please", "can", "you", "will", "i", "we", "me", "us", "my", "our",
+  "some", "few", "a", "an", "the", "just", "only", "really", "very",
+  "from", "for", "of", "and", "also", "to", "or", "in", "on",
+  "want", "let", "get", "give", "more", "any", "now",
+]);
+
+function extractQuery(raw: string): { query: string; append: boolean } {
+  // strip @bot prefix
+  let s = raw.replace(/^@bot\s*/i, "").trim();
+
+  // detect "add" intent → append to existing playlist
+  const append = /^add\b/i.test(s);
+
+  // remove command verb(s) from the front
+  s = s.replace(COMMAND_PREFIX_RE, "").trim();
+
+  // split → deduplicate → remove fillers → rejoin
+  const seen = new Set<string>();
+  const words = s
+    .split(/\s+/)
+    .filter((w) => {
+      const lower = w.toLowerCase();
+      if (!lower || seen.has(lower)) return false;
+      if (FILLER.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    });
+
+  return { query: words.join(" "), append };
+}
+
+// "what's playing" variants
+const NOW_RE = /^@bot\s+(?:what(?:'s|\s+is)\s+(?:playing|on)|now\s+playing|current(?:\s+song)?)/i;
 
 type BotRouteContext = { params: Promise<{ id: string }> };
-
-const BOT_PLAYLIST_ID = "partybot-mix";
 
 export async function POST(request: Request, context: BotRouteContext) {
   const session = await auth();
@@ -46,72 +85,90 @@ export async function POST(request: Request, context: BotRouteContext) {
   const userText = (body.text ?? "").trim();
   if (!userText) return NextResponse.json({ error: "No message." }, { status: 400 });
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL ?? "gemini-2.5-flash-lite";
-  if (!apiKey) return NextResponse.json({ error: "Bot not configured." }, { status: 503 });
-
   try {
     const room = await getRoomDetails(roomId);
-    const nowPlaying = room.youtubeHistory[0]?.title ?? null;
-    const context2 = nowPlaying ? ` Currently playing: "${nowPlaying}".` : "";
+    let reply = "";
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      systemInstruction: SYSTEM_PROMPT + context2,
-    });
+    // ── what's playing ──────────────────────────────────────────────────────
+    if (NOW_RE.test(userText)) {
+      const title = room.youtubeHistory[0]?.title;
+      reply = title ? `Now playing: ${title}` : "Nothing is playing right now.";
 
-    const result = await model.generateContent(userText);
-    const raw = result.response.text().trim().replace(/^```(?:json)?|```$/g, "").trim();
+    // ── play / add ──────────────────────────────────────────────────────────
+    } else {
+      const { query, append } = extractQuery(userText);
 
-    let parsed: BotJSON;
-    try {
-      parsed = JSON.parse(raw) as BotJSON;
-    } catch {
-      // Fallback: treat as a plain chat reply
-      parsed = { intent: "chat", query: "", reply: raw || "Sorry, I couldn't understand that." };
-    }
-
-    if (parsed.intent === "play" && parsed.query) {
-      // Search YouTube for songs
-      const tracks = await searchYouTube(parsed.query, 8);
-
-      if (tracks.length === 0) {
-        parsed = { ...parsed, reply: `Couldn't find songs for "${parsed.query}" on YouTube right now. Try a different search?` };
+      if (!query) {
+        reply = [
+          "Here's how to use me:",
+          "",
+          "▶ @bot play hindi party songs",
+          "▶ @bot play lo-fi beats",
+          "▶ @bot play arijit singh sad songs",
+          "▶ @bot play 90s bollywood",
+          "▶ @bot play english pop new",
+          "",
+          "➕ @bot add more punjabi songs  (adds to current playlist)",
+          "➕ @bot add old hindi classics",
+          "",
+          "🎵 @bot what's playing",
+        ].join("\n");
       } else {
-        // Build/replace the PartyBot Mix playlist
-        const playlistTracks = tracks.map((t) => ({
-          id: t.videoId,
-          title: t.title,
-          url: t.url,
-          videoId: t.videoId,
-          addedAt: new Date().toISOString(),
-        }));
+        const results = await searchYouTube(query, SONGS_PER_REQUEST);
 
-        const existingPlaylists = room.playlists.filter((p) => p.id !== BOT_PLAYLIST_ID);
-        const botPlaylist = { id: BOT_PLAYLIST_ID, name: "PartyBot Mix", tracks: playlistTracks };
-        const updatedPlaylists = [botPlaylist, ...existingPlaylists];
+        if (results.length === 0) {
+          reply = `No results found for "${query}". Try a different search.`;
+        } else {
+          const existing = room.playlists.find((p) => p.id === BOT_PLAYLIST_ID);
+          const existingIds = new Set(existing?.tracks.map((t) => t.videoId) ?? []);
 
-        const firstTrack = playlistTracks[0];
-        await updateRoomDetails(
-          roomId,
-          {
-            playlists: updatedPlaylists,
-            activePlaylistId: BOT_PLAYLIST_ID,
-            activeTrackIndex: 0,
-            youtubeUrl: firstTrack.url,
-            isPlaying: true,
-            positionSeconds: 0,
-          },
-          { name: "PartyBot", email: null },
-          "playlist-play"
-        );
+          // filter out songs already in the playlist when appending
+          const fresh = append
+            ? results.filter((t) => !existingIds.has(t.videoId))
+            : results;
+
+          if (append && fresh.length === 0) {
+            reply = `All results for "${query}" are already in the playlist.`;
+          } else {
+            const newTracks = fresh.map((t) => ({
+              id: t.videoId,
+              title: t.title.slice(0, 80),
+              url: t.url,
+              videoId: t.videoId,
+              addedAt: new Date().toISOString(),
+            }));
+
+            const mergedTracks = append && existing
+              ? [...existing.tracks, ...newTracks]
+              : newTracks;
+
+            const botPlaylist = { id: BOT_PLAYLIST_ID, name: "Bot Mix", tracks: mergedTracks };
+            const updatedPlaylists = [botPlaylist, ...room.playlists.filter((p) => p.id !== BOT_PLAYLIST_ID)];
+
+            const patch = append && existing
+              ? { playlists: updatedPlaylists }                       // keep current song playing
+              : {
+                  playlists: updatedPlaylists,
+                  activePlaylistId: BOT_PLAYLIST_ID,
+                  activeTrackIndex: 0,
+                  youtubeUrl: newTracks[0].url,
+                  isPlaying: true,
+                  positionSeconds: 0,
+                };
+
+            await updateRoomDetails(roomId, patch, { name: "PartyBot", email: null }, "playlist-play");
+
+            reply = append
+              ? `Added ${fresh.length} songs for "${query}" to Bot Mix (${mergedTracks.length} total).`
+              : `Playing ${fresh.length} results for "${query}".`;
+          }
+        }
       }
     }
 
     const finalRoom = await addRoomMessage(
       roomId,
-      { text: parsed.reply },
+      { text: maybeAppendTip(reply) },
       { name: "PartyBot", email: null }
     );
 

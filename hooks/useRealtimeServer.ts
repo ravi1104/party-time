@@ -95,7 +95,7 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
               if (data.users) setOnlineUsers(data.users);
               break;
             case "typing":
-              if (data.typing !== undefined) setTypingUsers(data.typing);
+              if (data.users !== undefined) setTypingUsers(data.users as TypingUser[]);
               break;
           }
         } catch { /* skip */ }
