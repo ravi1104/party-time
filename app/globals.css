@@ -3068,6 +3068,19 @@ h3 {
   animation: ladder-glow 0.72s ease-in-out;
 }
 
+/* ─── EQ vertical slider ──────────────────────────────────────────────────── */
+input.eq-slider {
+  -webkit-appearance: slider-vertical;
+  appearance: auto;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 8px;
+  height: 80px;
+  cursor: ns-resize;
+  background: transparent;
+  padding: 0;
+}
+
 /* ─── Respect user's reduce-motion preference everywhere ─────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,

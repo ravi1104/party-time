@@ -6,11 +6,12 @@ import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Plus, Save, Settings, Upload, X } from "lucide-react";
+import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Plus, Save, Settings, SlidersHorizontal, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import brandLogo from "@/app/brand.png";
 import { buttonColors, cn, getSwatchColor, type MovieRoomTheme, roomThemes } from "./theme";
+import { EqualizerPanel } from "./EqualizerPanel";
 
 interface RoomHeaderProps {
   room: RoomDetails;
@@ -268,6 +269,10 @@ export function RoomHeader({
   const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const [settingsPos, setSettingsPos] = useState({ top: 0, right: 0 });
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [eqOpen, setEqOpen] = useState(false);
+  const [eqPos, setEqPos] = useState({ top: 0, right: 0 });
+  const eqButtonRef = useRef<HTMLButtonElement | null>(null);
+  const accentColor = getSwatchColor(theme.swatch);
 
   async function handleSignOut() {
     setSignOutPending(true);
@@ -372,6 +377,22 @@ export function RoomHeader({
               <Dices size={16} />
             </button>
             <button
+              ref={eqButtonRef}
+              className={cn(iconButtonClass, eqOpen && "ring-2 ring-current ring-offset-1 ring-offset-transparent")}
+              title="Equalizer"
+              type="button"
+              aria-expanded={eqOpen}
+              onClick={() => {
+                if (!eqOpen && eqButtonRef.current) {
+                  const r = eqButtonRef.current.getBoundingClientRect();
+                  setEqPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+                }
+                setEqOpen((o) => !o);
+              }}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+            <button
               ref={settingsButtonRef}
               className={iconButtonClass}
               title="Room settings"
@@ -443,6 +464,19 @@ export function RoomHeader({
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
+                // Center the panel horizontally on mobile
+                setEqPos({ top: 64, right: Math.max(8, (window.innerWidth - 300) / 2) });
+                setEqOpen(true);
+              }}
+            >
+              <SlidersHorizontal size={15} />
+              <span className="truncate">Equalizer</span>
+            </button>
+            <button
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
                 onSettingsOpenChange(!settingsOpen);
               }}
             >
@@ -475,6 +509,21 @@ export function RoomHeader({
             className="hidden sm:block"
           >
             {settingsForm}
+          </DropdownMenu>
+
+          <DropdownMenu
+            open={eqOpen}
+            onClose={() => setEqOpen(false)}
+            position={eqPos}
+            unstyled
+          >
+            <div style={{ width: "min(96vw, 300px)" }}>
+              <EqualizerPanel
+                accentColor={accentColor}
+                theme={theme}
+                onClose={() => setEqOpen(false)}
+              />
+            </div>
           </DropdownMenu>
         </div>
       </header>
