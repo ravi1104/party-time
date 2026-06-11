@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { Moon, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
 import VolumeSlider from "./VolumeSlider";
-import { MusicEqualizer } from "./MusicEqualizer";
 import { MusicProgressBar } from "./MusicProgressBar";
 
 interface MusicPlayerCardProps {
@@ -157,11 +156,6 @@ export function MusicPlayerCard({
                 {displaySub}
               </p>
             </div>
-            <MusicEqualizer
-              isPlaying={isPlaying && hasMedia}
-              accentColor={accent}
-              className="shrink-0"
-            />
           </div>
 
           {/* Vinyl disk — smooth RAF rotation */}
