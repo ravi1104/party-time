@@ -250,9 +250,9 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
             type="button"
             onClick={() => applyPreset(name)}
             className={cn(
-              "rounded-full border px-2 py-0.5 text-[10px] font-semibold transition",
+              "rounded-full border px-2 py-0.5 text-[10px] font-semibold text-white transition",
               activePreset === name
-                ? "border-transparent text-black"
+                ? "border-transparent"
                 : "border-white/15 opacity-55 hover:opacity-90"
             )}
             style={activePreset === name ? { background: accentColor } : undefined}
