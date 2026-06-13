@@ -33,11 +33,23 @@ const gameRooms = new Map();
 /** Socket.IO snake-ladder game room state */
 const slRooms = new Map();
 
-const SL_SNAKES_LADDERS = {
-  3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
-  57: 76, 61: 78, 73: 86, 81: 98, 88: 91, // ladders
-  8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
-  83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63, // snakes
+const SL_BOARDS = {
+  easy: {
+    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
+    57: 76, 61: 78, 73: 86, 81: 98, 88: 91, // ladders
+    8: 4, 18: 1, 26: 10, 54: 36, 60: 23, 75: 28, 90: 48, // snakes
+  },
+  medium: {
+    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
+    57: 76, 61: 78, 73: 86, 81: 98, 88: 91, // ladders
+    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
+    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63, // snakes
+  },
+  hard: {
+    3: 20, 17: 74, 22: 37, 38: 59, 81: 98, // ladders
+    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
+    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63, // snakes
+  },
 };
 const SL_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"];
 
@@ -51,6 +63,8 @@ function getSLRoom(roomId) {
       pendingStart: null,
       stopTimeout: null,
       botTurnTimeout: null,
+      difficulty: "medium",
+      arena: "classic",
     });
   }
   return slRooms.get(roomId);
@@ -58,6 +72,20 @@ function getSLRoom(roomId) {
 
 function getCurrentDrawer(room) {
   return room.players.find((p) => p.id === room.currentDrawerId) ?? room.players[room.drawerIndex] ?? null;
+}
+
+function lookupBoardCell(board, pos) {
+  if (!board) return null;
+  if (board.snakes !== undefined || board.ladders !== undefined) {
+    if (board.snakes?.[pos] !== undefined) return { dest: board.snakes[pos], type: "snake" };
+    if (board.ladders?.[pos] !== undefined) return { dest: board.ladders[pos], type: "ladder" };
+    return null;
+  }
+  if (board[pos] !== undefined) {
+    const dest = board[pos];
+    return { dest, type: dest > pos ? "ladder" : "snake" };
+  }
+  return null;
 }
 
 let startTime = Date.now();
@@ -573,7 +601,7 @@ slNsp.on("connection", (socket) => {
     }
     slNsp.to(roomId).emit("updated-players", room.players);
     if (room.gameRunning) {
-      socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex });
+      socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex, difficulty: room.difficulty, arena: room.arena, board: room.board });
     } else {
       socket.emit("game-state", { gameStarted: false });
     }
@@ -582,7 +610,7 @@ slNsp.on("connection", (socket) => {
     }
   });
 
-  socket.on("request-start", ({ roomId, withBot = false }) => {
+  socket.on("request-start", ({ roomId, withBot = false, difficulty = "medium", board = null, arena = "classic" }) => {
     const room = slRooms.get(roomId);
     if (!room) {
       socket.emit("start-result", { ok: false, error: "Game room was not found. Reopen Snake & Ladder and try again." });
@@ -608,6 +636,11 @@ slNsp.on("connection", (socket) => {
       room.players.forEach((p, i) => { p.color = SL_COLORS[i]; });
       slNsp.to(roomId).emit("updated-players", room.players);
     }
+
+    room.difficulty = ["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium";
+    room.arena = ["classic", "ice", "forest", "space", "ocean"].includes(arena) ? arena : "classic";
+    room.board = (board && typeof board === "object" && board.snakes && board.ladders)
+      ? board : SL_BOARDS[room.difficulty];
 
     if (room.players.length < 2) {
       const requester = room.players.find((p) => p.id === socket.id);
@@ -641,6 +674,23 @@ slNsp.on("connection", (socket) => {
     const currentPlayer = room.players[room.currentTurnIndex];
     if (!currentPlayer || currentPlayer.id !== socket.id) return;
     rollSLDice(roomId, socket.id);
+  });
+
+  socket.on("shuffle-board", ({ roomId, board, difficulty }) => {
+    const room = slRooms.get(roomId);
+    if (!room || !room.gameRunning) return;
+    if (board && typeof board === "object" && board.snakes && board.ladders) {
+      room.board = board;
+    }
+    if (difficulty && ["easy", "medium", "hard"].includes(difficulty)) {
+      room.difficulty = difficulty;
+    }
+    if (room.botTurnTimeout) { clearTimeout(room.botTurnTimeout); room.botTurnTimeout = null; }
+    room.players.forEach((p) => { p.pos = 1; });
+    room.currentTurnIndex = 0;
+    slNsp.to(roomId).emit("updated-players", room.players);
+    slNsp.to(roomId).emit("board-shuffled", { board: room.board, difficulty: room.difficulty });
+    scheduleSLBotTurn(roomId);
   });
 
   socket.on("disconnect", () => {
@@ -684,7 +734,11 @@ function startSLGame(roomId) {
   room.winner = null;
   room.players.forEach((p) => { p.pos = 1; });
   slNsp.to(roomId).emit("updated-players", room.players);
-  slNsp.to(roomId).emit("game-start", {});
+  slNsp.to(roomId).emit("game-start", {
+    difficulty: room.difficulty ?? "medium",
+    arena: room.arena ?? "classic",
+    board: room.board ?? SL_BOARDS[room.difficulty ?? "medium"],
+  });
   scheduleSLBotTurn(roomId);
 }
 
@@ -718,14 +772,14 @@ function rollSLDice(roomId, playerId) {
   const fromPos = currentPlayer.pos;
   let toPos = fromPos + roll;
   let event = "none";
+  const board = room.board ?? SL_BOARDS[room.difficulty ?? "medium"];
 
   if (toPos > 100) {
     toPos = fromPos;
     event = "bounce";
-  } else if (SL_SNAKES_LADDERS[toPos] !== undefined) {
-    const dest = SL_SNAKES_LADDERS[toPos];
-    event = dest > toPos ? "ladder" : "snake";
-    toPos = dest;
+  } else {
+    const hit = lookupBoardCell(board, toPos);
+    if (hit) { event = hit.type; toPos = hit.dest; }
   }
 
   currentPlayer.pos = toPos;
@@ -760,7 +814,7 @@ function scheduleSLBotTurn(roomId) {
     const latestRoom = slRooms.get(roomId);
     if (latestRoom) latestRoom.botTurnTimeout = null;
     rollSLDice(roomId, "sl-bot");
-  }, 1200);
+  }, 4000);
 }
 
 // ─── Server-side heartbeat — terminates dead connections every 30s ─────────────

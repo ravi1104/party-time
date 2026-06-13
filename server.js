@@ -13,33 +13,34 @@ const gameRooms = new Map();
 
 const slRooms = new Map();
 
-const SL_SNAKES_LADDERS = {
-  3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
-  57: 76, 61: 78, 73: 86, 81: 98, 88: 91,
-  8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
-  83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
-};
-const DIFFICULTY_SL_MAPS = {
+const DIFFICULTY_SL_BOARDS = {
   easy: {
-    // 13 ladders + 7 snakes
-    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
-    57: 76, 61: 78, 73: 86, 81: 98, 88: 91,
-    8: 4, 18: 1, 26: 10, 54: 36, 60: 23, 75: 28, 90: 48,
+    ladders: { 3:20, 6:14, 11:28, 15:34, 17:74, 22:37, 38:59, 49:67, 57:76, 61:78, 73:86, 81:98, 88:91 },
+    snakes:  { 8:4, 18:1, 26:10, 54:36, 60:23, 75:28, 90:48 },
   },
   medium: {
-    // 13 ladders + 14 snakes (original)
-    3: 20, 6: 14, 11: 28, 15: 34, 17: 74, 22: 37, 38: 59, 49: 67,
-    57: 76, 61: 78, 73: 86, 81: 98, 88: 91,
-    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
-    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
+    ladders: { 3:20, 6:14, 11:28, 15:34, 17:74, 22:37, 38:59, 49:67, 57:76, 61:78, 73:86, 81:98, 88:91 },
+    snakes:  { 8:4, 18:1, 26:10, 51:6, 54:36, 56:1, 60:23, 75:28, 83:45, 85:59, 90:48, 92:25, 97:87, 99:63 },
   },
   hard: {
-    // 5 ladders + 14 snakes
-    3: 20, 17: 74, 22: 37, 38: 59, 81: 98,
-    8: 4, 18: 1, 26: 10, 51: 6, 54: 36, 56: 1, 60: 23, 75: 28,
-    83: 45, 85: 59, 90: 48, 92: 25, 97: 87, 99: 63,
+    ladders: { 3:20, 17:74, 22:37, 38:59, 81:98 },
+    snakes:  { 8:4, 18:1, 26:10, 51:6, 54:36, 56:1, 60:23, 75:28, 83:45, 85:59, 90:48, 92:25, 97:87, 99:63 },
   },
 };
+
+function lookupBoardCell(board, pos) {
+  if (!board) return null;
+  if (board.snakes !== undefined || board.ladders !== undefined) {
+    if (board.snakes?.[pos] !== undefined) return { dest: board.snakes[pos], type: "snake" };
+    if (board.ladders?.[pos] !== undefined) return { dest: board.ladders[pos], type: "ladder" };
+    return null;
+  }
+  if (board[pos] !== undefined) {
+    const dest = board[pos];
+    return { dest, type: dest > pos ? "ladder" : "snake" };
+  }
+  return null;
+}
 const SL_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"];
 
 function getSLRoom(roomId) {
@@ -51,9 +52,11 @@ function getSLRoom(roomId) {
       winner: null,
       pendingStart: null,
       stopTimeout: null,
-      snakesLadders: SL_SNAKES_LADDERS,
+      board: null,
+      difficulty: "medium",
       hasBot: false,
       botTurnTimer: null,
+      arena: "classic",
     });
   }
   return slRooms.get(roomId);
@@ -415,7 +418,7 @@ app.prepare().then(() => {
       }
       slNsp.to(roomId).emit("updated-players", room.players);
       if (room.gameRunning) {
-        socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex });
+        socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex, arena: room.arena, difficulty: room.difficulty, board: room.board ?? DIFFICULTY_SL_BOARDS[room.difficulty ?? "medium"] });
       } else {
         socket.emit("game-state", { gameStarted: false });
       }
@@ -424,7 +427,7 @@ app.prepare().then(() => {
       }
     });
 
-    socket.on("request-start", ({ roomId, difficulty, withBot }) => {
+    socket.on("request-start", ({ roomId, difficulty, withBot, arena = "classic", board = null }) => {
       const room = slRooms.get(roomId);
       if (!room) {
         socket.emit("start-result", { ok: false, error: "Game room was not found. Reopen Snake & Ladder and try again." });
@@ -434,9 +437,10 @@ app.prepare().then(() => {
         socket.emit("start-result", { ok: false, error: "A Snake & Ladder game is already running." });
         return;
       }
-      if (difficulty && DIFFICULTY_SL_MAPS[difficulty]) {
-        room.snakesLadders = DIFFICULTY_SL_MAPS[difficulty];
-      }
+      room.difficulty = ["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium";
+      room.arena = ["classic", "ice", "forest", "space", "ocean"].includes(arena) ? arena : "classic";
+      room.board = (board && typeof board === "object" && board.snakes && board.ladders)
+        ? board : DIFFICULTY_SL_BOARDS[room.difficulty];
       const botIndex = room.players.findIndex((p) => p.id === "sl-bot");
       if (withBot && botIndex === -1 && room.players.length < 4) {
         room.players.push({ id: "sl-bot", name: "Bot", avatar: "", pos: 1, color: SL_COLORS[room.players.length] });
@@ -485,7 +489,6 @@ app.prepare().then(() => {
       const currentPlayer = room.players[room.currentTurnIndex];
       if (!currentPlayer || currentPlayer.id !== socket.id) return;
 
-      const slMap = room.snakesLadders ?? SL_SNAKES_LADDERS;
       const roll = Math.floor(Math.random() * 6) + 1;
       const fromPos = currentPlayer.pos;
       let toPos = fromPos + roll;
@@ -494,10 +497,9 @@ app.prepare().then(() => {
       if (toPos > 100) {
         toPos = fromPos;
         event = "bounce";
-      } else if (slMap[toPos] !== undefined) {
-        const dest = slMap[toPos];
-        event = dest > toPos ? "ladder" : "snake";
-        toPos = dest;
+      } else {
+        const hit = lookupBoardCell(room.board ?? DIFFICULTY_SL_BOARDS[room.difficulty ?? "medium"], toPos);
+        if (hit) { event = hit.type; toPos = hit.dest; }
       }
 
       currentPlayer.pos = toPos;
@@ -520,6 +522,25 @@ app.prepare().then(() => {
       // Auto-roll for bot after a delay
       if (room.hasBot && room.players[room.currentTurnIndex]?.id === "sl-bot") {
         if (room.botTurnTimer) clearTimeout(room.botTurnTimer);
+        room.botTurnTimer = setTimeout(() => executeBotRoll(roomId), 2000);
+      }
+    });
+
+    socket.on("shuffle-board", ({ roomId, board, difficulty }) => {
+      const room = slRooms.get(roomId);
+      if (!room || !room.gameRunning) return;
+      if (board && typeof board === "object" && board.snakes && board.ladders) {
+        room.board = board;
+      }
+      if (difficulty && ["easy", "medium", "hard"].includes(difficulty)) {
+        room.difficulty = difficulty;
+      }
+      if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
+      room.players.forEach((p) => { p.pos = 1; });
+      room.currentTurnIndex = 0;
+      slNsp.to(roomId).emit("updated-players", room.players);
+      slNsp.to(roomId).emit("board-shuffled", { board: room.board, difficulty: room.difficulty });
+      if (room.hasBot && room.players[0]?.id === "sl-bot") {
         room.botTurnTimer = setTimeout(() => executeBotRoll(roomId), 2000);
       }
     });
@@ -563,7 +584,6 @@ app.prepare().then(() => {
     if (!currentPlayer || currentPlayer.id !== "sl-bot") return;
     room.botTurnTimer = null;
 
-    const slMap = room.snakesLadders ?? SL_SNAKES_LADDERS;
     const roll = Math.floor(Math.random() * 6) + 1;
     const fromPos = currentPlayer.pos;
     let toPos = fromPos + roll;
@@ -572,10 +592,9 @@ app.prepare().then(() => {
     if (toPos > 100) {
       toPos = fromPos;
       event = "bounce";
-    } else if (slMap[toPos] !== undefined) {
-      const dest = slMap[toPos];
-      event = dest > toPos ? "ladder" : "snake";
-      toPos = dest;
+    } else {
+      const hit = lookupBoardCell(room.board ?? DIFFICULTY_SL_BOARDS[room.difficulty ?? "medium"], toPos);
+      if (hit) { event = hit.type; toPos = hit.dest; }
     }
 
     currentPlayer.pos = toPos;
@@ -604,7 +623,11 @@ app.prepare().then(() => {
     room.winner = null;
     room.players.forEach((p) => { p.pos = 1; });
     slNsp.to(roomId).emit("updated-players", room.players);
-    slNsp.to(roomId).emit("game-start", {});
+    slNsp.to(roomId).emit("game-start", {
+      arena: room.arena ?? "classic",
+      difficulty: room.difficulty ?? "medium",
+      board: room.board ?? DIFFICULTY_SL_BOARDS[room.difficulty ?? "medium"],
+    });
     // If bot goes first, schedule its roll
     if (room.hasBot && room.players[0]?.id === "sl-bot") {
       if (room.botTurnTimer) clearTimeout(room.botTurnTimer);

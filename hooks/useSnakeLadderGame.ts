@@ -26,6 +26,9 @@ export interface SLDiceRoll {
   nextTurnIndex: number;
 }
 
+export type SLArena = "classic" | "ice" | "forest" | "space" | "ocean";
+export interface SLBoard { snakes: Record<number, number>; ladders: Record<number, number>; }
+
 function getSocketOrigin() {
   const configured = process.env.NEXT_PUBLIC_SOCKET_URL?.trim();
   const origin =
@@ -62,6 +65,9 @@ export function useSnakeLadderGame({
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState<SLPlayer[]>([]);
   const [gameStarted, setGameStarted] = useState(false);
+  const [serverDifficulty, setServerDifficulty] = useState<"easy" | "medium" | "hard">("medium");
+  const [serverArena, setServerArena] = useState<SLArena>("classic");
+  const [serverBoard, setServerBoard] = useState<SLBoard | null>(null);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<SLPlayer | null>(null);
   const [currentTurnIndex, setCurrentTurnIndex] = useState(0);
@@ -70,6 +76,7 @@ export function useSnakeLadderGame({
   const [waitingForPlayers, setWaitingForPlayers] = useState(false);
   const [gameInvite, setGameInvite] = useState<SLInvite | null>(null);
   const [startError, setStartError] = useState("");
+  const [boardShuffleKey, setBoardShuffleKey] = useState(0);
 
   // When joined flips to true on an already-connected socket, emit join-room
   useEffect(() => {
@@ -134,8 +141,11 @@ export function useSnakeLadderGame({
       if (gs) setGameStarted(true);
     });
 
-    socket.on("game-start", () => {
+    socket.on("game-start", ({ difficulty: d, arena, board }: { difficulty?: "easy" | "medium" | "hard"; arena?: SLArena; board?: SLBoard }) => {
       pendingBotStartRef.current = false;
+      if (d) setServerDifficulty(d);
+      if (arena) setServerArena(arena);
+      if (board) setServerBoard(board);
       setGameStarted(true);
       setGameEnded(false);
       setWinner(null);
@@ -146,7 +156,10 @@ export function useSnakeLadderGame({
       setCurrentTurnIndex(0);
     });
 
-    socket.on("game-already-started", ({ currentTurnIndex: cti }: { currentTurnIndex: number }) => {
+    socket.on("game-already-started", ({ currentTurnIndex: cti, difficulty: d, arena, board }: { currentTurnIndex: number; difficulty?: "easy" | "medium" | "hard"; arena?: SLArena; board?: SLBoard }) => {
+      if (d) setServerDifficulty(d);
+      if (arena) setServerArena(arena);
+      if (board) setServerBoard(board);
       setGameStarted(true);
       setCurrentTurnIndex(cti);
     });
@@ -193,6 +206,14 @@ export function useSnakeLadderGame({
       setCurrentTurnIndex(data.nextTurnIndex);
     });
 
+    socket.on("board-shuffled", ({ board, difficulty: d }: { board?: SLBoard; difficulty?: "easy" | "medium" | "hard" }) => {
+      if (board) setServerBoard(board);
+      if (d) setServerDifficulty(d);
+      setLastRoll(null);
+      setCurrentTurnIndex(0);
+      setBoardShuffleKey(k => k + 1);
+    });
+
     socket.on("game-end", ({ winner: w, players: finalPlayers }: { winner: SLPlayer; players: SLPlayer[] }) => {
       setGameStarted(false);
       setGameEnded(true);
@@ -211,12 +232,16 @@ export function useSnakeLadderGame({
     socketRef.current?.emit("roll-dice", { roomId });
   }
 
-  function requestStart(difficulty: "easy" | "medium" | "hard" = "medium", withBot = false) {
+  function requestStart(difficulty: "easy" | "medium" | "hard" = "medium", withBot = false, board?: SLBoard, arena: SLArena = "classic") {
     pendingBotStartRef.current = withBot;
     setStartError("");
     setGameInvite(null);
     setWaitingForPlayers(!withBot && players.length < 2);
-    socketRef.current?.emit("request-start", { roomId, difficulty, withBot });
+    socketRef.current?.emit("request-start", { roomId, difficulty, withBot, board: board ?? null, arena });
+  }
+
+  function shuffleBoard(board: SLBoard, difficulty: "easy" | "medium" | "hard") {
+    socketRef.current?.emit("shuffle-board", { roomId, board, difficulty });
   }
 
   function playAgain() {
@@ -247,8 +272,13 @@ export function useSnakeLadderGame({
     waitingForPlayers,
     gameInvite,
     startError,
+    serverDifficulty,
+    serverArena,
+    serverBoard,
+    boardShuffleKey,
     rollDice,
     requestStart,
+    shuffleBoard,
     playAgain,
     stopGame,
     dismissInvite,
