@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -110,9 +110,8 @@ function RoomSettingsForm({
     <form
       id="room-settings-panel"
       className={cn(
-        "animate-slide-down grid gap-3 rounded-xl border p-3 shadow-2xl",
+        "grid gap-3 p-3",
         "w-[min(88vw,380px)]",
-        theme.panelStrong,
         textClass
       )}
       onSubmit={onRoomNameSubmit}
@@ -194,7 +193,7 @@ function RoomSettingsForm({
                 onChange={(e) => onCustomThemeColorChange(buildGradient(e.target.value, customThemeColor2))}
               />
             </label>
-            <span className={cn("text-[10px]", theme.textMuted)}>→</span>
+            <span className={cn("text-[10px]", theme.textMuted)}>â†’</span>
             <label className="relative cursor-pointer" title="End color">
               <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customThemeColor2 }} />
               <input
@@ -268,7 +267,7 @@ function RoomSettingsForm({
                 onChange={(e) => onCustomColorChange(buildGradient(e.target.value, customColor2))}
               />
             </label>
-            <span className={cn("text-[10px]", theme.textMuted)}>→</span>
+            <span className={cn("text-[10px]", theme.textMuted)}>â†’</span>
             <label className="relative cursor-pointer" title="End color">
               <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customColor2 }} />
               <input
@@ -530,11 +529,14 @@ export function RoomHeader({
           </div>
 
           <DropdownMenu
+            id="modal-mobile-menu"
             open={mobileMenuOpen}
             onClose={() => setMobileMenuOpen(false)}
             position={mobileMenuPos}
-            panelClass={theme.panelStrong}
-            className="w-48 sm:hidden p-1 text-white"
+            panelClass={theme.modalTranslucent}
+            className="w-48 p-1 sm:hidden"
+            label="Menu"
+            labelClass={theme.textMuted}
           >
             <button
               className={cn("flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50")}
@@ -610,25 +612,31 @@ export function RoomHeader({
           </DropdownMenu>
 
           <DropdownMenu
+            id="modal-room-settings"
             open={settingsOpen}
             onClose={() => onSettingsOpenChange(false)}
             position={settingsPos}
-            unstyled
+            panelClass={theme.modalTranslucent}
+            label="Room settings"
+            labelClass={theme.textMuted}
+            showCloseButton
           >
             {settingsForm}
           </DropdownMenu>
 
           <DropdownMenu
+            id="modal-equalizer"
             open={eqOpen}
             onClose={() => setEqOpen(false)}
             position={eqPos}
-            unstyled
+            panelClass={theme.modalTranslucent}
+            label="Equalizer"
+            labelClass={theme.textMuted}
+            showCloseButton
           >
             <div style={{ width: "min(96vw, 300px)" }}>
               <EqualizerPanel
                 accentColor={accentColor}
-                theme={theme}
-                onClose={() => setEqOpen(false)}
               />
             </div>
           </DropdownMenu>

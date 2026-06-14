@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import type { FormEvent } from "react";
 import { useState } from "react";
@@ -95,6 +95,7 @@ export function PlaylistSidebar({
   };
   const accentColor = swatchColorMap[theme.swatch] ?? "#67e8f9";
   const isLightTheme = theme.page.includes("text-slate-950");
+  const addBtnTextColor = theme.button.includes("text-white") ? "text-white" : "text-slate-950";
 
   if (collapsed) {
     return (
@@ -115,18 +116,22 @@ export function PlaylistSidebar({
   return (
     <aside id="playlist-sidebar" className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full animate-slide-right", panelClass)}>
       <DropdownMenu
+        id="modal-delete-confirm"
         open={!!pendingDelete}
         onClose={() => setPendingDelete(null)}
         position={pendingDelete?.pos ?? { top: 0, right: 0 }}
-        panelClass={theme.panelStrong}
+        panelClass={theme.modalTranslucent}
         className="w-56"
+        label="Confirm"
+        labelClass={theme.textMuted}
+        showCloseButton
       >
         <div className="p-3">
           <div className="mb-2.5 flex items-center gap-2">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/15 ring-1 ring-red-500/20">
               <Trash2 className="h-4 w-4 text-red-400" />
             </div>
-            <p className="text-sm font-bold text-white">Are you sure?</p>
+            <p className="text-sm font-bold">Are you sure?</p>
           </div>
           <p className={cn("mb-3 text-xs leading-relaxed", theme.textMuted)}>
             {pendingDelete?.type === "playlist"
@@ -208,23 +213,24 @@ export function PlaylistSidebar({
             aria-label="New playlist name"
           />
           <button
-            className="group cursor-pointer outline-none hover:rotate-90 duration-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:rotate-0 flex items-center justify-center"
+            className={cn("flex items-center gap-1.5 cursor-pointer font-bold text-[13px] px-3 py-1 rounded-full border-0 outline-none transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 shrink-0", addBtnTextColor)}
+            style={{
+              background: `linear-gradient(135deg, ${accentColor}99 0%, ${accentColor} 100%)`,
+              boxShadow: `0 0.6em 1.4em -0.4em ${accentColor}88`,
+            }}
             type="submit"
             disabled={saving}
             title={saving ? "Adding…" : "Add playlist"}
           >
             {saving ? (
-              <Loader2 style={{ color: accentColor }} className="animate-spin" size={28} />
+              <Loader2 className="animate-spin" size={14} />
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="32px" height="32px" viewBox="0 0 24 24"
-                style={{ stroke: accentColor }}
-                className="fill-none group-hover:fill-white/15 group-active:opacity-70 duration-300"
-              >
-                <path d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z" strokeWidth="1.5" />
-                <path d="M8 12H16" strokeWidth="1.5" />
-                <path d="M12 16V8" strokeWidth="1.5" />
+              <svg height={16} width={16} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M0 0h24v24H0z" fill="none" />
+                <path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" fill="currentColor" />
               </svg>
             )}
+            {saving ? "Adding…" : "Add"}
           </button>
         </form>
 
@@ -300,23 +306,24 @@ export function PlaylistSidebar({
                           aria-label="Playlist YouTube link"
                         />
                         <button
-                          className="group cursor-pointer outline-none hover:rotate-90 duration-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:rotate-0 flex items-center justify-center"
+                          className={cn("flex items-center gap-1.5 cursor-pointer font-bold text-[13px] px-3 py-1 rounded-full border-0 outline-none transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 shrink-0", addBtnTextColor)}
+                          style={{
+                            background: `linear-gradient(135deg, ${accentColor}99 0%, ${accentColor} 100%)`,
+                            boxShadow: `0 0.6em 1.4em -0.4em ${accentColor}88`,
+                          }}
                           type="submit"
                           disabled={saving}
                           title={saving ? "Adding…" : "Add to playlist"}
                         >
                           {saving ? (
-                            <Loader2 style={{ color: accentColor }} className="animate-spin" size={24} />
+                            <Loader2 className="animate-spin" size={14} />
                           ) : (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="28px" height="28px" viewBox="0 0 24 24"
-                              style={{ stroke: accentColor }}
-                              className="fill-none group-hover:fill-white/15 group-active:opacity-70 duration-300"
-                            >
-                              <path d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z" strokeWidth="1.5" />
-                              <path d="M8 12H16" strokeWidth="1.5" />
-                              <path d="M12 16V8" strokeWidth="1.5" />
+                            <svg height={16} width={16} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                              <path d="M0 0h24v24H0z" fill="none" />
+                              <path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" fill="currentColor" />
                             </svg>
                           )}
+                          {saving ? "Adding…" : "Add"}
                         </button>
                       </form>
 
@@ -396,7 +403,7 @@ export function PlaylistSidebar({
                 <button className="min-w-0 text-left" type="button" onClick={() => onPlayHistoryItem(item)}>
                   <span className="block truncate text-xs font-bold leading-4">{item.title}</span>
                   <span className={cn("block truncate text-[11px] leading-4", theme.textMuted)}>
-                    {new Date(item.playedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {item.videoId}
+                    {new Date(item.playedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} Â· {item.videoId}
                   </span>
                 </button>
               </div>

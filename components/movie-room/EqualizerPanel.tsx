@@ -1,9 +1,7 @@
 "use client";
 
 import { useLocalStorage } from "@/lib/use-local-storage";
-import { X } from "lucide-react";
 import { cn } from "./theme";
-import type { MovieRoomTheme } from "./theme";
 
 const BANDS = [
   { label: "Sub",  freq: 60,    type: "lowshelf"  as BiquadFilterType, Q: 0.7 },
@@ -43,11 +41,10 @@ function buildCurvePath(gains: Gains, W: number, H: number) {
 
 interface EqualizerPanelProps {
   accentColor: string;
-  theme: MovieRoomTheme;
-  onClose: () => void;
+  onClose?: () => void;
 }
 
-export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelProps) {
+export function EqualizerPanel({ accentColor }: EqualizerPanelProps) {
   const [gains, setGains] = useLocalStorage<Gains>("party-time:eq-gains", [0, 0, 0, 0, 0]);
   const [activePreset, setActivePreset] = useLocalStorage("party-time:eq-preset", "Flat");
 
@@ -71,15 +68,7 @@ export function EqualizerPanel({ accentColor, theme, onClose }: EqualizerPanelPr
   const midY = (H / 2).toFixed(1);
 
   return (
-    <div className={cn("rounded-2xl border shadow-2xl shadow-black/40 p-3 backdrop-blur-xl", theme.panelStrong)}>
-      {/* Header */}
-      <div className="mb-2.5 flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-white/80">Equalizer</span>
-        <button type="button" onClick={onClose} className="rounded-lg p-1 text-white/60 hover:text-white transition">
-          <X size={13} />
-        </button>
-      </div>
-
+    <div className="p-3">
       {/* EQ Curve */}
       <div className="mb-3 overflow-hidden rounded-xl border border-white/10 bg-black/30">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 72 }}>

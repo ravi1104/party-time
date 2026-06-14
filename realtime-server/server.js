@@ -341,6 +341,19 @@ wss.on("connection", (ws) => {
           }
         }
         break;
+
+      case "voice-signal":
+        if (meta?.roomId && data.payload && typeof data.payload === "object") {
+          broadcast(meta.roomId, {
+            type: "voice-signal",
+            payload: {
+              ...data.payload,
+              fromUserId: meta.userId,
+              fromName: meta.name,
+            },
+          }, ws);
+        }
+        break;
     }
   });
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, type FormEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type FormEvent, type RefObject } from "react";
 import dynamic from "next/dynamic";
-import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
+import { Link as LinkIcon, Loader2, MonitorUp, Music, Radio, Users, X } from "lucide-react";
 import type { DrawingGameProps } from "@/components/game/DrawingGame";
 import type { SnakeLadderPanelConfig } from "@/components/game/SnakeLadderPanel";
+import type { RoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 
 const DrawingGame = dynamic(
   () => import("@/components/game/DrawingGame").then((m) => m.DrawingGame),
@@ -21,6 +22,7 @@ import type { PresenceUser } from "./types";
 import { MusicPlayerCard } from "./MusicPlayerCard";
 import { CapybaraLoader } from "./CapybaraLoader";
 import { MediaModeToggle } from "./MediaModeToggle";
+import { MediaPresencePanel } from "./MediaPresencePanel";
 
 interface PlayerPanelProps {
   room: RoomDetails;
@@ -47,6 +49,8 @@ interface PlayerPanelProps {
   autoplayBlocked?: boolean;
   onAutoplayUnblock?: () => void;
   onlineUsers: PresenceUser[];
+  currentUserId?: string | null;
+  voiceChat: RoomVoiceChat;
   canControl: boolean;
   currentTime: number;
   duration: number;
@@ -65,6 +69,8 @@ interface PlayerPanelProps {
   drawingGameProps?: DrawingGameProps;
   snakeLadderMode?: boolean;
   snakeLadderPanelConfig?: SnakeLadderPanelConfig;
+  localScreenStream?: MediaStream | null;
+  remoteScreenStream?: MediaStream | null;
 }
 
 export interface YouTubeSearchResult {
@@ -110,6 +116,8 @@ export function PlayerPanel({
   autoplayBlocked,
   onAutoplayUnblock,
   onlineUsers,
+  currentUserId,
+  voiceChat,
   canControl,
   currentTime,
   duration,
@@ -128,7 +136,18 @@ export function PlayerPanel({
   drawingGameProps,
   snakeLadderMode = false,
   snakeLadderPanelConfig,
+  localScreenStream,
+  remoteScreenStream,
 }: PlayerPanelProps) {
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const activeScreenStream = remoteScreenStream ?? localScreenStream ?? null;
+
+  useEffect(() => {
+    const el = screenVideoRef.current;
+    if (!el) return;
+    el.srcObject = activeScreenStream;
+    if (activeScreenStream) void el.play().catch(() => undefined);
+  }, [activeScreenStream]);
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Video URL to stream";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
@@ -242,6 +261,19 @@ export function PlayerPanel({
 
       <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")}>
         <div id="video-player-container" className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
+          <div className="absolute inset-0 z-30 bg-black" style={{ display: activeScreenStream ? undefined : "none" }} aria-hidden={!activeScreenStream}>
+            <video
+              ref={screenVideoRef}
+              className="h-full w-full object-contain"
+              autoPlay
+              playsInline
+              muted={!remoteScreenStream}
+            />
+            <div className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
+              <MonitorUp size={11} />
+              {remoteScreenStream ? "Screen sharing" : "Your screen"}
+            </div>
+          </div>
           <div
             ref={playerMountRef}
             className={cn(
@@ -340,11 +372,8 @@ export function PlayerPanel({
             theme={theme}
             cardClassName="rounded-t-2xl"
             iconButtonClass={iconButtonClass}
-            localVolume={localVolume}
             currentTime={currentTime}
             duration={duration}
-            onLocalVolumeChange={onLocalVolumeChange}
-            onCommitVolume={onCommitVolume}
             onPlayPause={onPlayPause}
             onSkipNext={onSkipNext}
             onSkipPrev={onSkipPrev}
@@ -355,8 +384,18 @@ export function PlayerPanel({
 
           <div className="mx-3 h-px bg-white/10" />
 
+          <MediaPresencePanel
+            users={shownUsers.map(({ user }) => user)}
+            currentUserId={currentUserId}
+            theme={theme}
+            voice={voiceChat}
+            localVolume={localVolume}
+            onLocalVolumeChange={onLocalVolumeChange}
+            onCommitVolume={onCommitVolume}
+          />
+
           {/* Online Users */}
-          <div id="online-users-bar" className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2">
+          <div id="online-users-bar" className="hidden items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2">
             <div className="flex shrink-0 flex-col items-center gap-0.5">
               <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Online</p>
               <div className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", theme.chip)}>

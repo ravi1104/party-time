@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
@@ -23,31 +23,31 @@ const gf = new GiphyFetch(process.env.NEXT_PUBLIC_GIPHY_API_KEY ?? "");
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
 
 const EMOJI_SHORTCODES: [string, string][] = [
-  ["smile", "😊"], ["grin", "😁"], ["joy", "😂"], ["rofl", "🤣"], ["lol", "😂"],
-  ["heart_eyes", "😍"], ["wink", "😉"], ["blush", "😊"], ["sunglasses", "😎"],
-  ["thinking", "🤔"], ["nerd", "🤓"], ["cool", "😎"], ["rage", "😡"],
-  ["cry", "😢"], ["sob", "😭"], ["sad", "😢"], ["pleading", "🥺"],
-  ["scared", "😨"], ["flushed", "😳"], ["shocked", "😲"], ["exploding", "🤯"],
-  ["unamused", "😒"], ["neutral", "😐"], ["expressionless", "😑"],
-  ["sweat", "😅"], ["nervous", "😬"], ["yawn", "🥱"], ["sleep", "😴"],
-  ["sick", "🤒"], ["vomit", "🤮"], ["party", "🥳"], ["love", "❤️"],
-  ["heart", "❤️"], ["broken_heart", "💔"], ["purple_heart", "💜"],
-  ["blue_heart", "💙"], ["green_heart", "💚"], ["yellow_heart", "💛"],
-  ["white_heart", "🤍"], ["fire", "🔥"], ["star", "⭐"], ["sparkles", "✨"],
-  ["thumbsup", "👍"], ["thumbsdown", "👎"], ["clap", "👏"], ["pray", "🙏"],
-  ["muscle", "💪"], ["wave", "👋"], ["point", "👉"], ["ok", "👌"],
-  ["peace", "✌️"], ["salute", "🫡"], ["facepalm", "🤦"], ["shrug", "🤷"],
-  ["dance", "💃"], ["robot", "🤖"], ["ghost", "👻"], ["skull", "💀"],
-  ["cat", "🐱"], ["dog", "🐶"], ["pizza", "🍕"], ["cake", "🎂"],
-  ["music", "🎵"], ["trophy", "🏆"], ["rocket", "🚀"], ["tada", "🎉"],
-  ["confetti", "🎊"], ["balloon", "🎈"], ["gift", "🎁"], ["poop", "💩"],
-  ["rainbow", "🌈"], ["sun", "☀️"], ["moon", "🌙"], ["snowflake", "❄️"],
-  ["lightning", "⚡"], ["zap", "⚡"], ["100", "💯"], ["check", "✅"],
-  ["x", "❌"], ["warning", "⚠️"], ["eyes", "👀"], ["money", "💰"],
-  ["crown", "👑"], ["gem", "💎"], ["key", "🔑"], ["lock", "🔒"],
-  ["book", "📚"], ["pencil", "✏️"], ["computer", "💻"], ["phone", "📱"],
-  ["camera", "📷"], ["hourglass", "⏳"], ["tada", "🎉"], ["gg", "🎮"],
-  ["strong", "💪"], ["handshake", "🤝"], ["monocle", "🧐"], ["sigh", "😮‍💨"],
+  ["smile", "ðŸ˜Š"], ["grin", "ðŸ˜"], ["joy", "ðŸ˜‚"], ["rofl", "ðŸ¤£"], ["lol", "ðŸ˜‚"],
+  ["heart_eyes", "ðŸ˜"], ["wink", "ðŸ˜‰"], ["blush", "ðŸ˜Š"], ["sunglasses", "ðŸ˜Ž"],
+  ["thinking", "ðŸ¤”"], ["nerd", "ðŸ¤“"], ["cool", "ðŸ˜Ž"], ["rage", "ðŸ˜¡"],
+  ["cry", "ðŸ˜¢"], ["sob", "ðŸ˜­"], ["sad", "ðŸ˜¢"], ["pleading", "ðŸ¥º"],
+  ["scared", "ðŸ˜¨"], ["flushed", "ðŸ˜³"], ["shocked", "ðŸ˜²"], ["exploding", "ðŸ¤¯"],
+  ["unamused", "ðŸ˜’"], ["neutral", "ðŸ˜"], ["expressionless", "ðŸ˜‘"],
+  ["sweat", "ðŸ˜…"], ["nervous", "ðŸ˜¬"], ["yawn", "ðŸ¥±"], ["sleep", "ðŸ˜´"],
+  ["sick", "ðŸ¤’"], ["vomit", "ðŸ¤®"], ["party", "ðŸ¥³"], ["love", "â¤ï¸"],
+  ["heart", "â¤ï¸"], ["broken_heart", "ðŸ’”"], ["purple_heart", "ðŸ’œ"],
+  ["blue_heart", "ðŸ’™"], ["green_heart", "ðŸ’š"], ["yellow_heart", "ðŸ’›"],
+  ["white_heart", "ðŸ¤"], ["fire", "ðŸ”¥"], ["star", "â­"], ["sparkles", "âœ¨"],
+  ["thumbsup", "ðŸ‘"], ["thumbsdown", "ðŸ‘Ž"], ["clap", "ðŸ‘"], ["pray", "ðŸ™"],
+  ["muscle", "ðŸ’ª"], ["wave", "ðŸ‘‹"], ["point", "ðŸ‘‰"], ["ok", "ðŸ‘Œ"],
+  ["peace", "âœŒï¸"], ["salute", "ðŸ«¡"], ["facepalm", "ðŸ¤¦"], ["shrug", "ðŸ¤·"],
+  ["dance", "ðŸ’ƒ"], ["robot", "ðŸ¤–"], ["ghost", "ðŸ‘»"], ["skull", "ðŸ’€"],
+  ["cat", "ðŸ±"], ["dog", "ðŸ¶"], ["pizza", "ðŸ•"], ["cake", "ðŸŽ‚"],
+  ["music", "ðŸŽµ"], ["trophy", "ðŸ†"], ["rocket", "ðŸš€"], ["tada", "ðŸŽ‰"],
+  ["confetti", "ðŸŽŠ"], ["balloon", "ðŸŽˆ"], ["gift", "ðŸŽ"], ["poop", "ðŸ’©"],
+  ["rainbow", "ðŸŒˆ"], ["sun", "â˜€ï¸"], ["moon", "ðŸŒ™"], ["snowflake", "â„ï¸"],
+  ["lightning", "âš¡"], ["zap", "âš¡"], ["100", "ðŸ’¯"], ["check", "âœ…"],
+  ["x", "âŒ"], ["warning", "âš ï¸"], ["eyes", "ðŸ‘€"], ["money", "ðŸ’°"],
+  ["crown", "ðŸ‘‘"], ["gem", "ðŸ’Ž"], ["key", "ðŸ”‘"], ["lock", "ðŸ”’"],
+  ["book", "ðŸ“š"], ["pencil", "âœï¸"], ["computer", "ðŸ’»"], ["phone", "ðŸ“±"],
+  ["camera", "ðŸ“·"], ["hourglass", "â³"], ["tada", "ðŸŽ‰"], ["gg", "ðŸŽ®"],
+  ["strong", "ðŸ’ª"], ["handshake", "ðŸ¤"], ["monocle", "ðŸ§"], ["sigh", "ðŸ˜®â€ðŸ’¨"],
 ];
 
 function parseTextParts(text: string): Array<{ kind: "text" | "url"; value: string }> {
@@ -219,7 +219,7 @@ export function ChatPanel({
 
   // Scroll to the latest message immediately after ChatPanel mounts.
   // We do this here (not in the parent) because ChatPanel is dynamically
-  // imported — the parent's useEffect fires while chatScrollRef is still null.
+  // imported â€” the parent's useEffect fires while chatScrollRef is still null.
   useEffect(() => {
     const el = chatScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -356,7 +356,7 @@ export function ChatPanel({
     setActiveReactionMessageId(messageId);
   }
 
-  // Touch-based long press — touch events don't fire touchcancel on scroll,
+  // Touch-based long press â€” touch events don't fire touchcancel on scroll,
   // unlike pointer events which fire pointercancel as soon as the browser
   // detects a potential scroll gesture, killing the timer before 520ms.
   function startTouchLongPress(messageId: string, event: React.TouchEvent<HTMLDivElement>) {
@@ -470,7 +470,7 @@ export function ChatPanel({
           <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
             {gameMode
               ? isDrawingInGame ? "Draw the word!"
-                : !isGameStarted ? "Waiting for players…"
+                : !isGameStarted ? "Waiting for playersâ€¦"
                   : guessedWordInGame ? "You guessed it!"
                     : "Type your guess below"
               : chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
@@ -518,13 +518,14 @@ export function ChatPanel({
             <Trash2 size={16} />
           </button>
           <DropdownMenu
+            id="modal-message-actions"
             open={deleteMenuOpen}
             onClose={() => setDeleteMenuOpen(false)}
             position={deleteMenuPos}
             label="Actions"
             labelClass={theme.textMuted}
             className="w-52"
-            panelClass={theme.panelStrong}
+            panelClass={theme.modalTranslucent}
           >
             <button
               type="button"
@@ -556,13 +557,14 @@ export function ChatPanel({
       </div>
 
       <DropdownMenu
+        id="modal-chat-settings"
         open={chatSettingsOpen}
         onClose={() => setChatSettingsOpen(false)}
         position={settingsMenuPos}
         label="Settings"
         labelClass={theme.textMuted}
         className="w-72 max-h-[80vh] overflow-y-auto no-scrollbar"
-        panelClass={theme.panelStrong}
+        panelClass={theme.modalTranslucent}
       >
         <div className="grid gap-3 p-3">
           {settingsError ? (
@@ -675,7 +677,7 @@ export function ChatPanel({
           gameChatMessages.length === 0 ? (
             <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
               <Paintbrush size={28} />
-              <p className="mt-3 text-sm font-semibold">Guesses will appear here…</p>
+              <p className="mt-3 text-sm font-semibold">Guesses will appear hereâ€¦</p>
             </div>
           ) : (
             <div className="space-y-1">
@@ -787,7 +789,7 @@ export function ChatPanel({
                         </button>
                       )}
 
-                      {/* emoji reactions — all in one shared pill */}
+                      {/* emoji reactions â€” all in one shared pill */}
                       {getReactionSummary(message.reactions).length > 0 && (
                         <div className="inline-flex shrink-0 h-8 items-center gap-0.5 rounded-full border border-white/20 bg-slate-900/80 px-1 py-[0.2rem]">
                           {getReactionSummary(message.reactions).map(([emoji, count]) => (
@@ -896,7 +898,7 @@ export function ChatPanel({
                             }}
                           >
                             <span aria-hidden="true" className="text-[11px] font-black leading-none">
-                              ▶
+                              â–¶
                             </span>
                           </button>
                         </span>
@@ -974,16 +976,20 @@ export function ChatPanel({
         ) : null}
 
         <DropdownMenu
+          id="modal-gif-picker"
           open={gifOpen}
           onClose={() => { setGifOpen(false); setGifSearch(""); }}
           position={pickerPos}
-          panelClass="bg-slate-950 border-white/10 text-white"
+          panelClass={theme.modalTranslucent}
           className="flex h-[350px] w-80 flex-col"
+          label="GIFs"
+          labelClass={theme.textMuted}
+          showCloseButton
         >
           <div className="shrink-0 border-b border-white/10 p-2">
             <input
               className="w-full rounded-md bg-white/10 px-3 py-1.5 text-sm text-white placeholder:text-white/50 outline-none focus:bg-white/15"
-              placeholder="Search GIFs…"
+              placeholder="Search GIFsâ€¦"
               value={gifSearch}
               onChange={(e) => setGifSearch(e.target.value)}
               autoFocus
@@ -1125,11 +1131,11 @@ export function ChatPanel({
               }}
               placeholder={
                 gameMode
-                  ? isDrawingInGame ? "You're drawing…"
-                    : showWordsInGame ? "Choosing word…"
-                      : !isGameStarted ? "Waiting for game…"
-                        : guessedWordInGame ? "You guessed it ✓"
-                          : "Type your guess…"
+                  ? isDrawingInGame ? "You're drawingâ€¦"
+                    : showWordsInGame ? "Choosing wordâ€¦"
+                      : !isGameStarted ? "Waiting for gameâ€¦"
+                        : guessedWordInGame ? "You guessed it âœ“"
+                          : "Type your guessâ€¦"
                   : "Message..."
               }
               disabled={gameMode && (isDrawingInGame || showWordsInGame || !isGameStarted || guessedWordInGame)}
@@ -1161,16 +1167,16 @@ export function ChatPanel({
           >
             <div className="grid grid-cols-5 gap-1.5">
               {[
-                { label: "Love", emoji: "❤️" },
-                { label: "Kiss", emoji: "😘" },
-                { label: "Lip Kiss", emoji: "💋" },
-                { label: "Heart Eyes", emoji: "😍" },
-                { label: "Blush", emoji: "🥰" },
-                { label: "Cute", emoji: "😊" },
-                { label: "Fire", emoji: "🔥" },
-                { label: "Laugh", emoji: "😂" },
-                { label: "Wow", emoji: "😲" },
-                { label: "Crying", emoji: "😭" },
+                { label: "Love", emoji: "â¤ï¸" },
+                { label: "Kiss", emoji: "ðŸ˜˜" },
+                { label: "Lip Kiss", emoji: "ðŸ’‹" },
+                { label: "Heart Eyes", emoji: "ðŸ˜" },
+                { label: "Blush", emoji: "ðŸ¥°" },
+                { label: "Cute", emoji: "ðŸ˜Š" },
+                { label: "Fire", emoji: "ðŸ”¥" },
+                { label: "Laugh", emoji: "ðŸ˜‚" },
+                { label: "Wow", emoji: "ðŸ˜²" },
+                { label: "Crying", emoji: "ðŸ˜­" },
               ].map((item) => (
                 <button
                   key={item.label}

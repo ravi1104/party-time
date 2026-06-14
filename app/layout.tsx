@@ -43,8 +43,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
+    <html lang="en" suppressHydrationWarning>
+      <body suppressHydrationWarning className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
         <NavigationProgress />
         <SWRegister />
         {children}
