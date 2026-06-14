@@ -192,6 +192,9 @@ export function ChatPanel({
   const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [reactionMenuPos, setReactionMenuPos] = useState({ top: 0, left: 0 });
   const pendingLongPressRef = useRef<{ id: string; rect: DOMRect } | null>(null);
+  // Tracks when the reaction menu was opened; prevents the synthesized click
+  // from lifting a long-press finger from immediately closing the popup.
+  const menuOpenedAtRef = useRef(0);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [emojiSuggestions, setEmojiSuggestions] = useState<[string, string][]>([]);
   const [activeEmojiIdx, setActiveEmojiIdx] = useState(0);
@@ -349,6 +352,7 @@ export function ChatPanel({
     // Anchor to message left, clamped so it doesn't start off-screen
     const left = Math.max(4, Math.min(rect.left, window.innerWidth - 180));
     setReactionMenuPos({ top: top + window.scrollY, left: left + window.scrollX });
+    menuOpenedAtRef.current = performance.now();
     setActiveReactionMessageId(messageId);
   }
 
@@ -437,7 +441,14 @@ export function ChatPanel({
 
   return (
     <aside
-      className={cn("relative order-2 flex h-[80svh] max-h-[80svh] min-h-0 flex-col overflow-hidden p-2 sm:h-[68svh] sm:max-h-[68svh] sm:p-3 lg:order-3 lg:h-full lg:max-h-none animate-slide-left", panelClass)}
+      id="chat-panel"
+      className={cn(
+        "relative order-2 flex min-h-0 flex-col overflow-hidden p-2 sm:p-3 lg:order-3 lg:h-full lg:max-h-none animate-slide-left",
+        gameMode
+          ? "h-[36svh] max-h-[36svh] sm:h-[30svh] sm:max-h-[30svh]"
+          : "h-[72svh] max-h-[72svh] sm:h-[61svh] sm:max-h-[61svh]",
+        panelClass
+      )}
       style={room.activeChatBackgroundUrl ? {
         backgroundImage: `url("${room.activeChatBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
@@ -445,7 +456,7 @@ export function ChatPanel({
       } : undefined}
     >
       {room.activeChatBackgroundUrl ? <div className="pointer-events-none absolute inset-0 z-0 bg-black/50" /> : null}
-      <div className="relative z-10 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+      <div id="chat-header" className="relative z-10 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold">Chat</h2>
@@ -632,6 +643,7 @@ export function ChatPanel({
 
 
       <div
+        id="chat-messages"
         ref={chatScrollRef}
         className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pr-1 no-scrollbar sm:space-y-3 sm:py-3"
         style={{ WebkitOverflowScrolling: "touch" }}
@@ -640,7 +652,7 @@ export function ChatPanel({
           onChatScroll();
         }}
       >
-        {hasMoreMessages ? (
+        {!gameMode && (hasMoreMessages ? (
           loadingOlderMessages ? (
             <div className="flex justify-center py-1" style={{ fontSize: "0.6em" }}>
               <CapybaraLoader />
@@ -657,9 +669,35 @@ export function ChatPanel({
           )
         ) : chatItems.length ? (
           <div className={cn("text-center text-xs font-semibold", theme.textMuted)}>Beginning of chat</div>
-        ) : null}
+        ) : null)}
 
-        {chatItems.length ? (
+        {gameMode ? (
+          gameChatMessages.length === 0 ? (
+            <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
+              <Paintbrush size={28} />
+              <p className="mt-3 text-sm font-semibold">Guesses will appear here…</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {gameChatMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1.5 text-xs",
+                    msg.isRightGuess
+                      ? "bg-green-500/20 font-bold text-green-300"
+                      : "bg-white/5"
+                  )}
+                >
+                  {!msg.isRightGuess && (
+                    <span className={cn("mr-1 font-bold", theme.textMuted)}>{msg.sender}:</span>
+                  )}
+                  <span>{msg.message}</span>
+                </div>
+              ))}
+            </div>
+          )
+        ) : chatItems.length ? (
           renderItems.map((item) => {
             if (item.kind === "day-separator") {
               return (
@@ -910,39 +948,10 @@ export function ChatPanel({
             <p className="mt-3 text-sm font-semibold">Start the room chat</p>
           </div>
         )}
-        {gameChatMessages.length > 0 && (
-          <div className="mt-2 space-y-1">
-            {chatItems.length > 0 && (
-              <div className="flex items-center gap-2 py-1">
-                <div className="h-px flex-1 bg-white/10" />
-                <span className={cn("flex items-center gap-1 text-[10px] font-semibold", theme.textMuted)}>
-                  <Paintbrush size={9} /> Game
-                </span>
-                <div className="h-px flex-1 bg-white/10" />
-              </div>
-            )}
-            {gameChatMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={cn(
-                  "rounded-lg px-2.5 py-1.5 text-xs",
-                  msg.isRightGuess
-                    ? "bg-green-500/20 font-bold text-green-300"
-                    : "bg-white/5"
-                )}
-              >
-                {!msg.isRightGuess && (
-                  <span className={cn("mr-1 font-bold", theme.textMuted)}>{msg.sender}:</span>
-                )}
-                <span>{msg.message}</span>
-              </div>
-            ))}
-          </div>
-        )}
         <div ref={chatEndRef} />
       </div>
 
-      <div ref={bottomBarRef} className="relative z-10 border-t border-white/10 pt-2 sm:pt-3">
+      <div id="chat-input-area" ref={bottomBarRef} className="relative z-10 border-t border-white/10 pt-2 sm:pt-3">
         {emojiOpen ? createPortal(
           <>
             <button
@@ -996,7 +1005,7 @@ export function ChatPanel({
           </div>
         </DropdownMenu>
 
-        <div className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mb-2 sm:gap-2" style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-x" }}>
+        <div id="quick-emoji-row" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mb-2 sm:gap-2" style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-x" }}>
           {quickEmojiPack.map((emoji) => (
             <button
               key={emoji}
@@ -1140,7 +1149,11 @@ export function ChatPanel({
             className="fixed inset-0 z-48 cursor-default bg-transparent"
             type="button"
             aria-label="Close reactions"
-            onClick={closeReactionMenu}
+            onClick={() => {
+              // Guard: ignore the synthesized click that fires when the user
+              // lifts their finger after a long press that opened this menu.
+              if (performance.now() - menuOpenedAtRef.current > 400) closeReactionMenu();
+            }}
           />
           <div
             className="fixed z-50 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl animate-pop-spring"

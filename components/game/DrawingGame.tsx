@@ -129,6 +129,9 @@ export function DrawingGame({
   const isPaintingRef = useRef(false);
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  // Incremented each time the canvas is cleared; snap callbacks check this to
+  // avoid drawing stale previous-turn snapshots onto a fresh canvas.
+  const clearGenRef = useRef(0);
 
   // Tool state — handlers are re-created each render so closures are always fresh
   const [color, setColor] = useState("#000000");
@@ -151,6 +154,20 @@ export function DrawingGame({
     setReceiveHandler((cmd) => {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
+      if (cmd.t === "snap") {
+        // Capture generation before async image decode — if the canvas is cleared
+        // between now and onload, skip drawing the stale snapshot.
+        const gen = clearGenRef.current;
+        const img = new Image();
+        img.onload = () => {
+          if (clearGenRef.current !== gen) return;
+          ctx.globalCompositeOperation = "source-over";
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        };
+        img.src = cmd.data;
+        return;
+      }
       applyCommand(ctx, canvas, cmd);
     });
 
@@ -175,6 +192,7 @@ export function DrawingGame({
   // ── Clear canvas between turns ──
   useEffect(() => {
     if (clearCanvasSignal === 0) return;
+    clearGenRef.current++;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -455,7 +473,7 @@ export function DrawingGame({
         <div ref={canvasContainerRef} className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-black/20 bg-white lg:order-2">
           <canvas
             ref={canvasRef}
-            className="absolute inset-0 touch-none"
+            className={cn("absolute inset-0", currentUserDrawing ? "touch-none" : "touch-auto")}
             style={{ cursor: currentUserDrawing ? (isEraser ? "cell" : "crosshair") : "default" }}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}

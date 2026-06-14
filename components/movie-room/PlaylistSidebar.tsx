@@ -113,7 +113,7 @@ export function PlaylistSidebar({
   }
 
   return (
-    <aside className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full animate-slide-right", panelClass)}>
+    <aside id="playlist-sidebar" className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full animate-slide-right", panelClass)}>
       <DropdownMenu
         open={!!pendingDelete}
         onClose={() => setPendingDelete(null)}
@@ -152,7 +152,7 @@ export function PlaylistSidebar({
           </div>
         </div>
       </DropdownMenu>
-      <div className="flex items-center gap-1.5">
+      <div id="playlist-tabs" className="flex items-center gap-1.5">
         <div className="grid flex-1 grid-cols-2 gap-1.5">
           <button
             className={cn(
@@ -192,7 +192,7 @@ export function PlaylistSidebar({
       </div>
 
       {activeTab === "playlists" ? (
-      <section className="animate-fade-in grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
+      <section id="playlists-content" className="animate-fade-in grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
         <div>
           <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
           <h2 className="text-sm font-bold">Playlists</h2>
@@ -372,7 +372,7 @@ export function PlaylistSidebar({
       ) : null}
 
       {activeTab === "history" ? (
-      <section className="animate-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
+      <section id="history-content" className="animate-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Played</p>

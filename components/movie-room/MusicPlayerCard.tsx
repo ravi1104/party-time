@@ -145,7 +145,7 @@ export function MusicPlayerCard({
         document.body
       )}
 
-      <div className="w-full select-none">
+      <div id="music-player" className="w-full select-none">
         <div className={cn(
           "z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2.5 sm:h-20 sm:flex-nowrap sm:py-0 max-sm:justify-center",
           cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.panelStrong)
@@ -159,7 +159,7 @@ export function MusicPlayerCard({
           </div>
 
           {/* Vinyl disk — smooth RAF rotation */}
-          <div className="relative order-2 flex shrink-0 items-center justify-center w-16 h-16 sm:order-1">
+          <div id="vinyl-disk" className="relative order-2 flex shrink-0 items-center justify-center w-16 h-16 sm:order-1">
             <div
               ref={vinylRef}
               className={cn(
@@ -179,7 +179,7 @@ export function MusicPlayerCard({
           </div>
 
           {/* Playback controls */}
-          <div className="order-3 flex shrink-0 items-center gap-2">
+          <div id="playback-controls" className="order-3 flex shrink-0 items-center gap-2">
             <button
               type="button"
               className={ctrlBtn}
@@ -245,7 +245,7 @@ export function MusicPlayerCard({
           </div>
 
           {/* Volume */}
-          <div className="order-4 flex w-28 shrink-0 items-center">
+          <div id="volume-control" className="order-4 flex w-28 shrink-0 items-center">
             <VolumeSlider
               value={localVolume}
               onChange={onLocalVolumeChange}

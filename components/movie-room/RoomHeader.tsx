@@ -108,6 +108,7 @@ function RoomSettingsForm({
 
   return (
     <form
+      id="room-settings-panel"
       className={cn(
         "animate-slide-down grid gap-3 rounded-xl border p-3 shadow-2xl",
         "w-[min(88vw,380px)]",
@@ -412,7 +413,7 @@ export function RoomHeader({
 
   return (
     <>
-      <header className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
+      <header id="room-header" className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
           <div className="loading-wave-sm">
             <div className="loading-bar" style={{ backgroundColor: accentColor }} />

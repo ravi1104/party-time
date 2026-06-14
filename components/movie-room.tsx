@@ -352,6 +352,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const botRefillFiredRef = useRef(false);
   // Ref so handleRoomSync (defined before launchEmojiParty) can call it without a forward reference
   const launchEmojiPartyRef = useRef<(emoji: string) => void>(() => {});
+  // After a local seek/play/pause, SSE room updates may carry a stale positionSeconds
+  // (because another Firebase write raced in before the seek was persisted). Suppress
+  // position overrides from SSE for 3 seconds after any local playback action.
+  const seekSuppressUntilRef = useRef(0);
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
     // Chat message from another client — show instantly
@@ -416,7 +420,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return;
     }
-    // Playback sync
+    // Playback sync — suppress SSE position overrides for 3s after any position change
+    // so a stale Firebase snapshot can't snap back a position we just set.
+    if (syncType === "play" || syncType === "pause" || syncType === "seek" || syncType === "join-state") {
+      seekSuppressUntilRef.current = Date.now() + 3000;
+    }
     setRoom(prev => {
       const pos = typeof payload.positionSeconds === "number" ? payload.positionSeconds : prev.positionSeconds;
       const now = new Date().toISOString();
@@ -998,15 +1006,22 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
     }
 
-    setRoom((currentRoom) =>
-      nextRoom.revision >= currentRoom.revision
-        ? {
-          ...nextRoom,
-          temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
-          temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
-        }
-        : currentRoom
-    );
+    setRoom((currentRoom) => {
+      if (nextRoom.revision < currentRoom.revision) return currentRoom;
+      const base = {
+        ...nextRoom,
+        temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
+        temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
+      };
+      // Don't let an SSE room update (which may carry a stale positionSeconds due
+      // to a race between our local seek and another concurrent Firebase write)
+      // snap the player back to an old position. Socket sync handles real-time
+      // position; SSE is only for persistence/catch-up.
+      if (Date.now() < seekSuppressUntilRef.current) {
+        return { ...base, isPlaying: currentRoom.isPlaying, positionSeconds: currentRoom.positionSeconds, updatedAt: currentRoom.updatedAt };
+      }
+      return base;
+    });
   }, [launchEmojiParty, viewer?.email]);
 
   const mergeTemporaryItems = useCallback(
@@ -1260,6 +1275,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handleSetPlaying = useCallback(
     (nextIsPlaying: boolean) => {
+      seekSuppressUntilRef.current = Date.now() + 3000;
       const video = videoRef.current;
       const positionSeconds = video
         ? (video.currentTime || roomRef.current.positionSeconds)
@@ -1316,6 +1332,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handleSeekTo = useCallback(
     (positionSeconds: number) => {
+      seekSuppressUntilRef.current = Date.now() + 3000;
       setRoom(prev => ({ ...prev, positionSeconds, updatedAt: new Date().toISOString() }));
       suppressPlayerEventsRef.current = true;
       try { playerRef.current?.seekTo(positionSeconds, true); } catch { /* best-effort */ }
@@ -1335,6 +1352,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handleSeek = useCallback(
     (deltaSeconds: number) => {
+      seekSuppressUntilRef.current = Date.now() + 3000;
       const video = videoRef.current;
       const currentSeconds = video ? video.currentTime : safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
       const positionSeconds = Math.max(0, currentSeconds + deltaSeconds);
@@ -1512,6 +1530,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           pendingPlayRef.current = false;
           setAutoplayBlocked(true);
         } else {
+          seekSuppressUntilRef.current = Date.now() + 3000;
           roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
           setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
           sendRoomSync("pause", { isPlaying: false, positionSeconds });
@@ -1525,6 +1544,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         // Re-read roomRef — PAUSED may have just updated it (YouTube native seek)
         const currentRoom = roomRef.current;
         if (!currentRoom.isPlaying) {
+          seekSuppressUntilRef.current = Date.now() + 3000;
           roomRef.current = { ...currentRoom, isPlaying: true, positionSeconds, updatedAt: now };
           setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds, updatedAt: now }));
           sendRoomSync("play", { isPlaying: true, positionSeconds });

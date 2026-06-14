@@ -166,13 +166,13 @@ export function PlayerPanel({
   ) : null;
 
   return (
-    <div className={cn(
+    <div id="player-panel" className={cn(
       "relative order-1 flex min-h-0 min-w-0 flex-col p-2 sm:p-3 lg:order-2 lg:h-full",
-      (gameMode || snakeLadderMode) && "h-[96svh] max-h-[96svh] sm:h-[82svh] sm:max-h-[82svh] lg:max-h-none",
+      (gameMode || snakeLadderMode) && "lg:max-h-none",
       strongPanelClass
     )}>
       {gamePanel}
-      <form className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
+      <form id="media-input-form" className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
         <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
         <label className="sr-only" htmlFor="youtube-url">{inputLabel}</label>
         <div className="relative flex w-full items-center sm:flex-1">
@@ -199,7 +199,7 @@ export function PlayerPanel({
             Load
           </button>
           {mediaInputMode === "youtube" && youtubeSearchOpen && (youtubeSearchLoading || youtubeSearchResults.length > 0) ? (
-            <div className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-2xl backdrop-blur-xl", theme.panelStrong)}>
+            <div id="youtube-search-dropdown" className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-2xl backdrop-blur-xl", theme.panelStrong)}>
               {youtubeSearchLoading ? (
                 <div className={cn("flex items-center gap-2 px-2 py-2 text-xs font-semibold", theme.textMuted)}>
                   <Loader2 className="animate-spin" size={13} />
@@ -240,8 +240,8 @@ export function PlayerPanel({
         </div>
       </form>
 
-      <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none h-px flex-none overflow-hidden opacity-0")}>
-        <div className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
+      <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")}>
+        <div id="video-player-container" className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
           <div
             ref={playerMountRef}
             className={cn(
@@ -329,7 +329,7 @@ export function PlayerPanel({
           ) : null}
         </div>
 
-        <div className={cn("flex flex-col rounded-2xl border shadow-xl backdrop-blur-xl", theme.panel)}>
+        <div id="music-player-section" className={cn("flex flex-col rounded-2xl border shadow-xl backdrop-blur-xl", theme.panel)}>
           <MusicPlayerCard
             isPlaying={room.isPlaying}
             trackTitle={getTrackTitle(room)}
@@ -356,7 +356,7 @@ export function PlayerPanel({
           <div className="mx-3 h-px bg-white/10" />
 
           {/* Online Users */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2">
+          <div id="online-users-bar" className="flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2">
             <div className="flex shrink-0 flex-col items-center gap-0.5">
               <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Online</p>
               <div className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", theme.chip)}>
