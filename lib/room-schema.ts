@@ -84,6 +84,11 @@ export const roomPendingRequestSchema = z.object({
   requestedAt: z.string().datetime(),
 });
 
+const colorOrGradientSchema = z.string().refine(
+  (v) => /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v) || /^(linear|radial)-gradient\(/.test(v),
+  { message: "Must be a hex color or CSS gradient" }
+);
+
 export const roomDetailsSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(2).max(44),
@@ -115,8 +120,8 @@ export const roomDetailsSchema = z.object({
   activeBackgroundUrl: z.string().nullable().default(null),
   chatBackgroundImages: z.array(z.string().min(1)).max(5).default([]),
   activeChatBackgroundUrl: z.string().nullable().default(null),
-  customColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().default(null),
-  customThemeColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().default(null),
+  customColor: colorOrGradientSchema.nullable().default(null),
+  customThemeColor: colorOrGradientSchema.nullable().default(null),
 });
 
 export const updateRoomDetailsSchema = z
@@ -124,8 +129,8 @@ export const updateRoomDetailsSchema = z
     name: z.string().trim().min(2, "Room name needs at least 2 characters.").max(44).optional(),
     theme: roomThemeSchema.optional(),
     buttonColor: roomButtonColorSchema.optional(),
-    customColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().optional(),
-    customThemeColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().optional(),
+    customColor: colorOrGradientSchema.nullable().optional(),
+    customThemeColor: colorOrGradientSchema.nullable().optional(),
     youtubeUrl: z.string().trim().max(500).optional(),
     isPlaying: z.boolean().optional(),
     positionSeconds: z.number().finite().min(0).max(86400).optional(),

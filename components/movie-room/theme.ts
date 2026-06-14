@@ -80,10 +80,10 @@ export const roomThemes: MovieRoomTheme[] = [
     panelStrong: "border-white/15 bg-white/15 shadow-black/45 backdrop-blur-xl",
     input: "border-white/15 bg-slate-950/30 text-white placeholder:text-white/60",
     chip: "border-white/12 bg-white/10 text-white/90",
-    button: "bg-[var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
+    button: "[background:var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
     softButton: "border-white/15 bg-white/10 text-white hover:bg-white/15",
     textMuted: "text-white/70",
-    swatch: "bg-[var(--custom-btn,#f9a8d4)]",
+    swatch: "[background:var(--custom-btn,#f9a8d4)]",
     focus: "focus:ring-[var(--custom-btn,#f9a8d4)]/50",
   },
 ];
@@ -142,8 +142,8 @@ export const buttonColors: ButtonColorOption[] = [
   {
     id: "custom",
     label: "Custom",
-    button: "bg-[var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
-    swatch: "bg-[var(--custom-btn,#f9a8d4)]",
+    button: "[background:var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
+    swatch: "[background:var(--custom-btn,#f9a8d4)]",
     focus: "focus:ring-[var(--custom-btn,#f9a8d4)]/45",
   },
 ];
@@ -157,9 +157,15 @@ export function getTheme(themeId: RoomTheme, buttonColor: RoomButtonColor): Movi
 }
 
 export function resolveAccentColor(theme: MovieRoomTheme, buttonColor: RoomButtonColor, customColor: string | null | undefined): string {
-  if (buttonColor === "custom" && customColor) return customColor;
-  if (theme.id === "custom" && customColor) return customColor;
-  return getSwatchColor(theme.swatch);
+  let raw: string;
+  if (buttonColor === "custom" && customColor) raw = customColor;
+  else if (theme.id === "custom" && customColor) raw = customColor;
+  else raw = getSwatchColor(theme.swatch);
+  if (raw.includes("gradient")) {
+    const m = raw.match(/#[0-9a-fA-F]{6}/);
+    return m ? m[0] : "#67e8f9";
+  }
+  return raw;
 }
 
 export function cn(...classes: Array<string | false | null | undefined>) {

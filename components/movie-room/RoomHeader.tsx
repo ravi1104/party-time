@@ -41,17 +41,18 @@ interface RoomHeaderProps {
   onRejectRequest: (requestId: string) => void;
 }
 
-function parseCustomColor(raw: string | null | undefined): { hex6: string; alpha: number } {
-  const c = raw ?? "#f9a8d4";
+function parseCustomColor(raw: string | null | undefined): { color1: string; color2: string } {
+  const c = raw ?? "";
+  if (c.startsWith("linear-gradient") || c.startsWith("radial-gradient")) {
+    const m = c.match(/#[0-9a-fA-F]{6}/g) ?? [];
+    return { color1: m[0] ?? "#f9a8d4", color2: m[1] ?? "#818cf8" };
+  }
   const hex6 = c.length >= 7 ? c.slice(0, 7) : "#f9a8d4";
-  const alpha = c.length === 9 ? Math.round((parseInt(c.slice(7, 9), 16) / 255) * 100) : 100;
-  return { hex6, alpha };
+  return { color1: hex6, color2: "#818cf8" };
 }
 
-function buildCustomColor(hex6: string, alpha: number): string {
-  if (alpha >= 100) return hex6;
-  const a = Math.round((alpha / 100) * 255).toString(16).padStart(2, "0");
-  return `${hex6}${a}`;
+function buildGradient(color1: string, color2: string): string {
+  return `linear-gradient(135deg, ${color1} 0%, ${color2} 100%)`;
 }
 
 function RoomSettingsForm({
@@ -99,10 +100,11 @@ function RoomSettingsForm({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [removingBg, setRemovingBg] = useState<string | null>(null);
-  const { hex6: customHex6, alpha: customAlpha } = parseCustomColor(room.customColor);
-  const { hex6: customThemeHex6, alpha: customThemeAlpha } = parseCustomColor(room.customThemeColor);
+  const { color1: customColor1, color2: customColor2 } = parseCustomColor(room.customColor);
+  const { color1: customThemeColor1, color2: customThemeColor2 } = parseCustomColor(room.customThemeColor);
   const isLightTheme = theme.page.includes("text-slate-950");
   const textClass = isLightTheme ? "text-slate-950" : "text-white";
+
 
   return (
     <form
@@ -140,36 +142,27 @@ function RoomSettingsForm({
         <div className="grid grid-cols-3 gap-2">
           {roomThemes.map((roomTheme) => {
             const active = room.theme === roomTheme.id;
-
             if (roomTheme.id === "custom") {
               return (
-                <label
+                <button
                   key="custom"
+                  type="button"
                   className={cn(
-                    "relative flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
+                    "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
                     active ? theme.button : theme.softButton
                   )}
                   aria-pressed={active}
-                  title="Custom theme — pick your background color"
+                  title="Custom theme"
+                  onClick={() => onThemeChange("custom")}
                 >
                   <span
                     className="h-4 w-4 shrink-0 rounded-full border border-white/30"
-                    style={{ backgroundColor: customThemeHex6 }}
+                    style={{ background: buildGradient(customThemeColor1, customThemeColor2) }}
                   />
                   <span className="truncate">Custom</span>
-                  <input
-                    type="color"
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    value={customThemeHex6}
-                    onChange={(e) => {
-                      onThemeChange("custom");
-                      onCustomThemeColorChange(buildCustomColor(e.target.value, customThemeAlpha));
-                    }}
-                  />
-                </label>
+                </button>
               );
             }
-
             return (
               <button
                 key={roomTheme.id}
@@ -190,17 +183,30 @@ function RoomSettingsForm({
         </div>
         {room.theme === "custom" && (
           <div className="flex items-center gap-2">
-            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Opacity</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={customThemeAlpha}
-              className="flex-1 cursor-pointer"
-              onChange={(e) => onCustomThemeColorChange(buildCustomColor(customThemeHex6, parseInt(e.target.value)))}
+            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Colors</span>
+            <label className="relative cursor-pointer" title="Start color">
+              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customThemeColor1 }} />
+              <input
+                type="color"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={customThemeColor1}
+                onChange={(e) => onCustomThemeColorChange(buildGradient(e.target.value, customThemeColor2))}
+              />
+            </label>
+            <span className={cn("text-[10px]", theme.textMuted)}>→</span>
+            <label className="relative cursor-pointer" title="End color">
+              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customThemeColor2 }} />
+              <input
+                type="color"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={customThemeColor2}
+                onChange={(e) => onCustomThemeColorChange(buildGradient(customThemeColor1, e.target.value))}
+              />
+            </label>
+            <div
+              className="h-7 flex-1 rounded border border-white/10"
+              style={{ background: buildGradient(customThemeColor1, customThemeColor2) }}
             />
-            <span className="w-8 text-right text-xs font-mono opacity-60">{customThemeAlpha}%</span>
           </div>
         )}
       </div>
@@ -212,30 +218,23 @@ function RoomSettingsForm({
             const active = room.buttonColor === color.id;
             if (color.id === "custom") {
               return (
-                <label
+                <button
                   key="custom"
+                  type="button"
                   className={cn(
-                    "relative flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
+                    "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
                     active ? theme.button : theme.softButton
                   )}
                   aria-pressed={active}
-                  title="Pick a custom color"
+                  title="Custom button color"
+                  onClick={() => onButtonColorChange("custom")}
                 >
                   <span
                     className="h-4 w-4 shrink-0 rounded-full border border-white/30"
-                    style={{ backgroundColor: customHex6 }}
+                    style={{ background: buildGradient(customColor1, customColor2) }}
                   />
                   <span className="truncate">Custom</span>
-                  <input
-                    type="color"
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    value={customHex6}
-                    onChange={(e) => {
-                      onButtonColorChange("custom");
-                      onCustomColorChange(buildCustomColor(e.target.value, customAlpha));
-                    }}
-                  />
-                </label>
+                </button>
               );
             }
             return (
@@ -258,17 +257,30 @@ function RoomSettingsForm({
         </div>
         {room.buttonColor === "custom" && (
           <div className="flex items-center gap-2">
-            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Opacity</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={customAlpha}
-              className="flex-1 cursor-pointer"
-              onChange={(e) => onCustomColorChange(buildCustomColor(customHex6, parseInt(e.target.value)))}
+            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Colors</span>
+            <label className="relative cursor-pointer" title="Start color">
+              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customColor1 }} />
+              <input
+                type="color"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={customColor1}
+                onChange={(e) => onCustomColorChange(buildGradient(e.target.value, customColor2))}
+              />
+            </label>
+            <span className={cn("text-[10px]", theme.textMuted)}>→</span>
+            <label className="relative cursor-pointer" title="End color">
+              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customColor2 }} />
+              <input
+                type="color"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={customColor2}
+                onChange={(e) => onCustomColorChange(buildGradient(customColor1, e.target.value))}
+              />
+            </label>
+            <div
+              className="h-7 flex-1 rounded border border-white/10"
+              style={{ background: buildGradient(customColor1, customColor2) }}
             />
-            <span className="w-8 text-right text-xs font-mono opacity-60">{customAlpha}%</span>
           </div>
         )}
       </div>
