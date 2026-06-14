@@ -134,25 +134,25 @@ export function PlayerPanel({
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
 
   // Deduplicate online users by a canonical key (email if present, otherwise id),
-  // preferring entries that have an avatar or a non-empty name.
+  // preferring entries that have an avatar or a non-empty name. Track count per key
+  // so we can show "Ravi(2)" when the same person is on multiple devices.
   const shownUsers = useMemo(() => {
     const map = new Map<string, PresenceUser>();
+    const counts = new Map<string, number>();
     for (const u of onlineUsers) {
       const emailKey = u.email ? u.email.trim().toLowerCase() : null;
       const key = emailKey || u.id;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
       const existing = map.get(key);
       if (!existing) {
         map.set(key, u);
         continue;
       }
-
-      // Prefer entries that include an avatar; otherwise prefer one with a name.
       if ((!existing.avatarUrl && u.avatarUrl) || (u.name && !existing.name)) {
         map.set(key, u);
       }
     }
-
-    return Array.from(map.values());
+    return Array.from(map.entries()).map(([key, user]) => ({ user, count: counts.get(key) ?? 1 }));
   }, [onlineUsers]);
 
   const gamePanel = snakeLadderMode && snakeLadderPanelConfig ? (
@@ -364,14 +364,17 @@ export function PlayerPanel({
                 <span>{shownUsers.length}</span>
               </div>
             </div>
-            {shownUsers.map((user, i) => {
+            {shownUsers.map(({ user, count }, i) => {
               const dotColors = ["#6ee7b7", "#93c5fd", "#d8b4fe"];
               const dot = dotColors[i % dotColors.length];
+              const tooltip = count > 1
+                ? `${user.name} — active on ${count} devices`
+                : user.name;
               return (
                 <div
                   key={user.id}
                   className={cn("group flex shrink-0 items-center gap-1.5 rounded-xl border px-2 py-1", theme.chip)}
-                  title={user.name}
+                  title={tooltip}
                 >
                   <div className="relative shrink-0">
                     {user.avatarUrl ? (
@@ -395,7 +398,12 @@ export function PlayerPanel({
                       <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-black bg-green-400" />
                     </span>
                   </div>
-                  <p className="max-w-20 truncate text-xs font-semibold">{user.name}</p>
+                  <p className="max-w-20 truncate text-xs font-semibold">
+                    {user.name}
+                    {count > 1 && (
+                      <span className="ml-0.5 opacity-60">({count})</span>
+                    )}
+                  </p>
                 </div>
               );
             })}
