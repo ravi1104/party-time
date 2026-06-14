@@ -338,12 +338,76 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const typingThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOnlineCountRef = useRef<number | null>(null);
   const botRefillFiredRef = useRef(false);
+  // Ref so handleRoomSync (defined before launchEmojiParty) can call it without a forward reference
+  const launchEmojiPartyRef = useRef<(emoji: string) => void>(() => {});
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
+    // Chat message from another client — show instantly
+    if (syncType === "chat-message") {
+      const id = typeof payload.id === "string" ? payload.id : "";
+      const text = typeof payload.text === "string" ? payload.text : "";
+      const authorName = typeof payload.authorName === "string" ? payload.authorName : "";
+      const authorEmail = typeof payload.authorEmail === "string" ? payload.authorEmail : null;
+      const createdAt = typeof payload.createdAt === "string" ? payload.createdAt : new Date().toISOString();
+      if (id && text) {
+        setChatMessages(prev => mergeMessages(prev, [{ id, authorName, authorEmail, text, createdAt, reactions: [] }]));
+      }
+      return;
+    }
+    // Emoji burst from another client
+    if (syncType === "emoji-burst" && typeof payload.emoji === "string") {
+      if (payload.authorEmail !== viewer?.email) launchEmojiPartyRef.current(payload.emoji);
+      return;
+    }
+    // Message reaction from another client — optimistic update
+    if (syncType === "chat-reaction") {
+      const messageId = typeof payload.messageId === "string" ? payload.messageId : "";
+      const emoji = typeof payload.emoji === "string" ? payload.emoji : "";
+      const remove = payload.remove === true;
+      const authorName = typeof payload.authorName === "string" ? payload.authorName : "";
+      const authorEmail = typeof payload.authorEmail === "string" ? payload.authorEmail : null;
+      if (messageId && emoji) {
+        setChatMessages(prev => prev.map(msg => {
+          if (msg.id !== messageId) return msg;
+          let reactions = [...msg.reactions];
+          if (remove) {
+            reactions = reactions.filter(r => !(r.emoji === emoji && r.authorEmail === authorEmail));
+          } else if (!reactions.some(r => r.emoji === emoji && r.authorEmail === authorEmail)) {
+            reactions = [...reactions, { id: makeLocalId("r"), emoji, authorName, authorEmail, createdAt: new Date().toISOString() }];
+          }
+          return { ...msg, reactions };
+        }));
+      }
+      return;
+    }
+    // Temporary-item reaction from another client — optimistic update
+    if (syncType === "temp-reaction") {
+      const itemId = typeof payload.itemId === "string" ? payload.itemId : "";
+      const emoji = typeof payload.emoji === "string" ? payload.emoji : "";
+      const remove = payload.remove === true;
+      const authorName = typeof payload.authorName === "string" ? payload.authorName : "";
+      const authorEmail = typeof payload.authorEmail === "string" ? payload.authorEmail : null;
+      if (itemId && emoji) {
+        setRoom(prev => ({
+          ...prev,
+          temporaryItems: prev.temporaryItems.map(item => {
+            if (item.id !== itemId || item.kind !== "media") return item;
+            let reactions = [...item.reactions];
+            if (remove) {
+              reactions = reactions.filter(r => !(r.emoji === emoji && r.authorEmail === authorEmail));
+            } else if (!reactions.some(r => r.emoji === emoji && r.authorEmail === authorEmail)) {
+              reactions = [...reactions, { id: makeLocalId("r"), emoji, authorName, authorEmail, createdAt: new Date().toISOString() }];
+            }
+            return { ...item, reactions };
+          }),
+        }));
+      }
+      return;
+    }
+    // Playback sync
     setRoom(prev => {
       const pos = typeof payload.positionSeconds === "number" ? payload.positionSeconds : prev.positionSeconds;
       const now = new Date().toISOString();
-      // Reset updatedAt to now so getLivePositionSeconds drift calc starts from 0
       if (syncType === "play") return { ...prev, isPlaying: true, positionSeconds: pos, updatedAt: now };
       if (syncType === "pause") return { ...prev, isPlaying: false, positionSeconds: pos };
       if (syncType === "seek") return { ...prev, positionSeconds: pos, updatedAt: now };
@@ -359,7 +423,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return prev;
     });
-  }, []);
+  }, [viewer?.email]);
 
   const handleRoomJoinState = useCallback((state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number }) => {
     const elapsedSec = state.isPlaying ? (Date.now() - state.updatedAtMs) / 1000 : 0;
@@ -826,6 +890,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
     }, 4800);
   }, []);
+  launchEmojiPartyRef.current = launchEmojiParty;
 
   const acceptRoom = useCallback((nextRoom: RoomDetails) => {
     if (nextRoom.messages.length) {
@@ -1416,9 +1481,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             break;
           case "message":
             if (data.message) {
-              setChatMessages((currentMessages) => mergeMessages(currentMessages, [data.message!]));
-              // Remove any pending from the same author+text so the confirmed message
-              // doesn't briefly double-show alongside its still-in-flight pending copy.
+              setChatMessages((currentMessages) => {
+                // Remove any socket-optimistic copy (localId prefix) before merging the real DB record
+                const withoutOptimistic = data.message!.authorEmail
+                  ? currentMessages.filter(
+                      (m) =>
+                        !(m.id.startsWith("local:") &&
+                          m.authorEmail === data.message!.authorEmail &&
+                          m.text === data.message!.text)
+                    )
+                  : currentMessages;
+                return mergeMessages(withoutOptimistic, [data.message!]);
+              });
+              // Remove matching pending message from the sender's view
               if (data.message.authorEmail) {
                 setPendingChatMessages((current) =>
                   current.filter(
@@ -1910,6 +1985,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   function broadcastEmojiParty(emoji: string) {
+    // Socket-first: other clients get the burst instantly; DB persist is background
+    sendRoomSync("emoji-burst", {
+      emoji,
+      authorName: userProfile?.displayName ?? viewer?.name ?? "Guest",
+      authorEmail: viewer?.email ?? null,
+    });
     void createTemporaryItem({ kind: "emoji", emoji });
   }
 
@@ -1930,67 +2011,82 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   async function handleReactEmoji(messageId: string, emoji: string, remove = false) {
-    if (!remove) {
-      launchEmojiParty(emoji);
-    }
+    if (!remove) launchEmojiParty(emoji);
 
     const isMediaItem = room.temporaryItems.some((item) => item.id === messageId && item.kind === "media");
+    const authorName = userProfile?.displayName ?? viewer?.name ?? "Guest";
+    const authorEmail = viewer?.email ?? null;
 
-    try {
-      if (isMediaItem) {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ itemId: messageId, emoji, remove }),
-        });
-        const data = (await response.json().catch(() => ({}))) as {
-          room?: RoomDetails;
-          error?: string;
-        };
-
-        if (!response.ok || !data.room) {
-          throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
+    // Socket-first: optimistic local update + instant broadcast to others
+    if (isMediaItem) {
+      setRoom(prev => ({
+        ...prev,
+        temporaryItems: prev.temporaryItems.map(item => {
+          if (item.id !== messageId || item.kind !== "media") return item;
+          let reactions = [...item.reactions];
+          if (remove) {
+            reactions = reactions.filter(r => !(r.emoji === emoji && r.authorEmail === authorEmail));
+          } else if (!reactions.some(r => r.emoji === emoji && r.authorEmail === authorEmail)) {
+            reactions = [...reactions, { id: makeLocalId("r"), emoji, authorName, authorEmail, createdAt: new Date().toISOString() }];
+          }
+          return { ...item, reactions };
+        }),
+      }));
+      sendRoomSync("temp-reaction", { itemId: messageId, emoji, remove, authorName, authorEmail });
+    } else {
+      setChatMessages(prev => prev.map(msg => {
+        if (msg.id !== messageId) return msg;
+        let reactions = [...msg.reactions];
+        if (remove) {
+          reactions = reactions.filter(r => !(r.emoji === emoji && r.authorEmail === authorEmail));
+        } else if (!reactions.some(r => r.emoji === emoji && r.authorEmail === authorEmail)) {
+          reactions = [...reactions, { id: makeLocalId("r"), emoji, authorName, authorEmail, createdAt: new Date().toISOString() }];
         }
+        return { ...msg, reactions };
+      }));
+      sendRoomSync("chat-reaction", { messageId, emoji, remove, authorName, authorEmail });
+    }
 
-        if (data.room.temporaryItems.length) {
-          mergeTemporaryItems(data.room.temporaryItems);
-        }
-      } else {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messageId, emoji, remove }),
-        });
-        const data = (await response.json().catch(() => ({}))) as {
-          room?: RoomDetails;
-          error?: string;
-        };
-
-        if (!response.ok || !data.room) {
-          throw new Error(data.error ?? (remove ? "Reaction removal failed." : "Reaction failed."));
-        }
-
-        setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
-        setRoom(data.room);
-      }
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : remove ? "Reaction removal failed." : "Reaction failed.");
+    // Background DB persist — overwrites optimistic state with authoritative data on success
+    if (isMediaItem) {
+      fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId: messageId, emoji, remove }),
+      })
+        .then(r => r.json().catch(() => ({})))
+        .then((data: { room?: RoomDetails }) => {
+          if (data.room?.temporaryItems.length) mergeTemporaryItems(data.room.temporaryItems);
+        })
+        .catch(() => {});
+    } else {
+      fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId, emoji, remove }),
+      })
+        .then(r => r.json().catch(() => ({})))
+        .then((data: { room?: RoomDetails }) => {
+          if (data.room?.messages) setChatMessages(prev => mergeMessages(prev, data.room!.messages));
+        })
+        .catch(() => {});
     }
   }
 
   async function sendChatText(nextText: string) {
     const text = nextText.trim();
+    if (!text) return;
 
-    if (!text) {
-      return;
-    }
+    const authorName = userProfile?.displayName ?? viewer?.name ?? "Guest";
+    const authorEmail = viewer?.email ?? null;
+    const createdAt = new Date().toISOString();
 
     const pendingMessage: PendingRoomMessage = {
       id: makeLocalId("pending-message"),
-      authorName: userProfile?.displayName ?? viewer?.name ?? "Guest",
-      authorEmail: viewer?.email ?? null,
+      authorName,
+      authorEmail,
       text,
-      createdAt: new Date().toISOString(),
+      createdAt,
       reactions: [],
       deliveryStatus: "sending",
     };
@@ -2000,6 +2096,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setPendingChatMessages((currentMessages) => [...currentMessages, pendingMessage]);
     setError("");
 
+    // Socket-first: other clients see the message instantly (same localId so they can dedup later)
+    sendRoomSync("chat-message", { id: pendingMessage.id, authorName, authorEmail, text, createdAt });
+
+    // Background DB persist
     chatSendQueueRef.current = chatSendQueueRef.current.then(async () => {
       try {
         const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
@@ -2020,19 +2120,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
         setRoom(data.room);
 
-        // If the message mentions @bot, fire the bot in the background (no await — response arrives via SSE)
         if (/^@bot\b/i.test(text)) {
-          // Save the search query so the auto-refill knows what to add when the playlist runs low
           const playCmd = /^@bot\s+(?:play|queue|start|put\s+on|load)\s+(.+)/i.exec(text);
           if (playCmd) {
             try { localStorage.setItem("party-time:bot-query", playCmd[1].trim()); } catch {}
-            botRefillFiredRef.current = false; // new session — reset refill guard
+            botRefillFiredRef.current = false;
           }
           fetch(`/api/rooms/${encodeURIComponent(roomId)}/bot`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text }),
-          }).catch(() => {/* best-effort */});
+          }).catch(() => {});
         }
       } catch (caughtError) {
         setPendingChatMessages((currentMessages) =>
