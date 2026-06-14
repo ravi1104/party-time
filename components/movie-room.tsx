@@ -342,9 +342,18 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
     setRoom(prev => {
       const pos = typeof payload.positionSeconds === "number" ? payload.positionSeconds : prev.positionSeconds;
-      if (syncType === "play") return { ...prev, isPlaying: true, positionSeconds: pos };
+      const now = new Date().toISOString();
+      // Reset updatedAt to now so getLivePositionSeconds drift calc starts from 0
+      if (syncType === "play") return { ...prev, isPlaying: true, positionSeconds: pos, updatedAt: now };
       if (syncType === "pause") return { ...prev, isPlaying: false, positionSeconds: pos };
-      if (syncType === "seek") return { ...prev, positionSeconds: pos };
+      if (syncType === "seek") return { ...prev, positionSeconds: pos, updatedAt: now };
+      if (syncType === "join-state") {
+        const isPlaying = typeof payload.isPlaying === "boolean" ? payload.isPlaying : prev.isPlaying;
+        const posAtUpdate = typeof payload.positionAtUpdate === "number" ? payload.positionAtUpdate : prev.positionSeconds;
+        const updatedAtMs = typeof payload.updatedAtMs === "number" ? payload.updatedAtMs : Date.now();
+        const elapsed = isPlaying ? (Date.now() - updatedAtMs) / 1000 : 0;
+        return { ...prev, isPlaying, positionSeconds: Math.max(0, posAtUpdate + elapsed), updatedAt: now };
+      }
       if (syncType === "stream-navigate" && typeof payload.youtubeUrl === "string") {
         return { ...prev, youtubeUrl: payload.youtubeUrl, youtubeVideoId: "", isPlaying: false, positionSeconds: 0 };
       }
@@ -353,10 +362,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, []);
 
   const handleRoomJoinState = useCallback((state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number }) => {
-    // Compute live position (how much time has elapsed since the server recorded the state)
     const elapsedSec = state.isPlaying ? (Date.now() - state.updatedAtMs) / 1000 : 0;
     const livePos = Math.max(0, state.positionAtUpdate + elapsedSec);
-    setRoom(prev => ({ ...prev, isPlaying: state.isPlaying, positionSeconds: livePos }));
+    setRoom(prev => ({ ...prev, isPlaying: state.isPlaying, positionSeconds: livePos, updatedAt: new Date().toISOString() }));
   }, []);
 
   const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping, sendRoomSync } = useRealtimeServer({
@@ -1102,7 +1110,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         : safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
 
       // 1. Update local state immediately — socket is source of truth.
-      setRoom(prev => ({ ...prev, isPlaying: nextIsPlaying, positionSeconds }));
+      setRoom(prev => ({ ...prev, isPlaying: nextIsPlaying, positionSeconds, updatedAt: new Date().toISOString() }));
 
       // 2. Drive local player (YouTube IFrame API or <video> element).
       suppressPlayerEventsRef.current = true;
@@ -1152,9 +1160,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handleSeekTo = useCallback(
     (positionSeconds: number) => {
-      setRoom(prev => ({ ...prev, positionSeconds }));
+      setRoom(prev => ({ ...prev, positionSeconds, updatedAt: new Date().toISOString() }));
+      suppressPlayerEventsRef.current = true;
       try { playerRef.current?.seekTo(positionSeconds, true); } catch { /* best-effort */ }
       if (videoRef.current) videoRef.current.currentTime = positionSeconds;
+      window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       setPlayerCurrentTime(positionSeconds);
       sendRoomSync("seek", { positionSeconds });
       persistSync({ positionSeconds }, "seek");
@@ -1162,32 +1172,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [sendRoomSync, persistSync]
   );
 
-  const handleForceSync = useCallback(async () => {
-    const t1 = performance.now();
-    try {
-      const res = await fetch(`/api/rooms/${room.id}`);
-      const t2 = performance.now();
-      if (!res.ok) return;
-      const fresh = await res.json() as { isPlaying: boolean; positionSeconds: number; updatedAt: string };
-      if (!fresh.isPlaying) return;
-      // Half RTT is already captured in (Date.now() - updatedAt) since we measure after receiving.
-      // Add half of fetch RTT to compensate for any clock skew / remaining network delay.
-      const halfRttSec = (t2 - t1) / 2 / 1000;
-      const elapsed = (Date.now() - Date.parse(fresh.updatedAt)) / 1000;
-      const livePos = Math.max(0, fresh.positionSeconds + elapsed + halfRttSec);
-      try { playerRef.current?.seekTo(livePos, true); } catch { /* best-effort */ }
-      setPlayerCurrentTime(livePos);
-    } catch { /* best-effort */ }
-  }, [room.id]);
+  const handleForceSync = useCallback(() => {
+    // Request live state from server via socket — instant vs 800ms HTTP fetch
+    sendRoomSync("request-sync", {});
+  }, [sendRoomSync]);
 
   const handleSeek = useCallback(
     (deltaSeconds: number) => {
       const video = videoRef.current;
       const currentSeconds = video ? video.currentTime : safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
       const positionSeconds = Math.max(0, currentSeconds + deltaSeconds);
-      setRoom(prev => ({ ...prev, positionSeconds }));
+      setRoom(prev => ({ ...prev, positionSeconds, updatedAt: new Date().toISOString() }));
+      suppressPlayerEventsRef.current = true;
       try { playerRef.current?.seekTo(positionSeconds, true); } catch { /* best-effort */ }
       if (video) video.currentTime = positionSeconds;
+      window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       sendRoomSync("seek", { positionSeconds });
       persistSync({ positionSeconds }, "seek");
     },
@@ -1349,12 +1348,29 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
       const latestRoom = roomRef.current;
       const positionSeconds = safePlayerTime(event.target, latestRoom.positionSeconds);
+      const now = new Date().toISOString();
+
+      // Handle PAUSED first so roomRef is updated before PLAYING fires (native seek case)
+      if (event.data === playerState?.PAUSED && latestRoom.isPlaying) {
+        if (pendingPlayRef.current) {
+          pendingPlayRef.current = false;
+          setAutoplayBlocked(true);
+        } else {
+          roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
+          setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
+          sendRoomSync("pause", { isPlaying: false, positionSeconds });
+          persistSync({ isPlaying: false, positionSeconds }, "pause");
+        }
+      }
 
       if (event.data === playerState?.PLAYING) {
         pendingPlayRef.current = false;
         setAutoplayBlocked(false);
-        if (!latestRoom.isPlaying) {
-          setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds }));
+        // Re-read roomRef — PAUSED may have just updated it (YouTube native seek)
+        const currentRoom = roomRef.current;
+        if (!currentRoom.isPlaying) {
+          roomRef.current = { ...currentRoom, isPlaying: true, positionSeconds, updatedAt: now };
+          setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds, updatedAt: now }));
           sendRoomSync("play", { isPlaying: true, positionSeconds });
           persistSync({ isPlaying: true, positionSeconds }, "play");
         }
@@ -1363,20 +1379,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (event.data === playerState?.ENDED && latestRoom.isPlaying) {
         pendingPlayRef.current = false;
         if (!playNextPlaylistTrack(latestRoom)) {
+          roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
           setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
           sendRoomSync("pause", { isPlaying: false, positionSeconds });
           persistSync({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
-        }
-      }
-
-      if (event.data === playerState?.PAUSED && latestRoom.isPlaying) {
-        if (pendingPlayRef.current) {
-          pendingPlayRef.current = false;
-          setAutoplayBlocked(true);
-        } else {
-          setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
-          sendRoomSync("pause", { isPlaying: false, positionSeconds });
-          persistSync({ isPlaying: false, positionSeconds }, "pause");
         }
       }
     },

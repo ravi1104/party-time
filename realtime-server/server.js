@@ -331,8 +331,14 @@ wss.on("connection", (ws) => {
 
       case "room-sync":
         if (meta?.roomId && data.syncType) {
-          applyRoomSync(meta.roomId, data.syncType, data.payload ?? {});
-          broadcast(meta.roomId, { type: "room-sync", syncType: data.syncType, payload: data.payload ?? {} }, ws);
+          if (data.syncType === "request-sync") {
+            // Respond only to the requester with current live state
+            const sync = roomSyncState.get(meta.roomId);
+            if (sync) send(ws, { type: "room-sync", syncType: "join-state", payload: sync });
+          } else {
+            applyRoomSync(meta.roomId, data.syncType, data.payload ?? {});
+            broadcast(meta.roomId, { type: "room-sync", syncType: data.syncType, payload: data.payload ?? {} }, ws);
+          }
         }
         break;
     }
