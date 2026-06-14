@@ -31,20 +31,6 @@ export const roomThemes: MovieRoomTheme[] = [
     focus: "focus:ring-cyan-300/50",
   },
   {
-    id: "aurora",
-    label: "Aurora",
-    page: "bg-gradient-to-br from-fuchsia-950 via-cyan-950 to-emerald-950 text-white",
-    panel: "border-fuchsia-100/15 bg-white/10 shadow-fuchsia-950/35 backdrop-blur-xl",
-    panelStrong: "border-teal-100/15 bg-white/15 shadow-fuchsia-950/40 backdrop-blur-xl",
-    input: "border-white/15 bg-slate-950/30 text-white placeholder:text-white/60",
-    chip: "border-teal-100/15 bg-white/10 text-white/90",
-    button: "bg-gradient-to-r from-cyan-300 via-teal-300 to-emerald-200 text-slate-950 shadow-lg shadow-cyan-300/20 hover:from-cyan-200 hover:via-teal-200 hover:to-emerald-100",
-    softButton: "border-white/15 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/70",
-    swatch: "bg-teal-300",
-    focus: "focus:ring-teal-200/50",
-  },
-  {
     id: "sunset",
     label: "Sunset",
     page: "bg-gradient-to-br from-rose-950 via-orange-950 to-amber-950 text-white",
@@ -57,20 +43,6 @@ export const roomThemes: MovieRoomTheme[] = [
     textMuted: "text-white/70",
     swatch: "bg-amber-300",
     focus: "focus:ring-amber-200/50",
-  },
-  {
-    id: "ocean",
-    label: "Ocean",
-    page: "bg-gradient-to-br from-cyan-950 via-blue-950 to-slate-950 text-white",
-    panel: "border-sky-100/15 bg-white/10 shadow-blue-950/35 backdrop-blur-xl",
-    panelStrong: "border-sky-100/15 bg-white/15 shadow-blue-950/45 backdrop-blur-xl",
-    input: "border-sky-100/15 bg-slate-950/30 text-white placeholder:text-white/60",
-    chip: "border-sky-100/15 bg-white/10 text-white/90",
-    button: "bg-gradient-to-r from-sky-300 via-cyan-300 to-slate-200 text-slate-950 shadow-lg shadow-sky-300/20 hover:from-sky-200 hover:via-cyan-200 hover:to-slate-100",
-    softButton: "border-white/15 bg-white/10 text-white hover:bg-white/15",
-    textMuted: "text-white/70",
-    swatch: "bg-sky-300",
-    focus: "focus:ring-sky-200/50",
   },
   {
     id: "forest",
@@ -101,18 +73,18 @@ export const roomThemes: MovieRoomTheme[] = [
     focus: "focus:ring-slate-900/25",
   },
   {
-    id: "shuffle",
-    label: "Shuffle",
-    page: "shuffle-page-bg text-white",
+    id: "custom",
+    label: "Custom",
+    page: "bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white",
     panel: "border-white/12 bg-white/10 shadow-black/40 backdrop-blur-xl",
     panelStrong: "border-white/15 bg-white/15 shadow-black/45 backdrop-blur-xl",
     input: "border-white/15 bg-slate-950/30 text-white placeholder:text-white/60",
     chip: "border-white/12 bg-white/10 text-white/90",
-    button: "shuffle-btn-bg shadow-lg shadow-fuchsia-300/20",
+    button: "bg-[var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
     softButton: "border-white/15 bg-white/10 text-white hover:bg-white/15",
     textMuted: "text-white/70",
-    swatch: "shuffle-swatch",
-    focus: "focus:ring-fuchsia-300/50",
+    swatch: "bg-[var(--custom-btn,#f9a8d4)]",
+    focus: "focus:ring-[var(--custom-btn,#f9a8d4)]/50",
   },
 ];
 
@@ -133,25 +105,25 @@ export const buttonColors: ButtonColorOption[] = [
     focus: "focus:ring-cyan-300/45",
   },
   {
-    id: "rose",
-    label: "Rose",
-    button: "bg-gradient-to-r from-rose-400 via-fuchsia-400 to-pink-300 text-white shadow-lg shadow-rose-400/20 hover:from-rose-300 hover:via-fuchsia-300 hover:to-pink-200",
-    swatch: "bg-rose-400",
-    focus: "focus:ring-rose-400/45",
-  },
-  {
-    id: "violet",
-    label: "Violet",
-    button: "bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-300 text-white shadow-lg shadow-violet-400/20 hover:from-violet-300 hover:via-fuchsia-300 hover:to-pink-200",
-    swatch: "bg-violet-400",
-    focus: "focus:ring-violet-400/45",
-  },
-  {
     id: "amber",
     label: "Amber",
     button: "bg-gradient-to-r from-amber-300 via-orange-300 to-amber-200 text-slate-950 shadow-lg shadow-amber-300/20 hover:from-amber-200 hover:via-orange-200 hover:to-amber-100",
     swatch: "bg-amber-300",
     focus: "focus:ring-amber-300/45",
+  },
+  {
+    id: "lime",
+    label: "Lime",
+    button: "bg-gradient-to-r from-lime-300 via-emerald-300 to-lime-200 text-slate-950 shadow-lg shadow-lime-300/20 hover:from-lime-200 hover:via-emerald-200 hover:to-lime-100",
+    swatch: "bg-lime-300",
+    focus: "focus:ring-lime-300/45",
+  },
+  {
+    id: "pink",
+    label: "Pink",
+    button: "bg-gradient-to-r from-pink-300 via-rose-300 to-fuchsia-300 text-slate-950 shadow-lg shadow-pink-300/20 hover:from-pink-200 hover:via-rose-200 hover:to-fuchsia-200",
+    swatch: "bg-pink-300",
+    focus: "focus:ring-pink-300/45",
   },
   {
     id: "emerald",
@@ -168,18 +140,11 @@ export const buttonColors: ButtonColorOption[] = [
     focus: "focus:ring-sky-300/45",
   },
   {
-    id: "lime",
-    label: "Lime",
-    button: "bg-gradient-to-r from-lime-300 via-emerald-300 to-lime-200 text-slate-950 shadow-lg shadow-lime-300/20 hover:from-lime-200 hover:via-emerald-200 hover:to-lime-100",
-    swatch: "bg-lime-300",
-    focus: "focus:ring-lime-300/45",
-  },
-  {
-    id: "pink",
-    label: "Pink",
-    button: "bg-gradient-to-r from-pink-300 via-rose-300 to-fuchsia-300 text-slate-950 shadow-lg shadow-pink-300/20 hover:from-pink-200 hover:via-rose-200 hover:to-fuchsia-200",
-    swatch: "bg-pink-300",
-    focus: "focus:ring-pink-300/45",
+    id: "custom",
+    label: "Custom",
+    button: "bg-[var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
+    swatch: "bg-[var(--custom-btn,#f9a8d4)]",
+    focus: "focus:ring-[var(--custom-btn,#f9a8d4)]/45",
   },
 ];
 
@@ -189,6 +154,12 @@ export function getTheme(themeId: RoomTheme, buttonColor: RoomButtonColor): Movi
   const color = buttonColors.find((c) => c.id === buttonColor);
   if (!color) return base;
   return { ...base, button: color.button, swatch: color.swatch, focus: color.focus };
+}
+
+export function resolveAccentColor(theme: MovieRoomTheme, buttonColor: RoomButtonColor, customColor: string | null | undefined): string {
+  if (buttonColor === "custom" && customColor) return customColor;
+  if (theme.id === "custom" && customColor) return customColor;
+  return getSwatchColor(theme.swatch);
 }
 
 export function cn(...classes: Array<string | false | null | undefined>) {

@@ -165,6 +165,8 @@ function createDefaultRoom(roomId: string): RoomDetails {
     name: humanizeRoomId(id),
     theme: "midnight",
     buttonColor: null,
+    customColor: null,
+    customThemeColor: null,
     youtubeUrl: "",
     youtubeVideoId: "",
     isPlaying: false,
@@ -594,6 +596,8 @@ export async function updateRoomDetails(
   if ("name" in payload) updates.name = payload.name;
   if ("theme" in payload) updates.theme = payload.theme;
   if ("buttonColor" in payload) updates.buttonColor = payload.buttonColor;
+  if ("customColor" in payload) updates.customColor = payload.customColor;
+  if ("customThemeColor" in payload) updates.customThemeColor = payload.customThemeColor;
   if ("youtubeUrl" in payload) {
     updates.youtubeUrl = payload.youtubeUrl ?? "";
     updates.youtubeVideoId = extractYouTubeVideoId(payload.youtubeUrl ?? "");

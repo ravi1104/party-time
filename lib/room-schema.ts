@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-export const roomThemeSchema = z.enum(["midnight", "aurora", "sunset", "ocean", "forest", "studio", "shuffle"]);
+export const roomThemeSchema = z.enum(["midnight", "sunset", "forest", "studio", "custom"]);
 
 export const roomButtonColorSchema = z
-  .enum(["cyan", "rose", "violet", "amber", "emerald", "sky", "lime", "pink"])
+  .enum(["cyan", "amber", "lime", "pink", "emerald", "sky", "custom"])
   .nullable()
   .default(null);
 
@@ -115,6 +115,8 @@ export const roomDetailsSchema = z.object({
   activeBackgroundUrl: z.string().nullable().default(null),
   chatBackgroundImages: z.array(z.string().min(1)).max(5).default([]),
   activeChatBackgroundUrl: z.string().nullable().default(null),
+  customColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().default(null),
+  customThemeColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().default(null),
 });
 
 export const updateRoomDetailsSchema = z
@@ -122,6 +124,8 @@ export const updateRoomDetailsSchema = z
     name: z.string().trim().min(2, "Room name needs at least 2 characters.").max(44).optional(),
     theme: roomThemeSchema.optional(),
     buttonColor: roomButtonColorSchema.optional(),
+    customColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().optional(),
+    customThemeColor: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).nullable().optional(),
     youtubeUrl: z.string().trim().max(500).optional(),
     isPlaying: z.boolean().optional(),
     positionSeconds: z.number().finite().min(0).max(86400).optional(),
