@@ -53,6 +53,8 @@ type RoomPatch = Partial<
     | "activeTrackIndex"
     | "activeBackgroundUrl"
     | "activeChatBackgroundUrl"
+    | "customColor"
+    | "customThemeColor"
   >
 >;
 
@@ -255,6 +257,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "embed">(initialEmbedUrl ? "embed" : "youtube");
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [syncLatency, setSyncLatency] = useState<{ ms: number; action: string } | null>(null);
+  useEffect(() => {
+    if (!syncLatency) return;
+    const t = setTimeout(() => setSyncLatency(null), 3000);
+    return () => clearTimeout(t);
+  }, [syncLatency]);
   const [chatCollapsed, setChatCollapsed] = useLocalStorage("party-time:chat-collapsed", false);
   const [playlistCollapsed, setPlaylistCollapsed] = useLocalStorage("party-time:playlist-collapsed", false);
   const [gameMode, setGameMode] = useState(false);
@@ -284,7 +292,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
-  const [expandedPlaylistId, setExpandedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
+  const [expandedPlaylistId, setExpandedPlaylistId] = useLocalStorage("party-time:expanded-playlist", initialRoom.playlists[0]?.id ?? "");
   const [playlistTrackInput, setPlaylistTrackInput] = useState("");
   const [chatMessages, setChatMessages] = useState<RoomMessage[]>(initialRoom.messages.slice(-30));
   const [pendingChatMessages, setPendingChatMessages] = useState<PendingRoomMessage[]>([]);
@@ -327,12 +335,31 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const prevOnlineCountRef = useRef<number | null>(null);
   const botRefillFiredRef = useRef(false);
 
-  const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping } = useRealtimeServer({
+  const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
+    setRoom(prev => {
+      const pos = typeof payload.positionSeconds === "number" ? payload.positionSeconds : prev.positionSeconds;
+      if (syncType === "play") return { ...prev, isPlaying: true, positionSeconds: pos };
+      if (syncType === "pause") return { ...prev, isPlaying: false, positionSeconds: pos };
+      if (syncType === "seek") return { ...prev, positionSeconds: pos };
+      return prev;
+    });
+  }, []);
+
+  const handleRoomJoinState = useCallback((state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number }) => {
+    // Compute live position (how much time has elapsed since the server recorded the state)
+    const elapsedSec = state.isPlaying ? (Date.now() - state.updatedAtMs) / 1000 : 0;
+    const livePos = Math.max(0, state.positionAtUpdate + elapsedSec);
+    setRoom(prev => ({ ...prev, isPlaying: state.isPlaying, positionSeconds: livePos }));
+  }, []);
+
+  const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping, sendRoomSync } = useRealtimeServer({
     roomId,
     userId: viewer?.id ?? null,
     name: userProfile?.displayName ?? viewer?.name ?? null,
     email: viewer?.email ?? null,
     avatarUrl: userProfile?.avatarUrl ?? null,
+    onRoomSync: handleRoomSync,
+    onRoomJoinState: handleRoomJoinState,
   });
 
   const effectiveOnlineUsers: PresenceUser[] = useMemo(() => {
@@ -852,6 +879,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     async (patch: RoomPatch, action = "update") => {
       setSaving(true);
       setError("");
+      const t0 = performance.now();
 
       try {
         const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
@@ -859,6 +887,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ patch, action }),
         });
+        const ms = Math.round(performance.now() - t0);
         const data = (await response.json().catch(() => ({}))) as {
           room?: RoomDetails;
           error?: string;
@@ -868,6 +897,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           throw new Error(data.error ?? "Room update failed.");
         }
 
+        setSyncLatency({ ms, action });
         setRoom(data.room);
         return data.room;
       } catch (caughtError) {
@@ -879,6 +909,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     },
     [roomId]
   );
+
+  // Silent background write — socket already handled state & broadcast; this only persists to Firebase.
+  const persistSync = useCallback((patch: RoomPatch, action = "update") => {
+    const t0 = performance.now();
+    void fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ patch, action }),
+    }).then(async (res) => {
+      const ms = Math.round(performance.now() - t0);
+      const data = await res.json().catch(() => ({})) as { room?: RoomDetails };
+      if (res.ok && data.room) setSyncLatency({ ms, action });
+    }).catch(() => { /* best-effort persistence */ });
+  }, [roomId]);
 
   // Auto-pause when everyone else leaves and the room empties to just the viewer
   useEffect(() => {
@@ -1024,7 +1068,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     (nextIsPlaying: boolean) => {
       const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
 
-      // Optimistically drive the player immediately — don't wait for the server round-trip.
+      // 1. Update local state immediately — socket is source of truth.
+      setRoom(prev => ({ ...prev, isPlaying: nextIsPlaying, positionSeconds }));
+
+      // 2. Drive local player.
       suppressPlayerEventsRef.current = true;
       try {
         if (nextIsPlaying) {
@@ -1037,9 +1084,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       } catch { /* best-effort */ }
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
 
-      void patchRoom({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
+      // 3. Broadcast to all other clients via socket — instant, no Firebase.
+      sendRoomSync(nextIsPlaying ? "play" : "pause", { isPlaying: nextIsPlaying, positionSeconds });
+
+      // 4. Background Firebase persist only — no state update, no spinner.
+      persistSync({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
     },
-    [patchRoom]
+    [sendRoomSync, persistSync]
   );
 
   // Poll playback position every second while playing so the progress bar stays current.
@@ -1060,13 +1111,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   const handleSeekTo = useCallback(
     (positionSeconds: number) => {
-      try {
-        playerRef.current?.seekTo(positionSeconds, true);
-      } catch { /* best-effort */ }
+      setRoom(prev => ({ ...prev, positionSeconds }));
+      try { playerRef.current?.seekTo(positionSeconds, true); } catch { /* best-effort */ }
       setPlayerCurrentTime(positionSeconds);
-      void patchRoom({ positionSeconds }, "seek");
+      sendRoomSync("seek", { positionSeconds });
+      persistSync({ positionSeconds }, "seek");
     },
-    [patchRoom]
+    [sendRoomSync, persistSync]
   );
 
   const handleForceSync = useCallback(async () => {
@@ -1091,16 +1142,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     (deltaSeconds: number) => {
       const currentSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
       const positionSeconds = Math.max(0, currentSeconds + deltaSeconds);
-
-      try {
-        playerRef.current?.seekTo(positionSeconds, true);
-      } catch {
-        // Best-effort seek; the database state still updates below.
-      }
-
-      void patchRoom({ positionSeconds }, "seek");
+      setRoom(prev => ({ ...prev, positionSeconds }));
+      try { playerRef.current?.seekTo(positionSeconds, true); } catch { /* best-effort */ }
+      sendRoomSync("seek", { positionSeconds });
+      persistSync({ positionSeconds }, "seek");
     },
-    [patchRoom]
+    [sendRoomSync, persistSync]
   );
 
   const handlePlaylistModeChange = useCallback(() => {
@@ -1263,29 +1310,33 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         pendingPlayRef.current = false;
         setAutoplayBlocked(false);
         if (!latestRoom.isPlaying) {
-          void patchRoom({ isPlaying: true, positionSeconds }, "play");
+          setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds }));
+          sendRoomSync("play", { isPlaying: true, positionSeconds });
+          persistSync({ isPlaying: true, positionSeconds }, "play");
         }
       }
 
       if (event.data === playerState?.ENDED && latestRoom.isPlaying) {
         pendingPlayRef.current = false;
         if (!playNextPlaylistTrack(latestRoom)) {
-          void patchRoom({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
+          setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
+          sendRoomSync("pause", { isPlaying: false, positionSeconds });
+          persistSync({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
         }
       }
 
       if (event.data === playerState?.PAUSED && latestRoom.isPlaying) {
         if (pendingPlayRef.current) {
-          // Browser blocked our autoplay attempt — don't write isPlaying=false to the server,
-          // just show a prompt so the local user can click to start playback.
           pendingPlayRef.current = false;
           setAutoplayBlocked(true);
         } else {
-          void patchRoom({ isPlaying: false, positionSeconds }, "pause");
+          setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
+          sendRoomSync("pause", { isPlaying: false, positionSeconds });
+          persistSync({ isPlaying: false, positionSeconds }, "pause");
         }
       }
     },
-    [patchRoom, playNextPlaylistTrack]
+    [playNextPlaylistTrack, sendRoomSync, persistSync]
   );
 
   useEffect(() => {
@@ -2205,17 +2256,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   return (
     <main
       className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
-      style={{
-        "--wave-color": accentColor,
-        "--custom-btn": room.customColor ?? "#f9a8d4",
-        ...(room.activeBackgroundUrl ? {
-          backgroundImage: `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        } : room.theme === "custom" && room.customThemeColor ? {
-          background: `linear-gradient(135deg, color-mix(in srgb, ${room.customThemeColor.slice(0, 7)} 35%, #020617) 0%, color-mix(in srgb, ${room.customThemeColor.slice(0, 7)} 15%, #0f172a) 50%, color-mix(in srgb, ${room.customThemeColor.slice(0, 7)} 25%, #020617) 100%)`,
-        } : {}),
-      } as React.CSSProperties}
+      style={(() => {
+        const s: Record<string, string> = {
+          "--wave-color": accentColor,
+          "--custom-btn": room.customColor ?? "#f9a8d4",
+        };
+        if (room.activeBackgroundUrl) {
+          s.backgroundImage = `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`;
+          s.backgroundSize = "cover";
+          s.backgroundPosition = "center";
+        } else if (room.theme === "custom" && room.customThemeColor) {
+          const hex6 = room.customThemeColor.slice(0, 7);
+          s.background = `linear-gradient(135deg, color-mix(in srgb, ${hex6} 35%, #020617) 0%, color-mix(in srgb, ${hex6} 15%, #0f172a) 50%, color-mix(in srgb, ${hex6} 25%, #020617) 100%)`;
+        }
+        return s as React.CSSProperties;
+      })()}
     >
       {room.activeBackgroundUrl ? (
         <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
@@ -2272,6 +2327,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             if (!snakeLadderMode) setGameMode(false);
           }}
         />
+
+        {syncLatency && (
+          <div
+            className="pointer-events-none absolute bottom-4 right-4 z-50 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/50 px-2.5 py-0.5 text-xs font-mono backdrop-blur-sm"
+            title={`Last "${syncLatency.action}" action round-trip`}
+          >
+            <span className={syncLatency.ms < 300 ? "text-emerald-400" : syncLatency.ms < 700 ? "text-amber-400" : "text-rose-400"}>
+              ●
+            </span>
+            <span className="text-white/70">{syncLatency.action}</span>
+            <span className="font-semibold text-white">{syncLatency.ms}ms</span>
+          </div>
+        )}
 
         {cookiePromptOpen ? (
           <div className="rounded-3xl border border-white/10 bg-slate-950/90 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-4 animate-slide-down">

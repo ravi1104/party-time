@@ -27,6 +27,26 @@ const connMeta = new Map();
 /** roomId -> Map<userId, { name, avatarUrl, userId, timer }> */
 const typingState = new Map();
 
+/**
+ * Live play state per room — updated by room-sync events, sent to new joiners.
+ * roomId -> { isPlaying, positionAtUpdate, updatedAtMs, volume, youtubeUrl }
+ */
+const roomSyncState = new Map();
+
+function applyRoomSync(roomId, syncType, payload) {
+  const cur = roomSyncState.get(roomId) ?? {};
+  const now = Date.now();
+  if (syncType === "play") {
+    roomSyncState.set(roomId, { ...cur, isPlaying: true, positionAtUpdate: payload.positionSeconds ?? cur.positionAtUpdate ?? 0, updatedAtMs: now });
+  } else if (syncType === "pause") {
+    roomSyncState.set(roomId, { ...cur, isPlaying: false, positionAtUpdate: payload.positionSeconds ?? cur.positionAtUpdate ?? 0, updatedAtMs: now });
+  } else if (syncType === "seek") {
+    roomSyncState.set(roomId, { ...cur, positionAtUpdate: payload.positionSeconds ?? cur.positionAtUpdate ?? 0, updatedAtMs: now });
+  } else if (syncType === "url") {
+    roomSyncState.set(roomId, { ...cur, isPlaying: true, positionAtUpdate: 0, updatedAtMs: now, youtubeUrl: payload.youtubeUrl });
+  }
+}
+
 /** Socket.IO drawing game room state */
 const gameRooms = new Map();
 
@@ -206,11 +226,13 @@ function joinRoom(ws, { roomId, userId, name, email, avatarUrl }) {
   });
 
   // Tell the joiner the current room state
+  const syncState = roomSyncState.get(roomId);
   send(ws, {
     type: "joined",
     roomId,
     users: getPresence(roomId),
     typing: getTyping(roomId),
+    ...(syncState ? { roomSync: syncState } : {}),
   });
 
   // Tell everyone else someone joined
@@ -303,6 +325,13 @@ wss.on("connection", (ws) => {
 
       case "leave":
         if (meta?.roomId) leaveRoom(ws, meta.roomId);
+        break;
+
+      case "room-sync":
+        if (meta?.roomId && data.syncType) {
+          applyRoomSync(meta.roomId, data.syncType, data.payload ?? {});
+          broadcast(meta.roomId, { type: "room-sync", syncType: data.syncType, payload: data.payload ?? {} }, ws);
+        }
         break;
     }
   });

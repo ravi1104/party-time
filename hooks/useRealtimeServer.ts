@@ -23,12 +23,14 @@ interface Options {
   name: string | null | undefined;
   email: string | null | undefined;
   avatarUrl: string | null | undefined;
+  onRoomSync?: (syncType: string, payload: Record<string, unknown>) => void;
+  onRoomJoinState?: (state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number; youtubeUrl?: string }) => void;
 }
 
 const PING_INTERVAL = 15_000;
 const MAX_RECONNECT_DELAY = 30_000;
 
-export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Options) {
+export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState }: Options) {
   const [onlineUsers, setOnlineUsers] = useState<RealtimeUser[]>([]);
   const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
   const [connected, setConnected] = useState(false);
@@ -39,9 +41,9 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelay = useRef(2000);
   const mountedRef = useRef(true);
-  const optionsRef = useRef({ roomId, userId, name, email, avatarUrl });
+  const optionsRef = useRef({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState });
   useLayoutEffect(() => {
-    optionsRef.current = { roomId, userId, name, email, avatarUrl };
+    optionsRef.current = { roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState };
   });
 
   const clearPing = () => {
@@ -81,21 +83,26 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
 
       ws.onmessage = (event) => {
         try {
-          const data = JSON.parse(event.data as string) as {
-            type: string;
-            users?: RealtimeUser[];
-            typing?: TypingUser[];
-          };
+          const data = JSON.parse(event.data as string) as Record<string, unknown>;
           switch (data.type) {
             case "joined":
-              if (data.users) setOnlineUsers(data.users);
-              if (data.typing) setTypingUsers(data.typing);
+              if (Array.isArray(data.users)) setOnlineUsers(data.users as RealtimeUser[]);
+              if (Array.isArray(data.typing)) setTypingUsers(data.typing as TypingUser[]);
+              // Server sends the live play state when joining a room
+              if (data.roomSync && typeof data.roomSync === "object") {
+                optionsRef.current.onRoomJoinState?.(data.roomSync as Parameters<NonNullable<Options["onRoomJoinState"]>>[0]);
+              }
               break;
             case "presence":
-              if (data.users) setOnlineUsers(data.users);
+              if (Array.isArray(data.users)) setOnlineUsers(data.users as RealtimeUser[]);
               break;
             case "typing":
-              if (data.users !== undefined) setTypingUsers(data.users as TypingUser[]);
+              if (Array.isArray(data.users)) setTypingUsers(data.users as TypingUser[]);
+              break;
+            case "room-sync":
+              if (typeof data.syncType === "string" && data.payload && typeof data.payload === "object") {
+                optionsRef.current.onRoomSync?.(data.syncType, data.payload as Record<string, unknown>);
+              }
               break;
           }
         } catch { /* skip */ }
@@ -178,5 +185,10 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl }: Op
     if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "stop-typing" }));
   }, []);
 
-  return { onlineUsers, typingUsers, connected, sendTyping, sendStopTyping };
+  const sendRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "room-sync", syncType, payload }));
+  }, []);
+
+  return { onlineUsers, typingUsers, connected, sendTyping, sendStopTyping, sendRoomSync };
 }
