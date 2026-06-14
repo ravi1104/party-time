@@ -1835,27 +1835,15 @@ h3 {
 @keyframes emoji-ziggle {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) translate(var(--emoji-start-x, 0), var(--emoji-start-y, 0)) scale(0.08) rotate(-16deg);
+    transform: translate(-50%, -50%) translate(var(--emoji-start-x, 0), var(--emoji-start-y, 0)) scale(0.1) rotate(-14deg);
   }
-  22% {
-    opacity: 0;
-    transform: translate(-50%, -50%) translate(var(--emoji-start-x, 0), var(--emoji-start-y, 0)) scale(0.08) rotate(-16deg);
-  }
-  34% {
+  16% {
     opacity: 1;
-    transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.08)) translateY(0) scale(1.25) rotate(12deg);
-  }
-  58% {
-    opacity: 1;
-    transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * 0.36)) translateY(-18px) scale(1.02) rotate(-12deg);
-  }
-  78% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) translateX(calc(var(--emoji-drift) * -0.4)) translateY(-36px) scale(1.06) rotate(var(--emoji-spin));
+    transform: translate(-50%, -50%) scale(1.22) rotate(7deg);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) translateX(var(--emoji-drift)) translateY(-92px) scale(0.7) rotate(calc(var(--emoji-spin) * 1.8));
+    transform: translate(-50%, -50%) translateX(var(--emoji-drift)) translateY(-120px) scale(0.6) rotate(calc(var(--emoji-spin) * 0.85));
   }
 }
 
