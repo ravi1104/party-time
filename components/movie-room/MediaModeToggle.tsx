@@ -4,20 +4,20 @@ import type { CSSProperties } from "react";
 import { cn } from "./theme";
 
 interface MediaModeToggleProps {
-  value: "youtube" | "embed";
-  onChange: (value: "youtube" | "embed") => void;
+  value: "youtube" | "stream";
+  onChange: (value: "youtube" | "stream") => void;
   accentColor?: string;
 }
 
 export function MediaModeToggle({ value, onChange, accentColor }: MediaModeToggleProps) {
-  const isEmbed = value === "embed";
+  const isStream = value === "stream";
 
   return (
     <div
       className="mm-wrapper"
       style={accentColor ? ({ "--mm-accent": accentColor } as CSSProperties) : undefined}
     >
-      <span className={cn("mm-side-label", !isEmbed && "mm-side-label--active")}>
+      <span className={cn("mm-side-label", !isStream && "mm-side-label--active")}>
         YouTube
       </span>
       <label className="mm-label">
@@ -25,13 +25,13 @@ export function MediaModeToggle({ value, onChange, accentColor }: MediaModeToggl
           <input
             className="mm-toggle"
             type="checkbox"
-            checked={isEmbed}
-            onChange={(e) => onChange(e.target.checked ? "embed" : "youtube")}
+            checked={isStream}
+            onChange={(e) => onChange(e.target.checked ? "stream" : "youtube")}
           />
         </span>
       </label>
-      <span className={cn("mm-side-label", isEmbed && "mm-side-label--active")}>
-        Embed
+      <span className={cn("mm-side-label", isStream && "mm-side-label--active")}>
+        Stream
       </span>
     </div>
   );

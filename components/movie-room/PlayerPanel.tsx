@@ -33,8 +33,11 @@ interface PlayerPanelProps {
   localVolume: number;
   playerMountRef: RefObject<HTMLDivElement | null>;
   embedUrl: string;
-  mediaInputMode: "youtube" | "embed";
-  onMediaInputModeChange: (value: "youtube" | "embed") => void;
+  streamVideoUrl?: string;
+  streamExternalUrl?: string;
+  videoRef?: RefObject<HTMLVideoElement | null>;
+  mediaInputMode: "youtube" | "stream";
+  onMediaInputModeChange: (value: "youtube" | "stream") => void;
   onLinkInputChange: (value: string) => void;
   onLoadLink: (event: FormEvent<HTMLFormElement>) => void;
   onLocalVolumeChange: (value: number) => void;
@@ -93,6 +96,9 @@ export function PlayerPanel({
   localVolume,
   playerMountRef,
   embedUrl,
+  streamVideoUrl,
+  streamExternalUrl,
+  videoRef,
   mediaInputMode,
   onMediaInputModeChange,
   onLinkInputChange,
@@ -123,8 +129,8 @@ export function PlayerPanel({
   snakeLadderMode = false,
   snakeLadderPanelConfig,
 }: PlayerPanelProps) {
-  const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
-  const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
+  const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Video URL to stream";
+  const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
 
   // Deduplicate online users by a canonical key (email if present, otherwise id),
@@ -180,7 +186,7 @@ export function PlayerPanel({
               onYoutubeSearchOpenChange(true);
             }}
             onFocus={() => onYoutubeSearchOpenChange(true)}
-            placeholder={mediaInputMode === "youtube" ? "Paste YouTube link…" : "Paste embed URL…"}
+            placeholder={mediaInputMode === "youtube" ? "Paste YouTube link…" : "Paste video URL to stream…"}
             aria-label={inputLabel}
             autoComplete="off"
           />
@@ -262,7 +268,30 @@ export function PlayerPanel({
               </button>
             </div>
           ) : null}
-          {autoplayBlocked && room.youtubeVideoId && !embedUrl ? (
+          {streamVideoUrl ? (
+            <video
+              ref={videoRef}
+              className="absolute inset-0 h-full w-full object-contain bg-black"
+              src={streamVideoUrl}
+              playsInline
+            />
+          ) : null}
+          {streamExternalUrl ? (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/90 px-6 text-center text-white">
+              <LinkIcon size={32} className="opacity-50" />
+              <p className="max-w-sm break-all text-xs font-medium text-white/60">{streamExternalUrl}</p>
+              <a
+                href={streamExternalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 rounded-xl bg-white px-6 py-2.5 text-sm font-black text-black transition hover:bg-white/90 active:scale-95"
+              >
+                Open in browser
+              </a>
+              <p className="text-[11px] text-white/30">This link is shared with everyone in the room</p>
+            </div>
+          ) : null}
+          {autoplayBlocked && (room.youtubeVideoId || streamVideoUrl) && !embedUrl ? (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-sm">
               <p className="text-sm font-semibold text-white/70">Browser blocked autoplay</p>
               <button
@@ -283,16 +312,16 @@ export function PlayerPanel({
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
             />
-          ) : !room.youtubeVideoId ? (
+          ) : !room.youtubeVideoId && !embedUrl && !streamVideoUrl && !streamExternalUrl ? (
             <div className="grid w-full place-items-center px-6 text-center text-white">
               {saving ? (
                 <CapybaraLoader />
               ) : (
                 <div>
                   <Music className="mx-auto" size={42} />
-                  <h2 className="mt-4 text-2xl font-bold">Drop a YouTube song</h2>
+                  <h2 className="mt-4 text-2xl font-bold">Drop a link to watch together</h2>
                   <p className="mt-2 max-w-md text-sm text-white/60">
-                    YouTube links sync with controls. Iframe embeds play directly in the room.
+                    YouTube syncs with controls. Switch to Stream for Vimeo, direct video files, or any video URL.
                   </p>
                 </div>
               )}

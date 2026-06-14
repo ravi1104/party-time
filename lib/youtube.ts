@@ -104,3 +104,55 @@ export function extractYouTubeVideoId(value: string) {
 export function getYouTubeWatchUrl(videoId: string) {
   return videoId ? `https://www.youtube.com/watch?v=${videoId}` : "";
 }
+
+const STREAM_URL_PREFIX = "stream:";
+
+export function toStoredStreamUrl(url: string) {
+  return `${STREAM_URL_PREFIX}${url}`;
+}
+
+export function getStoredStreamUrl(value: string) {
+  return value.startsWith(STREAM_URL_PREFIX) ? value.slice(STREAM_URL_PREFIX.length) : "";
+}
+
+export type StreamMediaType = "vimeo" | "dailymotion" | "twitch" | "direct-video" | "iframe";
+
+export function resolveStreamUrl(rawUrl: string): { type: StreamMediaType; resolvedUrl: string } | null {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    const path = u.pathname.toLowerCase();
+
+    if (/\.(mp4|webm|ogg|m3u8|mov)(\?|#|$)/.test(path)) {
+      return { type: "direct-video", resolvedUrl: rawUrl };
+    }
+
+    const host = u.hostname.replace(/^www\./i, "").replace(/^m\./i, "");
+
+    if (host === "vimeo.com") {
+      const id = u.pathname.split("/").filter(Boolean)[0];
+      if (id && /^\d+$/.test(id)) {
+        return { type: "vimeo", resolvedUrl: `https://player.vimeo.com/video/${id}?autoplay=1&byline=0&title=0` };
+      }
+    }
+
+    if (host === "dailymotion.com" || host === "dai.ly") {
+      const segs = u.pathname.split("/").filter(Boolean);
+      const vidIdx = segs.indexOf("video");
+      const id = vidIdx >= 0 ? segs[vidIdx + 1] : segs[segs.length - 1];
+      if (id) return { type: "dailymotion", resolvedUrl: `https://www.dailymotion.com/embed/video/${id}?autoplay=1` };
+    }
+
+    if (host === "twitch.tv") {
+      const channel = u.pathname.split("/").filter(Boolean)[0];
+      if (channel) {
+        const parent = typeof window !== "undefined" ? window.location.hostname : "localhost";
+        return { type: "twitch", resolvedUrl: `https://player.twitch.tv/?channel=${channel}&parent=${parent}&autoplay=true` };
+      }
+    }
+
+    return { type: "iframe", resolvedUrl: rawUrl };
+  } catch {
+    return null;
+  }
+}

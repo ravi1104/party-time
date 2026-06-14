@@ -44,6 +44,8 @@ function applyRoomSync(roomId, syncType, payload) {
     roomSyncState.set(roomId, { ...cur, positionAtUpdate: payload.positionSeconds ?? cur.positionAtUpdate ?? 0, updatedAtMs: now });
   } else if (syncType === "url") {
     roomSyncState.set(roomId, { ...cur, isPlaying: true, positionAtUpdate: 0, updatedAtMs: now, youtubeUrl: payload.youtubeUrl });
+  } else if (syncType === "stream-navigate") {
+    roomSyncState.set(roomId, { ...cur, isPlaying: false, positionAtUpdate: 0, updatedAtMs: now, youtubeUrl: payload.youtubeUrl });
   }
 }
 
