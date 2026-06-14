@@ -19,7 +19,7 @@ export type ScreenEmoji = {
   startLeft?: number;
   startTop?: number;
   variant?: "projectile" | "fragment";
-  animation?: "explode" | "zigzag" | "fountain" | "spiral" | "meteor";
+  animation?: "explode" | "zigzag" | "fountain" | "spiral" | "meteor" | "rain" | "sides" | "nova";
   delay: number;
   duration: number;
   size: number;

@@ -204,7 +204,7 @@ const quickEmojiPack = [
   "\u{1F622}",
   "\u{1F972}",
 ];
-const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor"] as const;
+const emojiPartyAnimations = ["explode", "zigzag", "fountain", "spiral", "meteor", "rain", "sides", "nova"] as const;
 const maxEphemeralMediaBytes = 100 * 1024 * 1024;
 const lottieBurstSrcs: string[] = [
   "https://lottie.host/53718bde-7b10-4ccc-b0d7-db30825738cf/r4eQy0NPCf.lottie",
@@ -747,7 +747,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const animation: EmojiPartyAnimation = emojiPartyAnimations[Math.floor(Math.random() * emojiPartyAnimations.length)];
     const emojiProfile = getEmojiProfile();
     const burstCenterLeft = animation === "meteor" ? 52 : 50;
-    const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : 50;
+    const burstCenterTop = animation === "meteor" ? 18 : animation === "fountain" ? 76 : animation === "rain" ? 12 : 50;
 
     // Lottie burst at the projectile launch origin
     if (lottieBurstSrcs.length > 0) {
@@ -763,14 +763,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       id: `${partyId}-projectile`,
       emoji,
       left: burstCenterLeft,
-      top: animation === "explode" ? 18 : burstCenterTop,
+      top: animation === "explode" ? 18 : animation === "rain" ? 12 : burstCenterTop,
       startLeft: burstCenterLeft,
-      startTop: animation === "explode" ? 78 : burstCenterTop,
+      startTop: animation === "explode" ? 78 : animation === "rain" ? -6 : burstCenterTop,
       variant: "projectile" as const,
       animation,
       delay: 0,
-      duration: animation === "explode" ? 1.15 : 1.35,
-      size: (animation === "meteor" ? 76 : 92) * emojiProfile.projectileScale,
+      duration: animation === "explode" ? 1.15 : animation === "rain" ? 1.9 : 1.35,
+      size: (animation === "meteor" ? 76 : animation === "nova" ? 108 : 92) * emojiProfile.projectileScale,
       drift: 0,
       spin: 0,
     };
@@ -853,6 +853,82 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         };
       }
 
+      // Rain: emojis drop from above the screen across the full width
+      if (animation === "rain") {
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: 2 + Math.random() * 96,
+          top: 15 + Math.random() * 50,
+          startLeft: 2 + Math.random() * 96,
+          startTop: -10 - Math.random() * 18,
+          variant: "fragment",
+          animation,
+          delay: Math.random() * 1.9,
+          duration: 1.6 + Math.random() * 1.4,
+          size: baseSize * 0.9,
+          drift: -40 + Math.random() * 80,
+          spin: -150 + Math.random() * 300,
+        };
+      }
+
+      // Sides: each emoji shoots in from a random screen edge
+      if (animation === "sides") {
+        const edge = index % 4; // cycle through all 4 edges evenly
+        let sl: number, st: number, el: number, et: number;
+        if (edge === 0) {        // from left
+          sl = -10; st = 5 + Math.random() * 90;
+          el = 12 + Math.random() * 52; et = Math.max(3, Math.min(94, st + (-28 + Math.random() * 56)));
+        } else if (edge === 1) { // from right
+          sl = 110; st = 5 + Math.random() * 90;
+          el = 36 + Math.random() * 52; et = Math.max(3, Math.min(94, st + (-28 + Math.random() * 56)));
+        } else if (edge === 2) { // from top
+          st = -10; sl = 5 + Math.random() * 90;
+          et = 12 + Math.random() * 50; el = Math.max(3, Math.min(96, sl + (-28 + Math.random() * 56)));
+        } else {                 // from bottom
+          st = 110; sl = 5 + Math.random() * 90;
+          et = 38 + Math.random() * 50; el = Math.max(3, Math.min(96, sl + (-28 + Math.random() * 56)));
+        }
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: el,
+          top: et,
+          startLeft: sl,
+          startTop: st,
+          variant: "fragment",
+          animation,
+          delay: 0.04 + Math.random() * 0.55,
+          duration: 2.3 + Math.random() * 1.2,
+          size: baseSize,
+          drift: -80 + Math.random() * 160,
+          spin: -250 + Math.random() * 500,
+        };
+      }
+
+      // Nova: concentric rings radiate outward from dead center
+      if (animation === "nova") {
+        const ring = Math.floor(index / 12) % 3;
+        const angleShift = ring * (Math.PI / 12);
+        const rx = 26 + ring * 17 + Math.random() * 10;
+        const ry = 22 + ring * 14 + Math.random() * 8;
+        return {
+          id: `${partyId}-${index}`,
+          emoji,
+          left: Math.max(3, Math.min(95, 50 + Math.cos(angle + angleShift) * rx)),
+          top: Math.max(3, Math.min(93, 50 + Math.sin(angle + angleShift) * ry)),
+          startLeft: 50,
+          startTop: 50,
+          variant: "fragment",
+          animation,
+          delay: ring * 0.11 + Math.random() * 0.08,
+          duration: 2.4 + Math.random() * 1.1,
+          size: baseSize * (ring === 0 ? 1.2 : ring === 1 ? 1.0 : 0.78),
+          drift: Math.cos(angle + angleShift) * (28 + Math.random() * 52),
+          spin: -220 + Math.random() * 440,
+        };
+      }
+
       return {
         id: `${partyId}-${index}`,
         emoji,
@@ -869,9 +945,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         spin: -120 + Math.random() * 240,
       };
     };
-    const fragmentCount = animation === "meteor"
-      ? Math.max(36, Math.round(emojiProfile.fragmentCount * 0.86))
-      : emojiProfile.fragmentCount;
+    const fragmentCount =
+      animation === "meteor" ? Math.max(36, Math.round(emojiProfile.fragmentCount * 0.86)) :
+      animation === "rain"   ? Math.round(emojiProfile.fragmentCount * 1.4) :  // dense rain needs more
+      animation === "sides"  ? Math.round(emojiProfile.fragmentCount * 0.92) :
+      emojiProfile.fragmentCount;
     const icons = Array.from({ length: fragmentCount }, (_, index) => buildFragment(index));
 
     // Add a few quick pop bursts to amplify the effect
@@ -887,9 +965,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }, 1400);
 
     setScreenEmojis((currentIcons) => [...currentIcons.slice(-160), projectile, ...icons]);
+    const cleanupMs = (animation === "rain" || animation === "sides") ? 6200 : 4800;
     window.setTimeout(() => {
       setScreenEmojis((currentIcons) => currentIcons.filter((item) => !item.id.startsWith(partyId)));
-    }, 4800);
+    }, cleanupMs);
   }, []);
   launchEmojiPartyRef.current = launchEmojiParty;
 

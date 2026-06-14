@@ -24,7 +24,7 @@ export function ScreenEmojiLayer({ emojis }: ScreenEmojiLayerProps) {
             className={cn(
               "screen-party-emoji",
               item.variant === "projectile" && "screen-party-emoji-projectile",
-              (item.variant !== "projectile" || animation === "explode" || animation === "meteor") &&
+              (item.variant !== "projectile" || animation === "explode" || animation === "meteor" || animation === "rain" || animation === "nova") &&
                 `screen-party-emoji-${animation}`
             )}
             style={
