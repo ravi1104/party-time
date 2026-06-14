@@ -5,7 +5,6 @@ import { useLocalStorage } from "@/lib/use-local-storage";
 import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
-import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
@@ -33,7 +32,7 @@ const PlaylistSidebar = dynamic(
   () => import("@/components/movie-room/PlaylistSidebar").then((m) => ({ default: m.PlaylistSidebar })),
   { ssr: false, loading: () => <SectionLoader className="order-3 flex min-h-0 items-center justify-center rounded-lg border border-white/10 shadow-2xl backdrop-blur-2xl lg:order-1 lg:h-full" /> }
 );
-import { buttonColors, cn, getTheme, roomThemes } from "@/components/movie-room/theme";
+import { buttonColors, cn, getSwatchColor, getTheme, roomThemes } from "@/components/movie-room/theme";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomMessageReaction, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getYouTubeWatchUrl, normalizeEmbedUrl, toStoredEmbedUrl } from "@/lib/youtube";
@@ -262,13 +261,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [gameJoined, setGameJoined] = useState(false);
   const [gameBannerDismissed, setGameBannerDismissed] = useState(false);
   const [snakeLadderMode, setSnakeLadderMode] = useState(false);
-  const [snakeLadderJoined, setSnakeLadderJoined] = useState(false);
-  const [slBannerDismissed, setSlBannerDismissed] = useState(false);
   const gameStartNotifiedRef = useRef(false);
-  const slStartNotifiedRef = useRef(false);
   const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
   const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: gameJoined });
-  const sl = useSnakeLadderGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: snakeLadderJoined });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -446,33 +441,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     if (game.gameInvite) setGameBannerDismissed(false);
   }, [game.gameInvite]);
-
-  useEffect(() => {
-    if (!sl.gameStarted) {
-      slStartNotifiedRef.current = false;
-      setSlBannerDismissed(false);
-      return;
-    }
-    if (slStartNotifiedRef.current || snakeLadderJoined) return;
-    slStartNotifiedRef.current = true;
-    setSlBannerDismissed(false);
-    setLocalNotices((prev) => [
-      ...prev,
-      {
-        id: `local-notice-sl-start-${Date.now()}`,
-        authorName: "Room",
-        authorEmail: null,
-        text: "A Snake & Ladder game has started! Tap \"Join game\" to play.",
-        createdAt: new Date().toISOString(),
-        reactions: [] as [],
-        deliveryStatus: "sending" as const,
-      },
-    ]);
-  }, [sl.gameStarted, snakeLadderJoined]);
-
-  useEffect(() => {
-    if (sl.gameInvite) setSlBannerDismissed(false);
-  }, [sl.gameInvite]);
 
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
@@ -2264,7 +2232,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         backgroundImage: `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`,
         backgroundSize: "cover",
         backgroundPosition: "center",
-      } : undefined}
+        "--wave-color": getSwatchColor(theme.swatch),
+      } as React.CSSProperties : { "--wave-color": getSwatchColor(theme.swatch) } as React.CSSProperties}
     >
       {room.activeBackgroundUrl ? (
         <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
@@ -2315,10 +2284,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             game.dismissInvite();
           }}
           onSnakeLadderClick={() => {
-            setSnakeLadderJoined(true);
             setSnakeLadderMode((m) => !m);
             if (!snakeLadderMode) setGameMode(false);
-            sl.dismissInvite();
           }}
         />
 
@@ -2354,42 +2321,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         {error ? (
           <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50 animate-slide-down">
             {error}
-          </div>
-        ) : null}
-
-        {(sl.gameInvite || (sl.gameStarted && !slBannerDismissed)) && !snakeLadderMode ? (
-          <div className={cn("flex flex-col gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold shadow-lg sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
-            <span>
-              {sl.gameInvite
-                ? `${sl.gameInvite.requestedByName} wants to play Snake & Ladder.`
-                : snakeLadderJoined
-                  ? "Snake & Ladder is still running in the background."
-                  : "A Snake & Ladder game is in progress!"}
-            </span>
-            <div className="flex gap-2">
-              <button
-                className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold transition active:scale-95", theme.button)}
-                type="button"
-                onClick={() => {
-                  setSnakeLadderJoined(true);
-                  setSnakeLadderMode(true);
-                  setGameMode(false);
-                  sl.dismissInvite();
-                  setSlBannerDismissed(false);
-                }}
-              >
-                {sl.gameInvite ? "Join game" : snakeLadderJoined ? "Resume game" : "Join game"}
-              </button>
-              {(sl.gameInvite || (!snakeLadderJoined && sl.gameStarted)) ? (
-                <button
-                  className={cn("rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
-                  type="button"
-                  onClick={() => { sl.dismissInvite(); setSlBannerDismissed(true); }}
-                >
-                  Not now
-                </button>
-              ) : null}
-            </div>
           </div>
         ) : null}
 
@@ -2516,28 +2447,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             }}
             gameMode={gameMode}
             snakeLadderMode={snakeLadderMode}
-            snakeLadderGameProps={{
+            snakeLadderPanelConfig={{
+              roomId: room.id,
+              viewerName: gameViewerName,
+              viewerAvatar: userProfile?.avatarUrl,
               theme,
-              connected: sl.connected,
-              players: sl.players,
-              gameStarted: sl.gameStarted,
-              gameEnded: sl.gameEnded,
-              winner: sl.winner,
-              currentTurnIndex: sl.currentTurnIndex,
-              mySocketId: sl.mySocketId,
-              lastRoll: sl.lastRoll,
-              waitingForPlayers: sl.waitingForPlayers,
-              gameInvite: sl.gameInvite,
-              startError: sl.startError,
-              serverDifficulty: sl.serverDifficulty,
-              serverArena: sl.serverArena,
-              serverBoard: sl.serverBoard ?? undefined,
-              boardShuffleKey: sl.boardShuffleKey,
-              onRollDice: sl.rollDice,
-              onRequestStart: (d, b, board, a) => sl.requestStart(d, b, board, a),
-              onShuffle: sl.shuffleBoard,
-              onStopGame: sl.stopGame,
-              onPlayAgain: sl.playAgain,
               onExit: () => setSnakeLadderMode(false),
             }}
             drawingGameProps={{

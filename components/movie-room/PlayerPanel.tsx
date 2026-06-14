@@ -4,14 +4,14 @@ import { useMemo, type FormEvent, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { Link as LinkIcon, Loader2, Music, Radio, Users, X } from "lucide-react";
 import type { DrawingGameProps } from "@/components/game/DrawingGame";
-import type { SnakeLadderGameProps } from "@/components/game/SnakeLadderGame";
+import type { SnakeLadderPanelConfig } from "@/components/game/SnakeLadderPanel";
 
 const DrawingGame = dynamic(
   () => import("@/components/game/DrawingGame").then((m) => m.DrawingGame),
   { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
 );
-const SnakeLadderGame = dynamic(
-  () => import("@/components/game/SnakeLadderGame").then((m) => m.SnakeLadderGame),
+const SnakeLadderPanel = dynamic(
+  () => import("@/components/game/SnakeLadderPanel").then((m) => m.SnakeLadderPanel),
   { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
 );
 import type { RoomDetails } from "@/lib/room-schema";
@@ -61,7 +61,7 @@ interface PlayerPanelProps {
   gameMode?: boolean;
   drawingGameProps?: DrawingGameProps;
   snakeLadderMode?: boolean;
-  snakeLadderGameProps?: SnakeLadderGameProps;
+  snakeLadderPanelConfig?: SnakeLadderPanelConfig;
 }
 
 export interface YouTubeSearchResult {
@@ -121,7 +121,7 @@ export function PlayerPanel({
   gameMode = false,
   drawingGameProps,
   snakeLadderMode = false,
-  snakeLadderGameProps,
+  snakeLadderPanelConfig,
 }: PlayerPanelProps) {
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Embed link or iframe";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
@@ -149,9 +149,9 @@ export function PlayerPanel({
     return Array.from(map.values());
   }, [onlineUsers]);
 
-  const gamePanel = snakeLadderMode && snakeLadderGameProps ? (
+  const gamePanel = snakeLadderMode && snakeLadderPanelConfig ? (
     <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col bg-slate-950 p-2 sm:p-3">
-      <SnakeLadderGame {...snakeLadderGameProps} />
+      <SnakeLadderPanel {...snakeLadderPanelConfig} />
     </div>
   ) : gameMode && drawingGameProps ? (
     <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col p-2 sm:p-3">

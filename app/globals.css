@@ -2246,7 +2246,7 @@ h3 {
   width: 20px;
   height: 10px;
   margin: 0 5px;
-  background-color: #3498db;
+  background-color: var(--wave-color, #3498db);
   border-radius: 5px;
   animation: loading-wave-animation 1s ease-in-out infinite;
 }

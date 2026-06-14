@@ -45,7 +45,6 @@ function RoomSettingsForm({
   inputClass,
   roomNameDraft,
   saving,
-  mobile = false,
   isOwner = false,
   buttonSize = "md",
   onRoomNameDraftChange,
@@ -77,9 +76,7 @@ function RoomSettingsForm({
   | "onApproveRequest"
   | "onRejectRequest"
   | "onButtonSizeChange"
-> & {
-  mobile?: boolean;
-}) {
+>) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [removingBg, setRemovingBg] = useState<string | null>(null);
@@ -90,7 +87,7 @@ function RoomSettingsForm({
     <form
       className={cn(
         "animate-slide-down grid gap-3 rounded-xl border p-3 shadow-2xl",
-        mobile ? "sm:hidden" : "w-[min(88vw,380px)]",
+        "w-[min(88vw,380px)]",
         theme.panelStrong,
         textClass
       )}
@@ -119,7 +116,7 @@ function RoomSettingsForm({
       </div>
       <div className="grid gap-2 border-t border-white/10 pt-3">
         <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
-        <div className={cn("grid gap-2", mobile ? "grid-cols-2" : "grid-cols-3")}>
+        <div className="grid grid-cols-3 gap-2">
           {roomThemes.map((roomTheme) => {
             const active = room.theme === roomTheme.id;
 
@@ -306,21 +303,19 @@ export function RoomHeader({
     <>
       <header className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
-          <div className="loading-wave-sm" style={{ "--wave-color": getSwatchColor(theme.swatch) } as React.CSSProperties}>
-            <div className="loading-bar" />
-            <div className="loading-bar" />
-            <div className="loading-bar" />
-            <div className="loading-bar" />
+          <div className="loading-wave-sm">
+            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
           </div>
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 shrink-0 items-center rounded-lg border border-white/15 bg-white/10 px-2.5 shadow-lg shadow-black/20 backdrop-blur">
-              <Image
-                className="h-7 w-auto object-contain drop-shadow-[0_1px_5px_rgba(0,0,0,0.35)] sm:h-8"
-                src={brandLogo}
-                alt="party-time"
-                priority
-              />
-            </div>
+            <Image
+              className="h-9 w-auto shrink-0 drop-shadow-[0_1px_5px_rgba(0,0,0,0.35)]"
+              src={brandLogo}
+              alt="party-time"
+              priority
+            />
             <div className="min-w-0">
               <p className={cn("text-[9px] font-bold uppercase tracking-[0.2em]", theme.textMuted)}>Watch room</p>
               <h1 className="truncate text-sm font-bold leading-tight sm:text-base">{room.name}</h1>
@@ -477,6 +472,7 @@ export function RoomHeader({
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
+                setSettingsPos({ top: 64, right: 8 });
                 onSettingsOpenChange(!settingsOpen);
               }}
             >
@@ -506,7 +502,6 @@ export function RoomHeader({
             onClose={() => onSettingsOpenChange(false)}
             position={settingsPos}
             unstyled
-            className="hidden sm:block"
           >
             {settingsForm}
           </DropdownMenu>
@@ -541,7 +536,6 @@ export function RoomHeader({
         .loading-wave-sm .loading-bar {
           width: 4px;
           height: 10px;
-          background-color: var(--wave-color, #38bdf8);
           border-radius: 9999px;
           animation: loading-wave-animation 1s ease-in-out infinite;
         }
@@ -573,26 +567,6 @@ export function RoomHeader({
         }
       `}</style>
 
-      {settingsOpen ? (
-        <RoomSettingsForm
-          room={room}
-          theme={theme}
-          inputClass={inputClass}
-          roomNameDraft={roomNameDraft}
-          saving={saving}
-          mobile
-          isOwner={isOwner}
-          onRoomNameDraftChange={onRoomNameDraftChange}
-          onRoomNameSubmit={onRoomNameSubmit}
-          onThemeChange={onThemeChange}
-          onButtonColorChange={onButtonColorChange}
-          onBackgroundUpload={onBackgroundUpload}
-          onBackgroundSelect={onBackgroundSelect}
-          onBackgroundRemove={onBackgroundRemove}
-          onApproveRequest={onApproveRequest}
-          onRejectRequest={onRejectRequest}
-        />
-      ) : null}
     </>
   );
 }
