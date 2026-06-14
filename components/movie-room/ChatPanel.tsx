@@ -445,7 +445,7 @@ export function ChatPanel({
       className={cn(
         "relative order-2 flex min-h-0 flex-col overflow-hidden p-2 sm:p-3 lg:order-3 lg:h-full lg:max-h-none animate-slide-left",
         gameMode
-          ? "h-[36svh] max-h-[36svh] sm:h-[30svh] sm:max-h-[30svh]"
+          ? "h-[43svh] max-h-[43svh] sm:h-[36svh] sm:max-h-[36svh]"
           : "h-[72svh] max-h-[72svh] sm:h-[61svh] sm:max-h-[61svh]",
         panelClass
       )}
