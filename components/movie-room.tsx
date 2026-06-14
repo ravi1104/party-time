@@ -33,6 +33,8 @@ const PlaylistSidebar = dynamic(
   { ssr: false, loading: () => <SectionLoader className="order-3 flex min-h-0 items-center justify-center rounded-lg border border-white/10 shadow-2xl backdrop-blur-2xl lg:order-1 lg:h-full" /> }
 );
 import { cn, getTheme, resolveAccentColor } from "@/components/movie-room/theme";
+import { DropdownMenu } from "@/components/movie-room/DropdownMenu";
+import { Trash2 } from "lucide-react";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomMessageReaction, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getStoredStreamUrl, getYouTubeWatchUrl, normalizeEmbedUrl, resolveStreamUrl, toStoredEmbedUrl, toStoredStreamUrl } from "@/lib/youtube";
@@ -294,6 +296,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pendingThemePatchRef = useRef<RoomPatch | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{ message: string; onConfirm: () => void; pos: { top: number; left: number } } | null>(null);
+
+  function showConfirm(message: string, onConfirm: () => void) {
+    setPendingConfirm({
+      message,
+      onConfirm,
+      pos: { top: Math.round(window.innerHeight * 0.3), left: Math.max(8, Math.round(window.innerWidth / 2 - 128)) },
+    });
+  }
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [expandedPlaylistId, setExpandedPlaylistId] = useLocalStorage("party-time:expanded-playlist", initialRoom.playlists[0]?.id ?? "");
@@ -2384,51 +2395,45 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setPendingMediaMessages((currentMessages) => currentMessages.filter((message) => message.id !== mediaId));
   }
 
-  async function handleClearTemporaryItems() {
-    if (!window.confirm("Delete shared media files from this chat? Your text messages will be kept.")) {
-      return;
-    }
-
-    setClearingMedia(true);
-    try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, { method: "DELETE" });
-      const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
-
-      if (!response.ok || !data.room) {
-        throw new Error(data.error ?? "Clear failed.");
-      }
-
-      setRoom((r) => ({ ...r, temporaryItems: [] }));
-      setPendingMediaMessages([]);
-      temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
-      latestTemporaryItemTimeRef.current = "";
-      seenTemporaryItemIdsRef.current.clear();
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Clear failed.");
-    } finally {
-      setClearingMedia(false);
-    }
+  function handleClearTemporaryItems() {
+    showConfirm(
+      "Delete shared media files from this chat? Your text messages will be kept.",
+      () => void (async () => {
+        setClearingMedia(true);
+        try {
+          const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, { method: "DELETE" });
+          const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+          if (!response.ok || !data.room) throw new Error(data.error ?? "Clear failed.");
+          setRoom((r) => ({ ...r, temporaryItems: [] }));
+          setPendingMediaMessages([]);
+          temporaryItemsRevisionRef.current = data.room.temporaryItemsRevision;
+          latestTemporaryItemTimeRef.current = "";
+          seenTemporaryItemIdsRef.current.clear();
+        } catch (caughtError) {
+          setError(caughtError instanceof Error ? caughtError.message : "Clear failed.");
+        } finally {
+          setClearingMedia(false);
+        }
+      })()
+    );
   }
 
-  async function handleClearMessages() {
-    if (!window.confirm("Delete all chat messages from this room? This cannot be undone.")) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, { method: "DELETE" });
-      const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
-
-      if (!response.ok || !data.room) {
-        throw new Error(data.error ?? "Delete messages failed.");
-      }
-
-      setRoom(data.room);
-      setChatMessages([]);
-      setPendingChatMessages([]);
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Delete messages failed.");
-    }
+  function handleClearMessages() {
+    showConfirm(
+      "Delete all chat messages from this room? This cannot be undone.",
+      () => void (async () => {
+        try {
+          const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/messages`, { method: "DELETE" });
+          const data = (await response.json().catch(() => ({}))) as { room?: RoomDetails; error?: string };
+          if (!response.ok || !data.room) throw new Error(data.error ?? "Delete messages failed.");
+          setRoom(data.room);
+          setChatMessages([]);
+          setPendingChatMessages([]);
+        } catch (caughtError) {
+          setError(caughtError instanceof Error ? caughtError.message : "Delete messages failed.");
+        }
+      })()
+    );
   }
 
   function handleClearNotifications() {
@@ -2901,6 +2906,41 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           />
         </div>
       </div>
+
+      <DropdownMenu
+        open={!!pendingConfirm}
+        onClose={() => setPendingConfirm(null)}
+        position={pendingConfirm?.pos ?? { top: 200, left: 100 }}
+        panelClass={theme.panelStrong}
+        className="w-64"
+      >
+        <div className="p-3">
+          <div className="mb-2.5 flex items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/15 ring-1 ring-red-500/20">
+              <Trash2 className="h-4 w-4 text-red-400" />
+            </div>
+            <p className="text-sm font-bold">Are you sure?</p>
+          </div>
+          <p className={cn("mb-3 text-xs leading-relaxed", theme.textMuted)}>{pendingConfirm?.message}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              className={cn("inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-bold transition", theme.softButton)}
+              type="button"
+              onClick={() => setPendingConfirm(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-red-500 px-3 text-xs font-bold text-white transition hover:bg-red-400 active:scale-95 active:bg-red-600"
+              type="button"
+              onClick={() => { pendingConfirm?.onConfirm(); setPendingConfirm(null); }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          </div>
+        </div>
+      </DropdownMenu>
     </main>
   );
 }
