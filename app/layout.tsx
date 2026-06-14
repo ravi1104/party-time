@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import { NavigationProgress } from "@/components/NavigationProgress";
+import { SWRegister } from "./sw-register";
 import "./globals.css";
 
 const headingFont = Space_Grotesk({
@@ -19,6 +20,14 @@ export const metadata: Metadata = {
   title: "party-time",
   description:
     "A minimal private movie room for two with secure login and synchronized room state.",
+  appleWebApp: {
+    capable: true,
+    title: "party-time",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    apple: "/icon-192.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -37,6 +46,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
         <NavigationProgress />
+        <SWRegister />
         {children}
       </body>
     </html>

@@ -293,6 +293,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [activeMediaItem, setActiveMediaItem] = useState<{ dataUrl: string; mimeType: string } | null>(null);
   const [error, setError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const pendingThemePatchRef = useRef<RoomPatch | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(initialRoom.playlists[0]?.id ?? "");
   const [expandedPlaylistId, setExpandedPlaylistId] = useLocalStorage("party-time:expanded-playlist", initialRoom.playlists[0]?.id ?? "");
@@ -1641,16 +1642,35 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, []);
 
   useEffect(() => {
-    if (!("mediaSession" in navigator)) {
-      return;
-    }
+    if (!("mediaSession" in navigator)) return;
 
     try {
       if ("MediaMetadata" in window) {
+        // Resolve the best available track title
+        const activeTrack =
+          room.activePlaylistId !== null && room.activeTrackIndex !== null
+            ? room.playlists
+                .find((p) => p.id === room.activePlaylistId)
+                ?.tracks[room.activeTrackIndex] ?? null
+            : null;
+        const title =
+          activeTrack?.title ??
+          room.youtubeHistory[room.youtubeHistory.length - 1]?.title ??
+          room.name;
+
+        // Use YouTube thumbnail for rich lock-screen art; fall back to app icon
+        const artwork: MediaImage[] = room.youtubeVideoId
+          ? [
+              { src: `https://img.youtube.com/vi/${room.youtubeVideoId}/mqdefault.jpg`, sizes: "320x180", type: "image/jpeg" },
+              { src: `https://img.youtube.com/vi/${room.youtubeVideoId}/hqdefault.jpg`, sizes: "480x360", type: "image/jpeg" },
+            ]
+          : [{ src: "/icon-512.png", sizes: "512x512", type: "image/png" }];
+
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: room.name,
-          artist: room.youtubeVideoId ? "party-time shared room" : "party-time",
-          album: viewer?.name ? `Listening with ${viewer.name}` : "Private listening room",
+          title,
+          artist: room.name,
+          album: viewer?.name ? `with ${viewer.name}` : "party-time",
+          artwork,
         });
       }
 
@@ -1677,7 +1697,30 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         // Cleanup is best effort across mobile browsers.
       }
     };
-  }, [handleSeek, handleSetPlaying, room.isPlaying, room.name, room.youtubeVideoId, viewer?.name]);
+  }, [handleSeek, handleSetPlaying, room.activePlaylistId, room.activeTrackIndex, room.isPlaying, room.name, room.playlists, room.youtubeHistory, room.youtubeVideoId, viewer?.name]);
+
+  // Keep the lock-screen seek bar in sync — runs on every time tick, separate from handler setup
+  useEffect(() => {
+    if (!("mediaSession" in navigator) || !("setPositionState" in navigator.mediaSession)) return;
+    if (playerDuration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: playerDuration,
+        playbackRate: 1,
+        position: Math.min(playerCurrentTime, playerDuration),
+      });
+    } catch {
+      // Live streams return Infinity duration — setPositionState throws, ignore it
+    }
+  }, [playerCurrentTime, playerDuration, room.isPlaying]);
+
+  function handleSettingsOpenChange(open: boolean) {
+    if (!open && pendingThemePatchRef.current && Object.keys(pendingThemePatchRef.current).length > 0) {
+      void patchRoom(pendingThemePatchRef.current, "theme");
+      pendingThemePatchRef.current = null;
+    }
+    setSettingsOpen(open);
+  }
 
   async function handleRoomNameSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1687,12 +1730,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       const nextRoom = await patchRoom({ name: nextName }, "rename");
 
       if (nextRoom) {
-        setSettingsOpen(false);
+        handleSettingsOpenChange(false);
       }
       return;
     }
 
-    setSettingsOpen(false);
+    handleSettingsOpenChange(false);
   }
 
   const resolveYouTubeSearchInput = useCallback(async (value: string) => {
@@ -2433,8 +2476,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           s.backgroundSize = "cover";
           s.backgroundPosition = "center";
         } else if (room.theme === "custom" && room.customThemeColor) {
-          const hex6 = room.customThemeColor.slice(0, 7);
-          s.background = `linear-gradient(135deg, color-mix(in srgb, ${hex6} 35%, #020617) 0%, color-mix(in srgb, ${hex6} 15%, #0f172a) 50%, color-mix(in srgb, ${hex6} 25%, #020617) 100%)`;
+          const tc = room.customThemeColor;
+          if (tc.startsWith("linear-gradient") || tc.startsWith("radial-gradient")) {
+            s.background = tc;
+          } else {
+            const hex6 = tc.slice(0, 7);
+            s.background = `linear-gradient(135deg, color-mix(in srgb, ${hex6} 35%, #020617) 0%, color-mix(in srgb, ${hex6} 15%, #0f172a) 50%, color-mix(in srgb, ${hex6} 25%, #020617) 100%)`;
+          }
         }
         return s as React.CSSProperties;
       })()}
@@ -2470,12 +2518,24 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           saving={saving}
           isOwner={isOwner}
           onRoomNameDraftChange={setRoomNameDraft}
-          onSettingsOpenChange={setSettingsOpen}
+          onSettingsOpenChange={handleSettingsOpenChange}
           onRoomNameSubmit={handleRoomNameSubmit}
-          onThemeChange={(nextTheme) => void patchRoom({ theme: nextTheme }, "theme")}
-          onButtonColorChange={(color: RoomButtonColor) => void patchRoom({ buttonColor: color }, "theme")}
-          onCustomColorChange={(color) => void patchRoom({ customColor: color }, "theme")}
-          onCustomThemeColorChange={(color) => void patchRoom({ customThemeColor: color }, "theme")}
+          onThemeChange={(nextTheme) => {
+            setRoom(prev => ({ ...prev, theme: nextTheme }));
+            pendingThemePatchRef.current = { ...(pendingThemePatchRef.current ?? {}), theme: nextTheme };
+          }}
+          onButtonColorChange={(color: RoomButtonColor) => {
+            setRoom(prev => ({ ...prev, buttonColor: color }));
+            pendingThemePatchRef.current = { ...(pendingThemePatchRef.current ?? {}), buttonColor: color };
+          }}
+          onCustomColorChange={(color) => {
+            setRoom(prev => ({ ...prev, customColor: color }));
+            pendingThemePatchRef.current = { ...(pendingThemePatchRef.current ?? {}), customColor: color };
+          }}
+          onCustomThemeColorChange={(color) => {
+            setRoom(prev => ({ ...prev, customThemeColor: color }));
+            pendingThemePatchRef.current = { ...(pendingThemePatchRef.current ?? {}), customThemeColor: color };
+          }}
           onBackgroundUpload={handleBackgroundUpload}
           onBackgroundSelect={handleBackgroundSelect}
           onBackgroundRemove={handleBackgroundRemove}
