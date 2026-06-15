@@ -426,7 +426,7 @@ export function ChatPanel({
 
   if (collapsed) {
     return (
-      <aside className={cn("relative order-2 min-h-0 overflow-hidden lg:order-3 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2 animate-fade-in", panelClass)}>
+      <aside className={cn("relative order-2 min-h-0 overflow-hidden lg:order-3 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
         <button
           className={cn(iconButtonClass)}
           onClick={onToggleCollapse}
@@ -444,7 +444,7 @@ export function ChatPanel({
     <aside
       id="chat-panel"
       className={cn(
-        "relative order-2 flex min-h-0 flex-col overflow-hidden p-2 sm:p-3 lg:order-3 lg:h-full lg:max-h-none lg:animate-slide-left",
+        "relative order-2 flex min-h-0 flex-col overflow-hidden p-2 sm:p-3 lg:order-3 lg:h-full lg:max-h-none",
         gameMode
           ? "h-[43svh] max-h-[43svh] sm:h-[36svh] sm:max-h-[36svh]"
           : "h-[72svh] max-h-[72svh] sm:h-[61svh] sm:max-h-[61svh]",
@@ -725,7 +725,7 @@ export function ChatPanel({
               const isAudio = message.mimeType.startsWith("audio/");
 
               return (
-                <div key={message.id} className={cn("flex flex-col gap-0.5 lg:animate-fade-up", mine ? "items-end" : "items-start")}>
+                <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                   <div
                     className={cn("relative max-w-[88%] rounded-lg border px-3 py-2 pb-5", mine ? theme.panelStrong : theme.chip)}
                     onTouchStart={(event) => startTouchLongPress(message.id, event)}
@@ -733,8 +733,8 @@ export function ChatPanel({
                     onTouchCancel={cancelLongPress}
                     onTouchMove={handleTouchLongPressMove}
                     onPointerDown={(event) => startLongPress(message.id, event)}
-                    onPointerUp={cancelLongPress}
-                    onPointerCancel={cancelLongPress}
+                    onPointerUp={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
+                    onPointerCancel={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
                     onPointerMove={handleLongPressMove}
                     onContextMenu={(event) => {
                       event.preventDefault();
@@ -849,7 +849,7 @@ export function ChatPanel({
             }
 
             return (
-              <div key={message.id} className={cn("flex flex-col gap-0.5 lg:animate-fade-up", mine ? "items-end" : "items-start")}>
+              <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                 <div
                   className={cn(
                     "relative max-w-[88%] rounded-lg border px-3 py-2 pb-5 transition hover:shadow-xl hover:shadow-black/10",
@@ -860,8 +860,8 @@ export function ChatPanel({
                   onTouchCancel={cancelLongPress}
                   onTouchMove={handleTouchLongPressMove}
                   onPointerDown={(event) => startLongPress(message.id, event)}
-                  onPointerUp={cancelLongPress}
-                  onPointerCancel={cancelLongPress}
+                  onPointerUp={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
+                  onPointerCancel={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
                   onPointerMove={handleLongPressMove}
                   onContextMenu={(event) => {
                     event.preventDefault();

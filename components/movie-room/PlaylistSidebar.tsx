@@ -99,7 +99,7 @@ export function PlaylistSidebar({
 
   if (collapsed) {
     return (
-      <aside className={cn("relative order-3 min-h-0 overflow-hidden lg:order-1 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2 animate-fade-in", panelClass)}>
+      <aside className={cn("relative order-3 min-h-0 overflow-hidden lg:order-1 lg:h-full hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-3 lg:p-2", panelClass)}>
         <button
           className={compactIconButtonClass}
           onClick={onToggleCollapse}
@@ -197,7 +197,7 @@ export function PlaylistSidebar({
       </div>
 
       {activeTab === "playlists" ? (
-      <section id="playlists-content" className="animate-fade-in grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
+      <section id="playlists-content" className="grid min-h-0 content-start gap-2 overflow-y-auto pr-1 no-scrollbar">
         <div>
           <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Queue</p>
           <h2 className="text-sm font-bold">Playlists</h2>
@@ -377,7 +377,7 @@ export function PlaylistSidebar({
       ) : null}
 
       {activeTab === "history" ? (
-      <section id="history-content" className="animate-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
+      <section id="history-content" className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 border-t border-white/10 pt-2">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>Played</p>

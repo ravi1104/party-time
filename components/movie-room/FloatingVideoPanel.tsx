@@ -116,6 +116,7 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
     e.preventDefault();
     if (!pos) return;
     setSnapping(false);
+    e.currentTarget.setPointerCapture(e.pointerId);
     moveDragRef.current = { startX: e.clientX, startY: e.clientY, origLeft: pos.left, origTop: pos.top };
   }
 
@@ -124,6 +125,7 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
     e.stopPropagation();
     if (!pos) return;
     setSnapping(false);
+    e.currentTarget.setPointerCapture(e.pointerId);
     resizeDragRef.current = {
       edge,
       startX: e.clientX, startY: e.clientY,
@@ -201,7 +203,7 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
         <button
           type="button"
           className="fixed z-10000 flex items-center justify-center bg-black/75 text-white backdrop-blur-sm cursor-grab active:cursor-grabbing active:bg-black/95 transition-colors"
-          style={tabStyle}
+          style={{ ...tabStyle, touchAction: "none" }}
           onPointerDown={onTabPointerDown}
           onClick={onTabClick}
           title="Drag or tap to pull video back"
@@ -219,27 +221,43 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
           transition: snapping ? "left 300ms cubic-bezier(0.34,1.56,0.64,1), top 300ms cubic-bezier(0.34,1.56,0.64,1)" : undefined,
         }}
       >
-        {/* Resize handles */}
+        {/* Resize handles — desktop only (too small for touch) */}
         <div className="relative" style={{ width: size.width, height: size.height }}>
           {([
-            { edge: "n",  cls: "absolute -top-1 left-3 right-3 h-2 cursor-n-resize" },
-            { edge: "s",  cls: "absolute -bottom-1 left-3 right-3 h-2 cursor-s-resize" },
-            { edge: "w",  cls: "absolute -left-1 top-3 bottom-3 w-2 cursor-w-resize" },
-            { edge: "e",  cls: "absolute -right-1 top-3 bottom-3 w-2 cursor-e-resize" },
-            { edge: "nw", cls: "absolute -top-1 -left-1 h-4 w-4 cursor-nw-resize" },
-            { edge: "ne", cls: "absolute -top-1 -right-1 h-4 w-4 cursor-ne-resize" },
-            { edge: "sw", cls: "absolute -bottom-1 -left-1 h-4 w-4 cursor-sw-resize" },
-            { edge: "se", cls: "absolute -bottom-1 -right-1 h-4 w-4 cursor-se-resize" },
+            { edge: "n",  cls: "hidden lg:block absolute -top-1 left-3 right-3 h-2 cursor-n-resize" },
+            { edge: "s",  cls: "hidden lg:block absolute -bottom-1 left-3 right-3 h-2 cursor-s-resize" },
+            { edge: "w",  cls: "hidden lg:block absolute -left-1 top-3 bottom-3 w-2 cursor-w-resize" },
+            { edge: "e",  cls: "hidden lg:block absolute -right-1 top-3 bottom-3 w-2 cursor-e-resize" },
+            { edge: "nw", cls: "hidden lg:block absolute -top-1 -left-1 h-4 w-4 cursor-nw-resize" },
+            { edge: "ne", cls: "hidden lg:block absolute -top-1 -right-1 h-4 w-4 cursor-ne-resize" },
+            { edge: "sw", cls: "hidden lg:block absolute -bottom-1 -left-1 h-4 w-4 cursor-sw-resize" },
+            { edge: "se", cls: "hidden lg:block absolute -bottom-1 -right-1 h-4 w-4 cursor-se-resize" },
           ] as const).map(({ edge, cls }) => (
             <div key={edge} className={cls} onPointerDown={(e) => startResize(e, edge)} />
           ))}
+
+          {/* Mobile resize grip — large touch target at bottom-right */}
+          <div
+            className="lg:hidden absolute -bottom-2 -right-2 flex h-10 w-10 items-end justify-end cursor-se-resize"
+            style={{ touchAction: "none" }}
+            onPointerDown={(e) => startResize(e, "se")}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" className="opacity-50">
+              <circle cx="15" cy="15" r="1.5" fill="white" />
+              <circle cx="10" cy="15" r="1.5" fill="white" />
+              <circle cx="15" cy="10" r="1.5" fill="white" />
+              <circle cx="5"  cy="15" r="1.5" fill="white" />
+              <circle cx="10" cy="10" r="1.5" fill="white" />
+              <circle cx="15" cy="5"  r="1.5" fill="white" />
+            </svg>
+          </div>
         </div>
 
         {/* Video — drag anywhere to move (including off screen) */}
         <div
           ref={panelRef}
           className="absolute top-0 left-0 cursor-grab overflow-hidden rounded-xl shadow-2xl active:cursor-grabbing"
-          style={{ width: size.width, height: size.height }}
+          style={{ width: size.width, height: size.height, touchAction: "none" }}
           onPointerDown={startMove}
         >
           {remoteWithVideo ? (
