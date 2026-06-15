@@ -114,7 +114,7 @@ export function PlaylistSidebar({
   }
 
   return (
-    <aside id="playlist-sidebar" className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full animate-slide-right", panelClass)}>
+    <aside id="playlist-sidebar" className={cn("relative order-3 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-2.5 lg:order-1 lg:h-full lg:animate-slide-right", panelClass)}>
       <DropdownMenu
         id="modal-delete-confirm"
         open={!!pendingDelete}
