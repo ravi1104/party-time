@@ -1,6 +1,5 @@
 "use client";
 
-// import { DotLottieReact } from "@lottiefiles/dotlottie-react";
 
 export type LottieBurst = {
   id: string;

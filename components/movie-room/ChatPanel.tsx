@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import type { ChangeEvent, CSSProperties, FormEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
 import { GiphyFetch } from "@giphy/js-fetch-api";
-import { Grid } from "@giphy/react-components";
 import type { IGif } from "@giphy/js-types";
+
+const Grid = dynamic(() => import("@giphy/react-components").then((m) => m.Grid), { ssr: false, loading: () => <div className="flex h-20 items-center justify-center text-xs text-white/40">Loading GIFs…</div> });
 import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paintbrush, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { GameChatMessage } from "@/hooks/useDrawingGame";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
@@ -1000,6 +1001,8 @@ export function ChatPanel({
               key={gifSearch}
               width={318}
               columns={3}
+              gutter={6}
+              user={{}}
               fetchGifs={(offset) =>
                 gifSearch.trim()
                   ? gf.search(gifSearch, { offset, limit: 20 })

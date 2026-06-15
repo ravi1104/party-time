@@ -274,7 +274,11 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [snakeLadderMode, setSnakeLadderMode] = useState(false);
   const gameStartNotifiedRef = useRef(false);
   const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
-  const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: true, joined: gameJoined });
+  // Defer game socket 1s after mount so critical path (video/chat) loads first.
+  // Still enables quickly enough to receive game invites from other users.
+  const [gameSocketReady, setGameSocketReady] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setGameSocketReady(true), 1000); return () => clearTimeout(t); }, []);
+  const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: gameSocketReady || gameMode || gameJoined, joined: gameJoined });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
