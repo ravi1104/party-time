@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Eraser, Minus, Plus, RotateCcw, SkipForward, Square, Trash2, Trophy, X } from "lucide-react";
 import { cn, type MovieRoomTheme } from "@/components/movie-room/theme";
 import type { DrawCommand, GamePlayer } from "@/hooks/useDrawingGame";
+import { playWinSound } from "@/lib/sounds";
+import { CelebratePad } from "./EmojiBurst";
 
 const PALETTE = [
   "#000000", "#ffffff", "#ef4444", "#f97316", "#eab308",
@@ -138,6 +140,9 @@ export function DrawingGame({
   const [radius, setRadius] = useState(6);
   const [isEraser, setIsEraser] = useState(false);
   const [straightLineMode, setStraightLineMode] = useState(false);
+
+  // Play win sound once when game ends
+  useEffect(() => { if (gameEnded) playWinSound(); }, [gameEnded]);
 
   // Pre-game settings (shown before the Start button)
   const [settingDuration, setSettingDuration] = useState(turnDuration);
@@ -392,6 +397,7 @@ export function DrawingGame({
               </div>
             ))}
           </div>
+          <CelebratePad className="flex flex-wrap justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2" />
           <div className="flex gap-2">
             <button
               className={cn("flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-bold transition active:scale-95", theme.button)}
@@ -551,7 +557,7 @@ export function DrawingGame({
                   <p className="text-sm font-bold text-slate-800">Both players ready!</p>
 
                   {/* Settings */}
-                  <div className="w-full max-w-[220px] space-y-3">
+                  <div className="w-full max-w-55 space-y-3">
                     <div>
                       <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Timer per turn</p>
                       <div className="flex gap-1.5">
@@ -605,7 +611,7 @@ export function DrawingGame({
 
         {/* Player list — compact vertical column on mobile (order-2), sidebar on desktop (lg:order-1) */}
         <div className="order-2 flex shrink-0 flex-col gap-1 overflow-y-auto no-scrollbar
-                        lg:order-1 lg:w-[72px] lg:overflow-y-auto">
+                        lg:order-1 lg:w-18 lg:overflow-y-auto">
           {players.length === 0 && (
             <p className={cn("p-2 text-center text-[9px] leading-snug", theme.textMuted)}>—</p>
           )}

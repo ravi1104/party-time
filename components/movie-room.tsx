@@ -258,9 +258,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [youtubeSearchResults, setYoutubeSearchResults] = useState<YouTubeSearchResult[]>([]);
   const [youtubeSearchOpen, setYoutubeSearchOpen] = useState(false);
   const [youtubeSearchLoading, setYoutubeSearchLoading] = useState(false);
-  const [mediaInputMode, setMediaInputMode] = useState<"youtube" | "stream">(
-    (initialEmbedUrl || initialStreamUrl) ? "stream" : "youtube"
-  );
   const [chatInput, setChatInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [syncLatency, setSyncLatency] = useState<{ ms: number; action: string } | null>(null);
@@ -654,7 +651,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     const query = linkInput.trim();
 
-    if (mediaInputMode !== "youtube" || query.length < 2 || extractYouTubeVideoId(query)) {
+    if (query.length < 2 || extractYouTubeVideoId(query)) {
       setYoutubeSearchResults([]);
       setYoutubeSearchLoading(false);
       return;
@@ -683,7 +680,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [linkInput, mediaInputMode]);
+  }, [linkInput]);
 
   const destroyYouTubePlayer = useCallback(() => {
     try {
@@ -717,7 +714,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     const streamRawUrl = getStoredStreamUrl(room.youtubeUrl);
     setLinkInput(embedUrl || streamRawUrl || room.youtubeUrl || getYouTubeWatchUrl(room.youtubeVideoId));
-    setMediaInputMode((embedUrl || streamRawUrl) ? "stream" : "youtube");
   }, [embedUrl, room.youtubeUrl, room.youtubeVideoId]);
 
   useEffect(() => {
@@ -1898,22 +1894,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     event.preventDefault();
     setActiveMediaItem(null);
 
-    if (mediaInputMode === "stream") {
-      const ytId = extractYouTubeVideoId(linkInput);
-      if (ytId) {
-        const url = linkInput.trim();
-        const title = await fetchYouTubeTitle(url, ytId);
-        await patchRoom({ youtubeUrl: url, isPlaying: false, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
-        sendRoomSync("stream-navigate", { youtubeUrl: url });
-        setLinkInput(url);
-        setYoutubeSearchOpen(false);
-        return;
-      }
-      const streamInfo = resolveStreamUrl(linkInput.trim());
-      if (!streamInfo) {
-        setError("Paste a valid video URL to stream (YouTube, Vimeo, Dailymotion, .mp4, etc.).");
-        return;
-      }
+    // 1. YouTube URL — use the YouTube IFrame player
+    const ytId = extractYouTubeVideoId(linkInput.trim());
+    if (ytId) {
+      const url = linkInput.trim();
+      const title = await fetchYouTubeTitle(url, ytId);
+      await patchRoom({ youtubeUrl: url, isPlaying: false, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      sendRoomSync("stream-navigate", { youtubeUrl: url });
+      setLinkInput(url);
+      setYoutubeSearchOpen(false);
+      return;
+    }
+
+    // 2. Stream URL (Vimeo, Dailymotion, Twitch, direct .mp4, etc.)
+    const streamInfo = resolveStreamUrl(linkInput.trim());
+    if (streamInfo) {
       destroyYouTubePlayer();
       const stored = toStoredStreamUrl(linkInput.trim());
       await patchRoom({ youtubeUrl: stored, isPlaying: false, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
@@ -1921,64 +1916,48 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       return;
     }
 
+    // 3. Text query → search YouTube
     const resolvedVideo = await resolveYouTubeSearchInput(linkInput);
-
     if (!resolvedVideo) {
-      setError("Paste a YouTube link or search a song name.");
+      setError("Paste a video link or search a song name.");
       return;
     }
 
     const { url, videoId, title } = resolvedVideo;
-
-    await patchRoom(
-      {
-        youtubeUrl: url,
-        isPlaying: false,
-        positionSeconds: 0,
-        youtubeHistory: buildYoutubeHistory(room.youtubeHistory, {
-          title,
-          url,
-          videoId,
-        }),
-        activePlaylistId: null,
-        activeTrackIndex: null,
-      },
-      "load"
-    );
+    await patchRoom({ youtubeUrl: url, isPlaying: false, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
     setLinkInput(url);
     setYoutubeSearchOpen(false);
   }
 
   const handleLoadAndPlay = useCallback(async () => {
-    if (mediaInputMode === "stream") {
-      const ytId = extractYouTubeVideoId(linkInput);
-      if (ytId) {
-        const url = linkInput.trim();
-        const title = await fetchYouTubeTitle(url, ytId);
-        await patchRoom({ youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
-        sendRoomSync("stream-navigate", { youtubeUrl: url });
-        setLinkInput(url);
-        setYoutubeSearchOpen(false);
-        return;
-      }
-      const streamInfo = resolveStreamUrl(linkInput.trim());
-      if (!streamInfo) return;
+    // 1. YouTube URL
+    const ytId = extractYouTubeVideoId(linkInput.trim());
+    if (ytId) {
+      const url = linkInput.trim();
+      const title = await fetchYouTubeTitle(url, ytId);
+      await patchRoom({ youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      sendRoomSync("stream-navigate", { youtubeUrl: url });
+      setLinkInput(url);
+      setYoutubeSearchOpen(false);
+      return;
+    }
+    // 2. Stream URL
+    const streamInfo = resolveStreamUrl(linkInput.trim());
+    if (streamInfo) {
       destroyYouTubePlayer();
       const stored = toStoredStreamUrl(linkInput.trim());
       await patchRoom({ youtubeUrl: stored, isPlaying: true, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
       sendRoomSync("stream-navigate", { youtubeUrl: stored });
       return;
     }
+    // 3. Text query
     const resolvedVideo = await resolveYouTubeSearchInput(linkInput);
     if (!resolvedVideo) return;
     const { url, videoId, title } = resolvedVideo;
-    await patchRoom(
-      { youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null },
-      "load"
-    );
+    await patchRoom({ youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
     setLinkInput(url);
     setYoutubeSearchOpen(false);
-  }, [linkInput, mediaInputMode, destroyYouTubePlayer, patchRoom, resolveYouTubeSearchInput, sendRoomSync]);
+  }, [linkInput, destroyYouTubePlayer, patchRoom, resolveYouTubeSearchInput, sendRoomSync]);
 
   async function handleLoadUrlInPlayer(url: string) {
     setActiveMediaItem(null);
@@ -2803,8 +2782,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             streamVideoUrl={streamVideoUrl}
             streamExternalUrl={streamExternalUrl}
             videoRef={videoRef}
-            mediaInputMode={mediaInputMode}
-            onMediaInputModeChange={setMediaInputMode}
             onLinkInputChange={setLinkInput}
             onLoadLink={handleLoadLink}
             onLocalVolumeChange={(nextVolume) => {

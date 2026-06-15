@@ -1147,6 +1147,9 @@ export function ChatPanel({
             <Send size={16} />
           </button>
         </form>
+        <p className="mt-1.5 text-center text-[10px] font-semibold text-amber-400/80 leading-snug">
+          Use <span className="font-black text-amber-400">@bot:</span> music type to play music
+        </p>
       </div>
 
       {activeReactionMessageId ? createPortal(

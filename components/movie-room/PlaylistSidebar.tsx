@@ -216,7 +216,6 @@ export function PlaylistSidebar({
             className={cn("flex items-center gap-1.5 cursor-pointer font-bold text-[13px] px-3 py-1 rounded-full border-0 outline-none transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 shrink-0", addBtnTextColor)}
             style={{
               background: `linear-gradient(135deg, ${accentColor}99 0%, ${accentColor} 100%)`,
-              boxShadow: `0 0.6em 1.4em -0.4em ${accentColor}88`,
             }}
             type="submit"
             disabled={saving}
@@ -309,7 +308,6 @@ export function PlaylistSidebar({
                           className={cn("flex items-center gap-1.5 cursor-pointer font-bold text-[13px] px-3 py-1 rounded-full border-0 outline-none transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 shrink-0", addBtnTextColor)}
                           style={{
                             background: `linear-gradient(135deg, ${accentColor}99 0%, ${accentColor} 100%)`,
-                            boxShadow: `0 0.6em 1.4em -0.4em ${accentColor}88`,
                           }}
                           type="submit"
                           disabled={saving}

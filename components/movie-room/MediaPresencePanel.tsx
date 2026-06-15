@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Camera, CameraOff, Gauge, Mic, MicOff, MonitorUp, MoreHorizontal, Music, Radio, Settings2, Volume2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Camera, CameraOff, Gauge, Mic, MicOff, MonitorUp, MoreHorizontal, Music, Phone, PhoneOff, Radio, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import type { RoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 import type { PresenceUser } from "./types";
-import { DropdownMenu } from "./DropdownMenu";
 import { cn, type MovieRoomTheme } from "./theme";
+import { FloatingVideoPanel } from "./FloatingVideoPanel";
 
 interface MediaPresencePanelProps {
   users: PresenceUser[];
@@ -19,44 +20,20 @@ interface MediaPresencePanelProps {
 
 const PANEL_MARGIN = 8;
 
+const QUALITY_LABELS: Record<string, string> = {
+  balanced: "Auto",
+  hd: "HD",
+  saver: "Saver",
+  "super-saver": "Super",
+};
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
 function getPanelWidth() {
-  if (typeof window === "undefined") return 380;
-  return Math.min(window.innerWidth * 0.92, 380);
-}
-
-function clampPanelPosition(position: { top: number; left: number }, panel?: HTMLElement | null) {
-  if (typeof window === "undefined") return position;
-  const width = panel?.offsetWidth || getPanelWidth();
-  const height = panel?.offsetHeight || 430;
-  return {
-    left: clamp(position.left, PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerWidth - width - PANEL_MARGIN)),
-    top: clamp(position.top, PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerHeight - height - PANEL_MARGIN)),
-  };
-}
-
-function StreamVideo({ stream, muted, className }: { stream: MediaStream; muted?: boolean; className?: string }) {
-  const ref = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    const video = ref.current;
-    if (!video) return;
-    video.srcObject = stream;
-    const play = () => void video.play().catch(() => undefined);
-    play();
-    window.addEventListener("pointerdown", play);
-    window.addEventListener("keydown", play);
-    return () => {
-      window.removeEventListener("pointerdown", play);
-      window.removeEventListener("keydown", play);
-      video.srcObject = null;
-    };
-  }, [stream]);
-
-  return <video ref={ref} className={className} autoPlay playsInline muted={muted} />;
+  if (typeof window === "undefined") return 210;
+  return Math.min(window.innerWidth * 0.92, 210);
 }
 
 function RemoteAudio({ stream, volume }: { stream: MediaStream; volume: number }) {
@@ -102,13 +79,13 @@ function SliderRow({
   max?: number;
 }) {
   return (
-    <label className="grid gap-1.5">
-      <span className={cn("flex items-center justify-between gap-2 text-[11px] font-bold", textClass)}>
-        <span className="inline-flex items-center gap-1.5">{icon}{label}</span>
+    <label className="grid gap-1">
+      <span className={cn("flex items-center justify-between gap-1.5 text-[9px] font-bold", textClass)}>
+        <span className="inline-flex items-center gap-1">{icon}{label}</span>
         <span className={cn("font-mono", mutedClass)}>{value}%</span>
       </span>
       <input
-        className="h-1.5 accent-white"
+        className="h-1 accent-white"
         type="range"
         min={0}
         max={max}
@@ -126,228 +103,321 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
   const [menuPos, setMenuPos] = useState({ top: PANEL_MARGIN, left: PANEL_MARGIN });
   const mediaButtonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
-  const remoteByUser = useMemo(() => new Map(voice.remoteMedia.map((media) => [media.userId, media])), [voice.remoteMedia]);
+  const moveDragRef = useRef<{
+    startX: number; startY: number; origLeft: number; origTop: number;
+  } | null>(null);
+
+  const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
+  const remoteByUser = useMemo(() => new Map(voice.remoteMedia.map((m) => [m.userId, m])), [voice.remoteMedia]);
   const self = currentUserId ? usersById.get(currentUserId) : null;
   const isLightTheme = theme.page.includes("text-slate-950");
   const modalTextClass = isLightTheme ? "text-slate-950" : "text-white";
   const modalMutedClass = isLightTheme ? theme.textMuted : "text-white/70";
   const modalInsetClass = isLightTheme ? "border-slate-900/10 bg-slate-900/5" : "border-white/10 bg-black/15";
 
-  const tileUsers = users.filter((user) => user.id !== currentUserId);
+  const tileUsers = users.filter((u) => u.id !== currentUserId);
+  const hasOthers = tileUsers.length > 0;
+  const effectiveVoiceVolume = voice.speakerMuted ? 0 : voice.voiceVolume;
+
+  const callStatusLabel = voice.callActive && voice.joining
+    ? "Calling..."
+    : voice.callActive ? "In call"
+    : hasOthers ? "Ready to call"
+    : "No one else here";
 
   useEffect(() => {
-    if (!open) return;
-    setMenuPos((position) => clampPanelPosition(position, panelRef.current));
-
-    function handleResize() {
-      setMenuPos((position) => clampPanelPosition(position, panelRef.current));
+    function onMove(e: PointerEvent) {
+      const m = moveDragRef.current;
+      if (!m) return;
+      const w = panelRef.current?.offsetWidth ?? 210;
+      const h = panelRef.current?.offsetHeight ?? 420;
+      setMenuPos({
+        left: clamp(m.origLeft + (e.clientX - m.startX), PANEL_MARGIN, window.innerWidth - w - PANEL_MARGIN),
+        top:  clamp(m.origTop  + (e.clientY - m.startY), PANEL_MARGIN, window.innerHeight - h - PANEL_MARGIN),
+      });
     }
+    function onUp() { moveDragRef.current = null; }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+  }, []);
 
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [open]);
+  function startMove(e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest("button, input, select")) return;
+    e.preventDefault();
+    moveDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: menuPos.left,
+      origTop: menuPos.top,
+    };
+  }
 
-  function openMediaMenu() {
+  function openModal() {
     const panelWidth = getPanelWidth();
-    const estimatedHeight = 430;
+    const estimatedHeight = 365;
     const buttonRect = mediaButtonRef.current?.getBoundingClientRect();
     const fallbackLeft = Math.max(PANEL_MARGIN, (window.innerWidth - panelWidth) / 2);
     const fallbackTop = Math.max(PANEL_MARGIN, (window.innerHeight - estimatedHeight) / 2);
 
     if (!buttonRect) {
-      setMenuPos(clampPanelPosition({ top: fallbackTop, left: fallbackLeft }));
-      setOpen(true);
-      return;
+      setMenuPos({ top: fallbackTop, left: fallbackLeft });
+    } else {
+      const belowTop = buttonRect.bottom + PANEL_MARGIN;
+      const aboveTop = buttonRect.top - estimatedHeight - PANEL_MARGIN;
+      const top = belowTop + estimatedHeight <= window.innerHeight - PANEL_MARGIN ? belowTop : aboveTop;
+      const left = clamp(buttonRect.right - panelWidth, PANEL_MARGIN, window.innerWidth - panelWidth - PANEL_MARGIN);
+      setMenuPos({ top, left });
     }
-
-    const belowTop = buttonRect.bottom + PANEL_MARGIN;
-    const aboveTop = buttonRect.top - estimatedHeight - PANEL_MARGIN;
-    const top = belowTop + estimatedHeight <= window.innerHeight - PANEL_MARGIN ? belowTop : aboveTop;
-    const left = buttonRect.right - panelWidth;
-    setMenuPos(clampPanelPosition({ top, left }));
     setOpen(true);
   }
 
+  const dotColors = ["#6ee7b7", "#93c5fd", "#d8b4fe", "#fda4af"];
+
   return (
-    <div id="online-media-panel" className="relative flex items-center gap-2 px-3 py-2">
+    <div id="online-media-panel" className="relative flex items-center gap-2 px-3 py-1">
+      <FloatingVideoPanel voice={voice} />
       {voice.remoteMedia.map((media) => (
-        <RemoteAudio key={media.userId} stream={media.stream} volume={voice.voiceVolume} />
+        <RemoteAudio key={media.userId} stream={media.stream} volume={effectiveVoiceVolume} />
       ))}
 
-      {/* Left: controls */}
+      {/* Left: settings button + quick hang-up */}
       <div className="flex shrink-0 flex-col items-center gap-1">
         <button
           ref={mediaButtonRef}
           className={cn("inline-flex h-8 w-8 items-center justify-center rounded-xl transition active:scale-95", theme.softButton)}
           type="button"
-          onClick={() => { if (open) { setOpen(false); } else { openMediaMenu(); } }}
-          title="Voice, video, and screen share"
+          onClick={() => { if (open) { setOpen(false); } else { openModal(); } }}
+          title="Call settings"
           aria-expanded={open}
         >
           <MoreHorizontal size={15} />
         </button>
-        <div className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide", theme.chip)}>
-          <Radio size={9} />
-          {users.length}
-        </div>
+
+        {voice.callActive && (
+          <button
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-red-500 text-white shadow-lg transition hover:bg-red-600 active:scale-95"
+            type="button"
+            onClick={voice.endCall}
+            title="End call"
+          >
+            <PhoneOff size={14} />
+          </button>
+        )}
       </div>
 
-      {/* Right: tiles */}
-      <div className="flex flex-1 gap-2 overflow-x-auto no-scrollbar">
-        {self ? (
-          <div className="relative grid h-16 min-w-24 overflow-hidden rounded-xl border border-white/10 bg-black/25">
-            {voice.localPreviewStream ? (
-              <StreamVideo stream={voice.localPreviewStream} muted className="absolute inset-0 h-full w-full object-cover" />
+      {/* Avatar-only status row */}
+      <div id="online-status-card" className="flex flex-1 items-center overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 backdrop-blur-sm">
+        {self && (
+          <div className="relative shrink-0">
+            {self.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={self.avatarUrl} alt="You" className="h-7 w-7 rounded-full border-2 border-white/40 object-cover" />
             ) : (
-              <div className="absolute inset-0 grid place-items-center bg-white/5">
-                {self.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={self.avatarUrl} alt="You" className="h-9 w-9 rounded-full border border-white/40 object-cover" />
-                ) : (
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-xs font-black text-white">
-                    {self.name?.charAt(0).toUpperCase()}
-                  </div>
-                )}
+              <div className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white/20 bg-white/20 text-[9px] font-black text-white">
+                {self.name?.charAt(0).toUpperCase()}
               </div>
             )}
-            <div className="relative z-10 flex h-full flex-col justify-between bg-linear-to-t from-black/75 via-transparent to-transparent p-1">
-              <div className="flex justify-end gap-0.5">
-                <span className={cn("rounded-full p-0.5", voice.micEnabled ? "bg-emerald-400 text-black" : "bg-black/55 text-white/60")}>
-                  {voice.micEnabled ? <Mic size={8} /> : <MicOff size={8} />}
-                </span>
-                <span className={cn("rounded-full p-0.5", voice.cameraEnabled ? "bg-sky-300 text-black" : "bg-black/55 text-white/60")}>
-                  {voice.cameraEnabled ? <Camera size={8} /> : <CameraOff size={8} />}
-                </span>
-              </div>
-              <p className="truncate text-[9px] font-black text-white">You</p>
-            </div>
+            <span className={cn(
+              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-black/30",
+              voice.micEnabled ? "bg-emerald-400" : "bg-white/20"
+            )} />
           </div>
-        ) : null}
+        )}
 
         {tileUsers.map((user, index) => {
           const remote = remoteByUser.get(user.id);
-          const dotColors = ["#6ee7b7", "#93c5fd", "#d8b4fe", "#fda4af"];
           const dot = dotColors[index % dotColors.length];
-
           return (
-            <div key={user.id} className="relative grid h-16 min-w-24 overflow-hidden rounded-xl border border-white/10 bg-black/25">
-              {remote?.hasVideo ? (
-                <StreamVideo stream={remote.stream} muted className="absolute inset-0 h-full w-full object-cover" />
+            <div key={user.id} className="relative shrink-0">
+              {user.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.avatarUrl} alt={user.name} className="h-7 w-7 rounded-full border-2 object-cover" style={{ borderColor: dot }} />
               ) : (
-                <div className="absolute inset-0 grid place-items-center bg-white/5">
-                  {user.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={user.avatarUrl} alt={user.name} className="h-7 w-7 rounded-full border object-cover" style={{ borderColor: dot }} />
-                  ) : (
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-black text-white" style={{ backgroundColor: dot }}>
-                      {user.name?.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+                <div className="flex h-7 w-7 items-center justify-center rounded-full border-2 text-[9px] font-black text-white" style={{ backgroundColor: dot, borderColor: dot }}>
+                  {user.name?.charAt(0).toUpperCase()}
                 </div>
               )}
-              <div className="relative z-10 flex h-full flex-col justify-between bg-linear-to-t from-black/75 via-transparent to-transparent p-1">
-                <div className="flex justify-end gap-0.5">
-                  <span className={cn("rounded-full p-0.5", remote?.hasAudio ? "bg-emerald-400 text-black" : "bg-black/55 text-white/60")}>
-                    {remote?.hasAudio ? <Mic size={8} /> : <MicOff size={8} />}
-                  </span>
-                  {remote?.hasVideo ? <span className="rounded-full bg-sky-300 p-0.5 text-black"><Camera size={8} /></span> : null}
-                </div>
-                <p className="truncate text-[9px] font-black text-white">{user.name}</p>
-              </div>
+              <span className={cn(
+                "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-black/30",
+                remote?.hasAudio ? "bg-emerald-400" : "bg-white/20"
+              )} />
             </div>
           );
         })}
+        </div>
       </div>
 
-      <DropdownMenu
-        id="modal-room-media"
-        open={open}
-        onClose={() => setOpen(false)}
-        position={menuPos}
-        label="Room media"
-        description="Your mic, camera, screen and listening mix"
-        labelClass={modalMutedClass}
-        panelClass={theme.modalTranslucent}
-        className="w-[min(92vw,300px)]"
-        showCloseButton
-      >
-        <div ref={panelRef}>
-          <div className="grid gap-2 p-3">
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                className={cn("grid gap-0.5 rounded-md border px-2 py-2 text-center text-[10px] font-black transition active:scale-95", voice.micEnabled ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-50" : theme.softButton)}
-                type="button"
-                onClick={voice.toggleMic}
-              >
-                {voice.micEnabled ? <Mic className="mx-auto" size={14} /> : <MicOff className="mx-auto" size={14} />}
-                {voice.micEnabled ? "Mic on" : "Muted"}
-              </button>
-              <button
-                className={cn("grid gap-0.5 rounded-md border px-2 py-2 text-center text-[10px] font-black transition active:scale-95", voice.cameraEnabled ? "border-sky-300/40 bg-sky-400/20 text-sky-50" : theme.softButton)}
-                type="button"
-                onClick={voice.toggleCamera}
-              >
-                {voice.cameraEnabled ? <Camera className="mx-auto" size={14} /> : <CameraOff className="mx-auto" size={14} />}
-                {voice.cameraEnabled ? "Video on" : "Video"}
-              </button>
-              <button
-                className={cn("grid gap-0.5 rounded-md border px-2 py-2 text-center text-[10px] font-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", voice.screenEnabled ? "border-violet-300/40 bg-violet-400/20 text-violet-50" : theme.softButton)}
-                type="button"
-                onClick={voice.toggleScreen}
-                disabled={!voice.canShareScreen}
-                title={voice.canShareScreen ? "Share a screen, window, or tab" : "Screen share is not available on this device"}
-              >
-                <MonitorUp className="mx-auto" size={14} />
-                {voice.canShareScreen ? (voice.screenEnabled ? "Sharing" : "Share") : "Desktop only"}
-              </button>
-            </div>
+      <div className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide", theme.chip)}>
+        <Radio size={9} />
+        {users.length}
+      </div>
 
-            {voice.permissionError ? (
-              <p className="rounded-lg border border-red-300/20 bg-red-500/10 px-2 py-1.5 text-[10px] font-semibold text-red-100">
-                {voice.permissionError}
-              </p>
-            ) : null}
+      {/* Headerless draggable modal with detached × */}
+      {open && typeof document !== "undefined" && createPortal(
+        <>
+          {/* Backdrop */}
+          <div
+            className="fixed z-9999"
+            style={{ top: menuPos.top, left: menuPos.left }}
+          >
+            {/* Panel */}
+            <div
+              ref={panelRef}
+              className={cn(
+                "flex flex-col overflow-hidden rounded-xl border shadow-2xl backdrop-blur-xl w-[min(92vw,210px)]",
+                theme.modalTranslucent,
+              )}
+            >
+              {/* Draggable header */}
+              <div
+                className="flex shrink-0 cursor-move touch-none select-none items-center justify-between border-b border-white/10 px-3 py-2"
+                onPointerDown={startMove}
+              >
+                <span className="text-[9px] font-black uppercase tracking-[0.15em] text-white/60">Video / Audio Call</span>
+                <button
+                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/25 active:scale-95"
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <X size={9} />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto">
 
-            <div className={cn("grid gap-2 rounded-lg border p-2", modalInsetClass)}>
-              <SliderRow label="Media volume" value={localVolume} onChange={onLocalVolumeChange} onCommit={onCommitVolume} icon={<Music size={11} />} textClass={modalTextClass} mutedClass={modalMutedClass} max={100} />
-              <SliderRow label="Mic sensitivity" value={voice.micSensitivity} onChange={voice.setMicSensitivity} icon={<Settings2 size={11} />} textClass={modalTextClass} mutedClass={modalMutedClass} />
-              <SliderRow label="Voice volume" value={voice.voiceVolume} onChange={voice.setVoiceVolume} icon={<Volume2 size={11} />} textClass={modalTextClass} mutedClass={modalMutedClass} />
-            </div>
+              {/* Phone call section */}
+              <div className="flex flex-col items-center gap-2 border-b border-white/10 px-3 py-3.5">
+                <p className={cn(
+                  "text-[9px] font-black uppercase tracking-[0.2em]",
+                  voice.callActive && voice.joining ? "animate-pulse text-emerald-400" :
+                  voice.callActive ? "text-emerald-400" :
+                  hasOthers ? "text-white/50" : "text-white/30"
+                )}>
+                  {callStatusLabel}
+                </p>
 
-            <div className={cn("grid gap-1.5 rounded-lg border p-2", modalInsetClass)}>
-              <div className="flex items-center justify-between gap-2">
-                <span className={cn("inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide", modalMutedClass)}>
-                  <Gauge size={11} /> Quality
-                </span>
-                <div className="grid grid-cols-3 rounded-xl bg-black/20 p-0.5 text-[10px] font-black">
-                  {(["auto", "hd", "data-saver"] as const).map((item) => (
-                    <button
-                      key={item}
-                      className={cn("rounded-lg px-1.5 py-0.5 capitalize transition", voice.quality === item && "bg-white text-black")}
-                      type="button"
-                      onClick={() => voice.setQuality(item)}
-                    >
-                      {item === "data-saver" ? "Saver" : item}
-                    </button>
-                  ))}
+                {voice.callActive && voice.joining && (
+                  <div className="flex items-center gap-1">
+                    {[0, 150, 300].map((delay) => (
+                      <div
+                        key={delay}
+                        className="h-1 w-1 animate-bounce rounded-full bg-emerald-400"
+                        style={{ animationDelay: `${delay}ms` }}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {voice.callActive ? (
+                  <button
+                    className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition hover:bg-red-600 active:scale-95"
+                    type="button"
+                    onClick={voice.endCall}
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <PhoneOff size={18} />
+                  </button>
+                ) : (
+                  <button
+                    className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                    type="button"
+                    onClick={voice.startCall}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    disabled={!hasOthers}
+                    title={hasOthers ? "Start call" : "No one else in the room"}
+                  >
+                    <Phone size={18} />
+                  </button>
+                )}
+
+                {!hasOthers && !voice.callActive && (
+                  <p className="text-center text-[8px] font-semibold text-white/30">
+                    Invite someone to the room first
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-1.5 p-2">
+                {/* 2×2 media toggles */}
+                <div className="grid grid-cols-4 gap-1">
+                  <button
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.micEnabled ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-50" : theme.softButton)}
+                    type="button"
+                    onClick={voice.toggleMic}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title={voice.micEnabled ? "Mute mic" : "Unmute mic"}
+                  >
+                    {voice.micEnabled ? <Mic size={14} /> : <MicOff size={14} />}
+                  </button>
+                  <button
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.cameraEnabled ? "border-sky-300/40 bg-sky-400/20 text-sky-50" : theme.softButton)}
+                    type="button"
+                    onClick={voice.toggleCamera}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title={voice.cameraEnabled ? "Turn off camera" : "Turn on camera"}
+                  >
+                    {voice.cameraEnabled ? <Camera size={14} /> : <CameraOff size={14} />}
+                  </button>
+                  <button
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", voice.screenEnabled ? "border-violet-300/40 bg-violet-400/20 text-violet-50" : theme.softButton)}
+                    type="button"
+                    onClick={voice.toggleScreen}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    disabled={!voice.canShareScreen}
+                    title={voice.canShareScreen ? "Share screen" : "Screen share not available on this device"}
+                  >
+                    <MonitorUp size={14} />
+                  </button>
+                  <button
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.speakerMuted ? "border-red-300/40 bg-red-400/20 text-red-50" : theme.softButton)}
+                    type="button"
+                    onClick={() => voice.setSpeakerMuted(!voice.speakerMuted)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title={voice.speakerMuted ? "Unmute speaker" : "Mute speaker"}
+                  >
+                    {voice.speakerMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                  </button>
+                </div>
+
+                {voice.permissionError ? (
+                  <p className="rounded-lg border border-red-300/20 bg-red-500/10 px-1.5 py-1 text-[9px] font-semibold text-red-100">
+                    {voice.permissionError}
+                  </p>
+                ) : null}
+
+                <div className={cn("grid gap-1.5 rounded-lg border p-1.5", modalInsetClass)}>
+                  <SliderRow label="Media vol" value={localVolume} onChange={onLocalVolumeChange} onCommit={onCommitVolume} icon={<Music size={9} />} textClass={modalTextClass} mutedClass={modalMutedClass} max={100} />
+                  <SliderRow label="Mic sens" value={voice.micSensitivity} onChange={voice.setMicSensitivity} icon={<Settings2 size={9} />} textClass={modalTextClass} mutedClass={modalMutedClass} />
+                  <SliderRow label="Voice vol" value={voice.voiceVolume} onChange={voice.setVoiceVolume} icon={<Volume2 size={9} />} textClass={modalTextClass} mutedClass={modalMutedClass} max={100} />
+                </div>
+
+                <div className={cn("grid gap-1 rounded-lg border p-1.5", modalInsetClass)}>
+                  <span className={cn("inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wide", modalMutedClass)}>
+                    <Gauge size={9} /> Quality
+                  </span>
+                  <div className="grid grid-cols-4 rounded-xl bg-black/20 p-0.5 text-[9px] font-black">
+                    {(["balanced", "hd", "saver", "super-saver"] as const).map((item) => (
+                      <button
+                        key={item}
+                        className={cn("rounded-lg px-1 py-0.5 transition", voice.quality === item && "bg-white text-black")}
+                        type="button"
+                        onClick={() => voice.setQuality(item)}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        {QUALITY_LABELS[item]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-
-              <div className="flex flex-row gap-1.5 w-full">
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-white/10 px-2 py-1.5 text-[10px] font-bold w-1/2">
-                  Echo cancellation
-                  <input type="checkbox" checked={voice.echoCancellation} onChange={(event) => voice.setEchoCancellation(event.target.checked)} />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-white/10 px-2 py-1.5 text-[10px] font-bold w-1/2">
-                  Noise suppression
-                  <input type="checkbox" checked={voice.noiseSuppression} onChange={(event) => voice.setNoiseSuppression(event.target.checked)} />
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-      </DropdownMenu>
+              </div>{/* end scrollable body */}
+            </div>{/* end panel */}
+          </div>{/* end fixed anchor */}
+        </>,
+        document.body
+      )}
     </div>
   );
 }

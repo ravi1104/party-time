@@ -16,12 +16,11 @@ const SnakeLadderPanel = dynamic(
   { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm opacity-50">Loading game…</div> }
 );
 import type { RoomDetails } from "@/lib/room-schema";
-import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
+import { cn, type MovieRoomTheme } from "./theme";
 import type { PresenceUser } from "./types";
 
 import { MusicPlayerCard } from "./MusicPlayerCard";
 import { CapybaraLoader } from "./CapybaraLoader";
-import { MediaModeToggle } from "./MediaModeToggle";
 import { MediaPresencePanel } from "./MediaPresencePanel";
 
 interface PlayerPanelProps {
@@ -38,8 +37,6 @@ interface PlayerPanelProps {
   streamVideoUrl?: string;
   streamExternalUrl?: string;
   videoRef?: RefObject<HTMLVideoElement | null>;
-  mediaInputMode: "youtube" | "stream";
-  onMediaInputModeChange: (value: "youtube" | "stream") => void;
   onLinkInputChange: (value: string) => void;
   onLoadLink: (event: FormEvent<HTMLFormElement>) => void;
   onLocalVolumeChange: (value: number) => void;
@@ -105,8 +102,6 @@ export function PlayerPanel({
   streamVideoUrl,
   streamExternalUrl,
   videoRef,
-  mediaInputMode,
-  onMediaInputModeChange,
   onLinkInputChange,
   onLoadLink,
   onLocalVolumeChange,
@@ -157,7 +152,6 @@ export function PlayerPanel({
       el.srcObject = null;
     };
   }, [activeScreenStream]);
-  const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Video URL to stream";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
 
@@ -201,12 +195,11 @@ export function PlayerPanel({
     )}>
       {gamePanel}
       <form id="media-input-form" className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
-        <MediaModeToggle value={mediaInputMode} onChange={onMediaInputModeChange} accentColor={getSwatchColor(theme.swatch)} />
-        <label className="sr-only" htmlFor="youtube-url">{inputLabel}</label>
-        <div className="relative flex w-full items-center sm:flex-1">
+        <label className="sr-only" htmlFor="media-url">Paste a link</label>
+        <div className="relative flex w-full items-center">
           <LinkIcon className={cn("pointer-events-none absolute left-3 z-10", theme.textMuted)} size={15} />
           <input
-            id="youtube-url"
+            id="media-url"
             className={cn(inputClass, "w-full rounded-xl py-2.5 pl-9 pr-24")}
             value={linkInput}
             onChange={(event) => {
@@ -214,8 +207,8 @@ export function PlayerPanel({
               onYoutubeSearchOpenChange(true);
             }}
             onFocus={() => onYoutubeSearchOpenChange(true)}
-            placeholder={mediaInputMode === "youtube" ? "Paste YouTube link…" : "Paste video URL to stream…"}
-            aria-label={inputLabel}
+            placeholder="Paste a YouTube, Vimeo, or video link…"
+            aria-label="Paste a link"
             autoComplete="off"
           />
           <button
@@ -226,7 +219,7 @@ export function PlayerPanel({
             {saving ? <Loader2 className="animate-spin" size={13} /> : <Radio size={13} />}
             Load
           </button>
-          {mediaInputMode === "youtube" && youtubeSearchOpen && (youtubeSearchLoading || youtubeSearchResults.length > 0) ? (
+          {youtubeSearchOpen && (youtubeSearchLoading || youtubeSearchResults.length > 0) ? (
             <div id="youtube-search-dropdown" className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-2xl backdrop-blur-xl", theme.panelStrong)}>
               {youtubeSearchLoading ? (
                 <div className={cn("flex items-center gap-2 px-2 py-2 text-xs font-semibold", theme.textMuted)}>
@@ -362,7 +355,7 @@ export function PlayerPanel({
                   <Music className="mx-auto" size={42} />
                   <h2 className="mt-4 text-2xl font-bold">Drop a link to watch together</h2>
                   <p className="mt-2 max-w-md text-sm text-white/60">
-                    YouTube syncs with controls. Switch to Stream for Vimeo, direct video files, or any video URL.
+                    Paste a YouTube, Vimeo, Dailymotion, Twitch, or direct video link — it loads automatically.
                   </p>
                 </div>
               )}

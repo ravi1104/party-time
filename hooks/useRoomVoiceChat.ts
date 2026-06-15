@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PresenceUser } from "@/components/movie-room/types";
+import { playCallConnectedTone, playCallEndTone, playRingTone, stopRingTone } from "@/lib/sounds";
 
-export type MediaQuality = "auto" | "hd" | "data-saver";
+export type MediaQuality = "balanced" | "hd" | "saver" | "super-saver";
 
 export type RemoteMediaState = {
   userId: string;
@@ -50,7 +51,6 @@ const iceServers: RTCIceServer[] = [
 function getIceServers(): RTCIceServer[] {
   const turnUrls = process.env.NEXT_PUBLIC_TURN_URLS?.split(",").map((url) => url.trim()).filter(Boolean) ?? [];
   if (!turnUrls.length) return iceServers;
-
   return [
     ...iceServers,
     {
@@ -79,9 +79,13 @@ function getVideoConstraints(quality: MediaQuality): MediaTrackConstraints {
   if (quality === "hd") {
     return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
   }
-  if (quality === "data-saver") {
+  if (quality === "saver") {
     return { width: { ideal: 480, max: 640 }, height: { ideal: 270, max: 360 }, frameRate: { ideal: 12, max: 15 } };
   }
+  if (quality === "super-saver") {
+    return { width: { ideal: 320, max: 320 }, height: { ideal: 180, max: 180 }, frameRate: { ideal: 8, max: 10 } };
+  }
+  // balanced
   return { width: { ideal: 854 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
 }
 
@@ -93,7 +97,6 @@ function getMediaDevices() {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("Media devices are not available in this browser.");
   }
-
   return navigator.mediaDevices;
 }
 
@@ -101,16 +104,17 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const [micEnabled, setMicEnabled] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [screenEnabled, setScreenEnabled] = useState(false);
-  const [echoCancellation, setEchoCancellation] = useState(true);
-  const [noiseSuppression, setNoiseSuppression] = useState(true);
   const [micSensitivity, setMicSensitivity] = useState(100);
   const [voiceVolume, setVoiceVolume] = useState(85);
-  const [quality, setQuality] = useState<MediaQuality>("auto");
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [quality, setQuality] = useState<MediaQuality>("super-saver");
   const [permissionError, setPermissionError] = useState("");
   const [remoteMedia, setRemoteMedia] = useState<RemoteMediaState[]>([]);
   const [localPreviewStream, setLocalPreviewStream] = useState<MediaStream | null>(null);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
+  const [callActive, setCallActive] = useState(false);
+  const [joining, setJoining] = useState(false);
 
   const peersRef = useRef(new Map<string, RTCPeerConnection>());
   const peerSendersRef = useRef(new Map<string, PeerSenders>());
@@ -132,10 +136,13 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const usersRef = useRef(users);
   const currentUserIdRef = useRef(currentUserId ?? null);
   const publishedRef = useRef<PublishedState>({ mic: false, camera: false, screen: false });
+  const callActiveRef = useRef(false);
+  const joiningTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [iceServerVersion, setIceServerVersion] = useState(0);
 
   usersRef.current = users;
   currentUserIdRef.current = currentUserId ?? null;
+  callActiveRef.current = callActive;
 
   const remoteUserIds = useMemo(
     () => users.map((user) => user.id).filter((id) => id && id !== currentUserId),
@@ -217,7 +224,6 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const syncTracksToPeer = useCallback((userId: string) => {
     const senders = peerSendersRef.current.get(userId);
     if (!senders) return;
-
     void senders.mic.replaceTrack(getLiveTrack(micPublishedStreamRef.current?.getAudioTracks()[0]));
     void senders.camera.replaceTrack(getLiveTrack(cameraStreamRef.current?.getVideoTracks()[0]));
     void senders.screenVideo.replaceTrack(getLiveTrack(screenStreamRef.current?.getVideoTracks()[0]));
@@ -228,7 +234,6 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     const timeout = reconnectTimeoutsRef.current.get(userId);
     if (timeout) clearTimeout(timeout);
     reconnectTimeoutsRef.current.delete(userId);
-
     peersRef.current.get(userId)?.close();
     peersRef.current.delete(userId);
     peerSendersRef.current.delete(userId);
@@ -258,7 +263,9 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, []);
 
   useEffect(() => {
-    if (!currentUserId) return;
+    // Only fetch TURN credentials when there is someone to connect to.
+    // Solo sessions use local STUN only — no relay quota consumed.
+    if (!currentUserId || remoteUserIds.length === 0) return;
     let canceled = false;
 
     void (async () => {
@@ -266,10 +273,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
         const response = await fetch("/api/turn/credentials", { cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (!response.ok || canceled) return;
-
         const fetchedIceServers = normalizeIceServers(data);
         if (!fetchedIceServers.length) return;
-
         iceServersRef.current = fetchedIceServers;
         setIceServerVersion((version) => version + 1);
       } catch {
@@ -277,10 +282,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       }
     })();
 
-    return () => {
-      canceled = true;
-    };
-  }, [currentUserId]);
+    return () => { canceled = true; };
+  }, [currentUserId, remoteUserIds.length]);
 
   const ensurePeer = useCallback((userId: string) => {
     if (!currentUserIdRef.current || userId === currentUserIdRef.current) return null;
@@ -336,14 +339,18 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
         const timeout = reconnectTimeoutsRef.current.get(userId);
         if (timeout) clearTimeout(timeout);
         reconnectTimeoutsRef.current.delete(userId);
+        if (joiningTimeoutRef.current) {
+          clearTimeout(joiningTimeoutRef.current);
+          joiningTimeoutRef.current = null;
+        }
+        playCallConnectedTone();
+        setJoining(false);
         return;
       }
-
       if (pc.connectionState === "failed") {
         recoverPeerRef.current(userId);
         return;
       }
-
       if (pc.connectionState === "disconnected") {
         void pc.restartIce?.();
         if (!reconnectTimeoutsRef.current.has(userId)) {
@@ -363,6 +370,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [refreshRemoteMedia, sendVoiceSignal, syncTracksToPeer]);
 
   const renegotiateAll = useCallback(() => {
+    if (!callActiveRef.current) return;
     for (const userId of remoteUserIds) {
       ensurePeer(userId);
       syncTracksToPeer(userId);
@@ -383,17 +391,15 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [closePeer, emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   useEffect(() => {
-    if (iceServerVersion === 0) return;
+    if (iceServerVersion === 0 || !callActive) return;
     for (const userId of remoteUserIds) {
-      if (peersRef.current.has(userId)) {
-        closePeer(userId);
-      }
+      if (peersRef.current.has(userId)) closePeer(userId);
       ensurePeer(userId);
       syncTracksToPeer(userId);
       if (hasAnyLocalMedia) void sendOffer(userId);
       emitStatus(userId);
     }
-  }, [closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
+  }, [callActive, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   const flushPendingIceCandidates = useCallback(async (userId: string, pc: RTCPeerConnection) => {
     const pending = pendingIceCandidatesRef.current.get(userId);
@@ -417,11 +423,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     if (!publishedRef.current.mic) return;
 
     const raw = await getMediaDevices().getUserMedia({
-      audio: {
-        echoCancellation,
-        noiseSuppression,
-        autoGainControl: true,
-      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     micRawStreamRef.current = raw;
 
@@ -429,9 +431,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     if (AudioCtor) {
       const context = audioContextRef.current ?? new AudioCtor();
       audioContextRef.current = context;
-      if (context.state === "suspended") {
-        await context.resume().catch(() => undefined);
-      }
+      if (context.state === "suspended") await context.resume().catch(() => undefined);
       const source = context.createMediaStreamSource(raw);
       const gain = context.createGain();
       gain.gain.value = micSensitivity / 100;
@@ -443,7 +443,51 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     } else {
       micPublishedStreamRef.current = raw;
     }
-  }, [echoCancellation, micSensitivity, noiseSuppression]);
+  }, [micSensitivity]);
+
+  const stopAllLocalMedia = useCallback(() => {
+    stopStream(micRawStreamRef.current);
+    stopStream(micPublishedStreamRef.current);
+    stopStream(cameraStreamRef.current);
+    stopStream(screenStreamRef.current);
+    micRawStreamRef.current = null;
+    micPublishedStreamRef.current = null;
+    cameraStreamRef.current = null;
+    screenStreamRef.current = null;
+    publishedRef.current = { mic: false, camera: false, screen: false };
+    setMicEnabled(false);
+    setCameraEnabled(false);
+    setScreenEnabled(false);
+    setLocalPreviewStream(null);
+    setLocalScreenStream(null);
+  }, []);
+
+  const startCall = useCallback(() => {
+    playRingTone();
+    setCallActive(true);
+    setJoining(true);
+    // Fallback: clear joining after 30s if no peer ever connects (e.g. network failure)
+    if (joiningTimeoutRef.current) clearTimeout(joiningTimeoutRef.current);
+    joiningTimeoutRef.current = setTimeout(() => {
+      setJoining(false);
+      joiningTimeoutRef.current = null;
+    }, 30000);
+  }, []);
+
+  const endCall = useCallback(() => {
+    playCallEndTone();
+    if (joiningTimeoutRef.current) {
+      clearTimeout(joiningTimeoutRef.current);
+      joiningTimeoutRef.current = null;
+    }
+    setCallActive(false);
+    setJoining(false);
+    closePeerConnections();
+    stopAllLocalMedia();
+    setVoiceVolume(85);
+    setSpeakerMuted(false);
+    setPermissionError("");
+  }, [closePeerConnections, stopAllLocalMedia]);
 
   const toggleMic = useCallback(async () => {
     setPermissionError("");
@@ -542,6 +586,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       return;
     }
 
+    if (!callActiveRef.current) return;
+
     const pc = ensurePeer(fromUserId);
     if (!pc) return;
 
@@ -549,11 +595,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       if (signal.kind === "offer" && signal.description) {
         const offerCollision = pc.signalingState !== "stable";
         const polite = myId > fromUserId;
-
-        if (offerCollision && !polite) {
-          return;
-        }
-
+        if (offerCollision && !polite) return;
         if (pc.signalingState !== "stable") {
           await pc.setLocalDescription({ type: "rollback" }).catch(() => undefined);
         }
@@ -591,11 +633,20 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [roomId, currentUserId, closePeerConnections]);
 
   useEffect(() => {
-    if (!publishedRef.current.mic) return;
-    void rebuildMicPipeline().then(renegotiateAll).catch((error) => {
-      setPermissionError(error instanceof Error ? error.message : "Microphone settings failed.");
-    });
-  }, [echoCancellation, noiseSuppression, rebuildMicPipeline, renegotiateAll]);
+    if (!callActive) {
+      for (const userId of peersRef.current.keys()) closePeer(userId);
+      return;
+    }
+    for (const userId of remoteUserIds) {
+      ensurePeer(userId);
+      emitStatus(userId);
+      if (hasAnyLocalMedia) void sendOffer(userId);
+    }
+    for (const userId of peersRef.current.keys()) {
+      if (!remoteUserIds.includes(userId)) closePeer(userId);
+    }
+    refreshRemoteMedia();
+  }, [callActive, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
 
   useEffect(() => {
     if (!publishedRef.current.camera) return;
@@ -607,21 +658,6 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     })().catch(() => setPermissionError("Camera quality change failed."));
   }, [quality, renegotiateAll, updateLocalPreview]);
 
-  useEffect(() => {
-    for (const userId of remoteUserIds) {
-      ensurePeer(userId);
-      emitStatus(userId);
-      if (hasAnyLocalMedia) void sendOffer(userId);
-    }
-
-    for (const userId of peersRef.current.keys()) {
-      if (!remoteUserIds.includes(userId)) {
-        closePeer(userId);
-      }
-    }
-    refreshRemoteMedia();
-  }, [closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
-
   useEffect(() => () => {
     closePeerConnections();
     stopStream(micRawStreamRef.current);
@@ -629,16 +665,16 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     stopStream(cameraStreamRef.current);
     stopStream(screenStreamRef.current);
     void audioContextRef.current?.close();
+    if (joiningTimeoutRef.current) clearTimeout(joiningTimeoutRef.current);
   }, [closePeerConnections]);
 
   return {
     micEnabled,
     cameraEnabled,
     screenEnabled,
-    echoCancellation,
-    noiseSuppression,
     micSensitivity,
     voiceVolume,
+    speakerMuted,
     quality,
     permissionError,
     remoteMedia,
@@ -646,15 +682,18 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     localScreenStream,
     remoteScreenStream,
     canShareScreen,
-    setEchoCancellation,
-    setNoiseSuppression,
+    callActive,
+    joining,
     setMicSensitivity,
     setVoiceVolume,
+    setSpeakerMuted,
     setQuality,
     toggleMic,
     toggleCamera,
     toggleScreen,
     handleVoiceSignal,
+    startCall,
+    endCall,
   };
 }
 

@@ -4,6 +4,8 @@ import { useRef, useState, useEffect } from "react";
 import { Trophy, X, Dices } from "lucide-react";
 import { cn, type MovieRoomTheme } from "@/components/movie-room/theme";
 import type { SLPlayer, SLInvite, SLDiceRoll, SLArena, SLBoard } from "@/hooks/useSnakeLadderGame";
+import { playDiceLandTone, playDiceRollTone, playWinSound } from "@/lib/sounds";
+import { CelebratePad } from "./EmojiBurst";
 
 // ── Difficulty ─────────────────────────────────────────────────────────────────
 export type Difficulty = "easy" | "medium" | "hard";
@@ -305,7 +307,7 @@ function PlayerTokensOverlay({
               transform: "translate(-50%, -50%)",
               transition: isTeleporting
                 ? "none"
-                : "left 350ms cubic-bezier(0.34,1.56,0.64,1), top 350ms cubic-bezier(0.34,1.56,0.64,1)",
+                : "left 220ms cubic-bezier(0.34,1.56,0.64,1), top 220ms cubic-bezier(0.34,1.56,0.64,1)",
               zIndex: p.id === currentTurnId ? 10 : 1,
             }}
           >
@@ -371,6 +373,40 @@ function PlayerTokensOverlay({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ── Winner screen component ────────────────────────────────────────────────────
+function WinnerScreen({ winner, players, theme, onPlayAgain, onExit }: {
+  winner: SLPlayer;
+  players: SLPlayer[];
+  theme: MovieRoomTheme;
+  onPlayAgain: () => void;
+  onExit: () => void;
+}) {
+  useEffect(() => { playWinSound(); }, []);
+
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center gap-4 rounded-xl bg-slate-950 text-white">
+      <button className="absolute right-3 top-3 rounded-full p-1.5 text-white/50 hover:bg-white/10 hover:text-white" onClick={onExit}><X size={15} /></button>
+      <Trophy size={48} className="text-yellow-400" />
+      <p className="text-2xl font-black tracking-tight">{winner.name} wins!</p>
+      <div className="flex w-56 flex-col gap-1">
+        {[...players].sort((a, b) => a.id === winner.id ? -1 : b.id === winner.id ? 1 : b.pos - a.pos).map((p, i) => (
+          <div key={p.id} className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold">
+            <span>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}</span>
+            <span className="h-3 w-3 shrink-0 rounded-full border border-white/30" style={{ backgroundColor: p.color }} />
+            <span className="flex-1 truncate">{p.name}</span>
+            <span className="text-xs opacity-50">sq {p.pos}</span>
+          </div>
+        ))}
+      </div>
+      <CelebratePad className="flex flex-wrap justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2" />
+      <div className="flex gap-2">
+        <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95", theme.button)} onClick={onPlayAgain}>Play again</button>
+        <button className={cn("rounded-lg border px-4 py-2 text-sm font-bold hover:bg-white/10", theme.softButton)} onClick={onExit}>Exit</button>
+      </div>
     </div>
   );
 }
@@ -470,6 +506,7 @@ export function SnakeLadderGame({
 
   useEffect(() => {
     if (!lastRoll) return;
+    playDiceLandTone();
     cancelAllTimers();
     setDisplayMsg(null);
     setTeleportOutId(null); setTeleportInId(null); setBouncingId(null); setActiveLandingCell(null);
@@ -498,7 +535,7 @@ export function SnakeLadderGame({
         return;
       }
 
-      const STEP_MS = 420;
+      const STEP_MS = 260;
       for (let i = 1; i <= roll; i++) {
         const cell = fromPos + i;
         timers.current.push(setTimeout(() => {
@@ -560,7 +597,7 @@ export function SnakeLadderGame({
           pendingMoveRef.current = null;
         }
         // clear animating flag after movement finishes
-        const moveDuration = roll * 420 +
+        const moveDuration = roll * 260 +
           (event === "snake" || event === "ladder" ? 500 + 650 + 900 : 0);
         timers.current.push(setTimeout(() => setOpponentAnimating(false), moveDuration));
       }, 1500);
@@ -610,6 +647,7 @@ export function SnakeLadderGame({
     setRolling(true);
     rollActiveRef.current = true;
     pendingRollRef.current = null;
+    playDiceRollTone();
     onRollDice();
 
     if (shuffleRef.current) clearInterval(shuffleRef.current);
@@ -656,25 +694,7 @@ export function SnakeLadderGame({
 
   // ── Winner screen ───────────────────────────────────────────────────────────
   if (gameEnded && winner) return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center gap-4 rounded-xl bg-slate-950 text-white">
-      <button className="absolute right-3 top-3 rounded-full p-1.5 text-white/50 hover:bg-white/10 hover:text-white" onClick={onExit}><X size={15} /></button>
-      <Trophy size={48} className="text-yellow-400" />
-      <p className="text-2xl font-black">{winner.name} wins! 🎉</p>
-      <div className="flex w-56 flex-col gap-1">
-        {[...players].sort((a, b) => a.id === winner.id ? -1 : b.id === winner.id ? 1 : b.pos - a.pos).map((p, i) => (
-          <div key={p.id} className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold">
-            <span>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}</span>
-            <span className="h-3 w-3 shrink-0 rounded-full border border-white/30" style={{ backgroundColor: p.color }} />
-            <span className="flex-1 truncate">{p.name}</span>
-            <span className="text-xs opacity-50">sq {p.pos}</span>
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95", theme.button)} onClick={onPlayAgain}>Play again</button>
-        <button className={cn("rounded-lg border px-4 py-2 text-sm font-bold hover:bg-white/10", theme.softButton)} onClick={onExit}>Exit</button>
-      </div>
-    </div>
+    <WinnerScreen winner={winner} players={players} theme={theme} onPlayAgain={onPlayAgain} onExit={onExit} />
   );
 
   // ── Pre-game ────────────────────────────────────────────────────────────────
