@@ -414,11 +414,11 @@ export function RoomHeader({
     <>
       <header id="room-header" className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
         <div className="flex min-w-0 items-center gap-2">
-          <div className="loading-wave-sm">
-            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
-            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
-            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
-            <div className="loading-bar" style={{ backgroundColor: accentColor }} />
+          <div className={cn("loading-wave-sm", !room.isPlaying && "paused")}>
+            <div className="loading-bar bar-1" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar bar-2" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar bar-3" style={{ backgroundColor: accentColor }} />
+            <div className="loading-bar bar-4" style={{ backgroundColor: accentColor }} />
           </div>
           <div className="flex min-w-0 items-center gap-3">
             <Image
@@ -655,35 +655,47 @@ export function RoomHeader({
 
         .loading-wave-sm .loading-bar {
           width: 4px;
-          height: 10px;
           border-radius: 9999px;
           animation: loading-wave-animation 1s ease-in-out infinite;
         }
 
-        .loading-wave-sm .loading-bar:nth-child(2) {
-          animation-delay: 0.1s;
+        /* default (paused) heights: long, small, more-long, small */
+        .loading-wave-sm .bar-1 { height: 14px; }
+        .loading-wave-sm .bar-2 { height: 7px; }
+        .loading-wave-sm .bar-3 { height: 18px; }
+        .loading-wave-sm .bar-4 { height: 7px; }
+
+        /* paused: freeze animation at default heights */
+        .loading-wave-sm.paused .loading-bar {
+          animation: none;
         }
 
-        .loading-wave-sm .loading-bar:nth-child(3) {
-          animation-delay: 0.2s;
+        /* staggered delays */
+        .loading-wave-sm .bar-2 { animation-delay: 0.15s; }
+        .loading-wave-sm .bar-3 { animation-delay: 0.05s; }
+        .loading-wave-sm .bar-4 { animation-delay: 0.25s; }
+
+        /* bar-specific keyframes to preserve the relative size pattern */
+        .loading-wave-sm .bar-1 { animation-name: wave-bar-1; }
+        .loading-wave-sm .bar-2 { animation-name: wave-bar-2; }
+        .loading-wave-sm .bar-3 { animation-name: wave-bar-3; }
+        .loading-wave-sm .bar-4 { animation-name: wave-bar-4; }
+
+        @keyframes wave-bar-1 {
+          0%, 100% { height: 14px; }
+          50%       { height: 18px; }
         }
-
-        .loading-wave-sm .loading-bar:nth-child(4) {
-          animation-delay: 0.3s;
+        @keyframes wave-bar-2 {
+          0%, 100% { height: 7px; }
+          50%       { height: 13px; }
         }
-
-        @keyframes loading-wave-animation {
-          0% {
-            height: 10px;
-          }
-
-          50% {
-            height: 18px;
-          }
-
-          100% {
-            height: 10px;
-          }
+        @keyframes wave-bar-3 {
+          0%, 100% { height: 18px; }
+          50%       { height: 10px; }
+        }
+        @keyframes wave-bar-4 {
+          0%, 100% { height: 7px; }
+          50%       { height: 14px; }
         }
       `}</style>
 

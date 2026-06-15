@@ -118,8 +118,8 @@ export function RoomLobby({ viewer, initialRooms }: RoomLobbyProps) {
 
   async function handleSignOut() {
     setSignOutPending(true);
-    await signOut({ callbackUrl: "/", redirect: false });
-    router.push("/");
+    await signOut({ redirect: false });
+    window.location.replace("/");
   }
 
   return (

@@ -34,6 +34,17 @@ export function playRingTone() {
   _ringId = setInterval(ring, 2500);
 }
 
+export function playIncomingRingTone() {
+  if (_ringId) return;
+  const ring = () => {
+    beep(880, 0.18, "sine", 0.24);
+    setTimeout(() => beep(880, 0.18, "sine", 0.24), 240);
+    setTimeout(() => beep(1100, 0.36, "sine", 0.24), 480);
+  };
+  ring();
+  _ringId = setInterval(ring, 2800);
+}
+
 export function stopRingTone() {
   if (_ringId) { clearInterval(_ringId); _ringId = null; }
 }

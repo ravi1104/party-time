@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PresenceUser } from "@/components/movie-room/types";
-import { playCallConnectedTone, playCallEndTone, playRingTone, stopRingTone } from "@/lib/sounds";
+import { playCallConnectedTone, playCallEndTone, playIncomingRingTone, playRingTone, stopRingTone } from "@/lib/sounds";
 
 export type MediaQuality = "balanced" | "hd" | "saver" | "super-saver";
 
@@ -15,11 +15,16 @@ export type RemoteMediaState = {
   muted: boolean;
 };
 
+export type IncomingCall = { callerId: string; callerName: string };
+
 type VoiceSignal =
   | { kind: "offer"; targetUserId: string; description: RTCSessionDescriptionInit }
   | { kind: "answer"; targetUserId: string; description: RTCSessionDescriptionInit }
   | { kind: "ice"; targetUserId: string; candidate: RTCIceCandidateInit }
-  | { kind: "status"; targetUserId?: string; mic: boolean; camera: boolean; screen: boolean };
+  | { kind: "status"; targetUserId?: string; mic: boolean; camera: boolean; screen: boolean }
+  | { kind: "call-invite" }
+  | { kind: "call-accept" }
+  | { kind: "call-end" };
 
 type PublishedState = {
   mic: boolean;
@@ -115,6 +120,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
   const [callActive, setCallActive] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
 
   const peersRef = useRef(new Map<string, RTCPeerConnection>());
   const peerSendersRef = useRef(new Map<string, PeerSenders>());
@@ -137,12 +144,16 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const currentUserIdRef = useRef(currentUserId ?? null);
   const publishedRef = useRef<PublishedState>({ mic: false, camera: false, screen: false });
   const callActiveRef = useRef(false);
+  const callingRef = useRef(false);
+  const incomingCallRef = useRef<IncomingCall | null>(null);
   const joiningTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [iceServerVersion, setIceServerVersion] = useState(0);
 
   usersRef.current = users;
   currentUserIdRef.current = currentUserId ?? null;
   callActiveRef.current = callActive;
+  callingRef.current = calling;
+  incomingCallRef.current = incomingCall;
 
   const remoteUserIds = useMemo(
     () => users.map((user) => user.id).filter((id) => id && id !== currentUserId),
@@ -462,11 +473,10 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     setLocalScreenStream(null);
   }, []);
 
-  const startCall = useCallback(() => {
-    playRingTone();
+  // Internal: activate WebRTC call (no sound, no broadcast)
+  const activateCall = useCallback(() => {
     setCallActive(true);
     setJoining(true);
-    // Fallback: clear joining after 30s if no peer ever connects (e.g. network failure)
     if (joiningTimeoutRef.current) clearTimeout(joiningTimeoutRef.current);
     joiningTimeoutRef.current = setTimeout(() => {
       setJoining(false);
@@ -474,20 +484,54 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     }, 30000);
   }, []);
 
-  const endCall = useCallback(() => {
-    playCallEndTone();
+  // Internal: clean up all call state (no broadcast, no call-end tone)
+  const endCallLocal = useCallback(() => {
+    stopRingTone();
     if (joiningTimeoutRef.current) {
       clearTimeout(joiningTimeoutRef.current);
       joiningTimeoutRef.current = null;
     }
     setCallActive(false);
     setJoining(false);
+    setCalling(false);
+    setIncomingCall(null);
     closePeerConnections();
     stopAllLocalMedia();
     setVoiceVolume(85);
     setSpeakerMuted(false);
     setPermissionError("");
   }, [closePeerConnections, stopAllLocalMedia]);
+
+  // Caller: broadcast invite + play outgoing ringback
+  const sendCallInvite = useCallback(() => {
+    if (callingRef.current || callActiveRef.current) return;
+    setCalling(true);
+    playRingTone();
+    sendVoiceSignal({ kind: "call-invite" });
+  }, [sendVoiceSignal]);
+
+  // Receiver: accept an incoming call
+  const acceptCall = useCallback(() => {
+    stopRingTone();
+    setIncomingCall(null);
+    sendVoiceSignal({ kind: "call-accept" });
+    activateCall();
+  }, [activateCall, sendVoiceSignal]);
+
+  // Receiver: decline, or Caller: cancel before accepted
+  const declineCall = useCallback(() => {
+    stopRingTone();
+    setIncomingCall(null);
+    setCalling(false);
+    sendVoiceSignal({ kind: "call-end" });
+  }, [sendVoiceSignal]);
+
+  // Hang up an active call — plays tone, notifies peers
+  const endCall = useCallback(() => {
+    playCallEndTone();
+    sendVoiceSignal({ kind: "call-end" });
+    endCallLocal();
+  }, [endCallLocal, sendVoiceSignal]);
 
   const toggleMic = useCallback(async () => {
     setPermissionError("");
@@ -570,11 +614,11 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [canShareScreen, quality, renegotiateAll, updateLocalPreview]);
 
   const handleVoiceSignal = useCallback(async (payload: Record<string, unknown>) => {
-    const signal = payload as Partial<VoiceSignal> & { fromUserId?: string };
+    const signal = payload as Partial<VoiceSignal> & { fromUserId?: string; fromName?: string };
     const fromUserId = signal.fromUserId;
     const myId = currentUserIdRef.current;
     if (!fromUserId || !myId || fromUserId === myId) return;
-    if (signal.targetUserId && signal.targetUserId !== myId) return;
+    if ((signal as { targetUserId?: string }).targetUserId && (signal as { targetUserId?: string }).targetUserId !== myId) return;
 
     if (signal.kind === "status") {
       remoteStatusRef.current.set(fromUserId, {
@@ -583,6 +627,36 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
         screen: signal.screen === true,
       });
       refreshRemoteMedia();
+      return;
+    }
+
+    if (signal.kind === "call-invite") {
+      if (callActiveRef.current) return; // already in a call
+      if (callingRef.current) {
+        // Simultaneous call — auto-connect
+        stopRingTone();
+        setCalling(false);
+        sendVoiceSignal({ kind: "call-accept" });
+        activateCall();
+      } else {
+        setIncomingCall({ callerId: fromUserId, callerName: signal.fromName ?? fromUserId });
+        playIncomingRingTone();
+      }
+      return;
+    }
+
+    if (signal.kind === "call-accept") {
+      stopRingTone();
+      setCalling(false);
+      if (!callActiveRef.current) activateCall();
+      return;
+    }
+
+    if (signal.kind === "call-end") {
+      if (callingRef.current || callActiveRef.current || incomingCallRef.current) {
+        playCallEndTone();
+        endCallLocal();
+      }
       return;
     }
 
@@ -622,7 +696,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     } catch {
       // Ignore stale negotiation messages; the next offer will repair the connection.
     }
-  }, [ensurePeer, flushPendingIceCandidates, refreshRemoteMedia, sendVoiceSignal, syncTracksToPeer]);
+  }, [activateCall, endCallLocal, ensurePeer, flushPendingIceCandidates, refreshRemoteMedia, sendVoiceSignal, syncTracksToPeer]);
 
   useEffect(() => {
     if (micGainRef.current) micGainRef.current.gain.value = micSensitivity / 100;
@@ -684,6 +758,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     canShareScreen,
     callActive,
     joining,
+    calling,
+    incomingCall,
     setMicSensitivity,
     setVoiceVolume,
     setSpeakerMuted,
@@ -692,7 +768,9 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     toggleCamera,
     toggleScreen,
     handleVoiceSignal,
-    startCall,
+    sendCallInvite,
+    acceptCall,
+    declineCall,
     endCall,
   };
 }

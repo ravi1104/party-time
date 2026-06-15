@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Camera, CameraOff, Gauge, Mic, MicOff, MonitorUp, MoreHorizontal, Music, Phone, PhoneOff, Radio, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { Camera, CameraOff, Gauge, Mic, MicOff, MonitorUp, MoreHorizontal, Music, Phone, PhoneIncoming, PhoneOff, Radio, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import type { RoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 import type { PresenceUser } from "./types";
 import { cn, type MovieRoomTheme } from "./theme";
@@ -119,11 +119,18 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
   const hasOthers = tileUsers.length > 0;
   const effectiveVoiceVolume = voice.speakerMuted ? 0 : voice.voiceVolume;
 
-  const callStatusLabel = voice.callActive && voice.joining
-    ? "Calling..."
-    : voice.callActive ? "In call"
-    : hasOthers ? "Ready to call"
-    : "No one else here";
+  const callStatusLabel =
+    voice.incomingCall
+      ? `${voice.incomingCall.callerName} is calling`
+      : voice.calling
+      ? "Ringing..."
+      : voice.callActive && voice.joining
+      ? "Connecting..."
+      : voice.callActive
+      ? "In call"
+      : hasOthers
+      ? "Ready to call"
+      : "No one else here";
 
   useEffect(() => {
     function onMove(e: PointerEvent) {
@@ -173,6 +180,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
   }
 
   const dotColors = ["#6ee7b7", "#93c5fd", "#d8b4fe", "#fda4af"];
+  const hasAlert = !!voice.incomingCall;
 
   return (
     <div id="online-media-panel" className="relative flex items-center gap-2 px-3 py-1">
@@ -181,25 +189,74 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
         <RemoteAudio key={media.userId} stream={media.stream} volume={effectiveVoiceVolume} />
       ))}
 
+      {/* Incoming call full-screen overlay */}
+      {hasAlert && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-99998 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <div className="relative flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-slate-900/95 px-10 py-8 shadow-2xl">
+            {/* Animated ring indicator */}
+            <div className="relative flex h-20 w-20 items-center justify-center">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-20" />
+              <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/20">
+                <PhoneIncoming size={28} className="text-emerald-400" />
+              </span>
+            </div>
+            <div className="text-center">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/50">Incoming Call</p>
+              <p className="mt-1 text-2xl font-black text-white">{voice.incomingCall?.callerName}</p>
+            </div>
+            <div className="flex gap-6">
+              <button
+                type="button"
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition hover:bg-emerald-400 active:scale-95"
+                onClick={voice.acceptCall}
+                title="Accept call"
+              >
+                <Phone size={22} />
+              </button>
+              <button
+                type="button"
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-400 active:scale-95"
+                onClick={voice.declineCall}
+                title="Decline call"
+              >
+                <PhoneOff size={22} />
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Left: settings button + quick hang-up */}
-      <div className="flex shrink-0 flex-col items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <button
           ref={mediaButtonRef}
-          className={cn("inline-flex h-8 w-8 items-center justify-center rounded-xl transition active:scale-95", theme.softButton)}
+          className={cn("relative inline-flex h-8 w-8 items-center justify-center rounded-xl transition active:scale-95", theme.softButton)}
           type="button"
           onClick={() => { if (open) { setOpen(false); } else { openModal(); } }}
           title="Call settings"
           aria-expanded={open}
         >
           <MoreHorizontal size={15} />
+          {/* Red blinking badge when incoming call */}
+          {hasAlert && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-3 w-3">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+              <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+            </span>
+          )}
         </button>
 
-        {voice.callActive && (
+        {(voice.callActive || voice.calling) && (
           <button
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-red-500 text-white shadow-lg transition hover:bg-red-600 active:scale-95"
+            className={cn(
+              "inline-flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-lg transition hover:opacity-90 active:scale-95",
+              voice.callActive ? "bg-red-500" : "bg-amber-500"
+            )}
             type="button"
-            onClick={voice.endCall}
-            title="End call"
+            onClick={voice.callActive ? voice.endCall : voice.declineCall}
+            title={voice.callActive ? "End call" : "Cancel call"}
           >
             <PhoneOff size={14} />
           </button>
@@ -254,15 +311,13 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
         {users.length}
       </div>
 
-      {/* Headerless draggable modal with detached × */}
+      {/* Draggable call settings modal */}
       {open && typeof document !== "undefined" && createPortal(
         <>
-          {/* Backdrop */}
           <div
             className="fixed z-9999"
             style={{ top: menuPos.top, left: menuPos.left }}
           >
-            {/* Panel */}
             <div
               ref={panelRef}
               className={cn(
@@ -291,6 +346,8 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
               <div className="flex flex-col items-center gap-2 border-b border-white/10 px-3 py-3.5">
                 <p className={cn(
                   "text-[9px] font-black uppercase tracking-[0.2em]",
+                  voice.incomingCall ? "animate-pulse text-amber-400" :
+                  voice.calling ? "animate-pulse text-amber-400" :
                   voice.callActive && voice.joining ? "animate-pulse text-emerald-400" :
                   voice.callActive ? "text-emerald-400" :
                   hasOthers ? "text-white/50" : "text-white/30"
@@ -298,12 +355,12 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                   {callStatusLabel}
                 </p>
 
-                {voice.callActive && voice.joining && (
+                {(voice.calling || (voice.callActive && voice.joining)) && (
                   <div className="flex items-center gap-1">
                     {[0, 150, 300].map((delay) => (
                       <div
                         key={delay}
-                        className="h-1 w-1 animate-bounce rounded-full bg-emerald-400"
+                        className={cn("h-1 w-1 animate-bounce rounded-full", voice.calling ? "bg-amber-400" : "bg-emerald-400")}
                         style={{ animationDelay: `${delay}ms` }}
                       />
                     ))}
@@ -319,11 +376,21 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                   >
                     <PhoneOff size={18} />
                   </button>
+                ) : voice.calling ? (
+                  <button
+                    className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-amber-500 text-white shadow-lg shadow-amber-500/30 transition hover:bg-amber-600 active:scale-95"
+                    type="button"
+                    onClick={voice.declineCall}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title="Cancel call"
+                  >
+                    <PhoneOff size={18} />
+                  </button>
                 ) : (
                   <button
                     className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                     type="button"
-                    onClick={voice.startCall}
+                    onClick={voice.sendCallInvite}
                     onPointerDown={(e) => e.stopPropagation()}
                     disabled={!hasOthers}
                     title={hasOthers ? "Start call" : "No one else in the room"}
@@ -332,7 +399,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                   </button>
                 )}
 
-                {!hasOthers && !voice.callActive && (
+                {!hasOthers && !voice.callActive && !voice.calling && (
                   <p className="text-center text-[8px] font-semibold text-white/30">
                     Invite someone to the room first
                   </p>
