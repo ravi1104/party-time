@@ -26,6 +26,15 @@ type PublishedState = {
   screen: boolean;
 };
 
+type PeerSenders = {
+  mic: RTCRtpSender;
+  camera: RTCRtpSender;
+  screenVideo: RTCRtpSender;
+  screenAudio: RTCRtpSender;
+};
+
+type PeerMediaSlot = keyof PeerSenders;
+
 interface UseRoomVoiceChatOptions {
   roomId?: string;
   currentUserId: string | null | undefined;
@@ -37,6 +46,20 @@ const iceServers: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:global.stun.twilio.com:3478" },
 ];
+
+function getIceServers(): RTCIceServer[] {
+  const turnUrls = process.env.NEXT_PUBLIC_TURN_URLS?.split(",").map((url) => url.trim()).filter(Boolean) ?? [];
+  if (!turnUrls.length) return iceServers;
+
+  return [
+    ...iceServers,
+    {
+      urls: turnUrls,
+      username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+      credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL,
+    },
+  ];
+}
 
 function isMobileBrowser() {
   if (typeof window === "undefined") return false;
@@ -81,10 +104,15 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
 
   const peersRef = useRef(new Map<string, RTCPeerConnection>());
+  const peerSendersRef = useRef(new Map<string, PeerSenders>());
+  const peerSlotsRef = useRef(new Map<string, WeakMap<RTCRtpTransceiver, PeerMediaSlot>>());
   const remoteStreamsRef = useRef(new Map<string, MediaStream>());
+  const remoteScreenStreamsRef = useRef(new Map<string, MediaStream>());
   const remoteStatusRef = useRef(new Map<string, PublishedState>());
   const pendingIceCandidatesRef = useRef(new Map<string, RTCIceCandidateInit[]>());
   const makingOfferRef = useRef(new Set<string>());
+  const reconnectTimeoutsRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const recoverPeerRef = useRef<(userId: string) => void>(() => {});
   const micRawStreamRef = useRef<MediaStream | null>(null);
   const micPublishedStreamRef = useRef<MediaStream | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
@@ -121,36 +149,41 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [sendVoiceSignal]);
 
   const refreshRemoteMedia = useCallback(() => {
-    const entries = Array.from(remoteStreamsRef.current.entries()).map(([userId, stream]) => {
+    const userIds = new Set([
+      ...remoteStreamsRef.current.keys(),
+      ...remoteScreenStreamsRef.current.keys(),
+      ...remoteStatusRef.current.keys(),
+    ]);
+    const entries = Array.from(userIds).map((userId) => {
+      const stream = remoteStreamsRef.current.get(userId) ?? new MediaStream();
+      const screenStream = remoteScreenStreamsRef.current.get(userId);
       const status = remoteStatusRef.current.get(userId);
+      const hasLiveAudio = stream.getAudioTracks().some((track) => track.readyState === "live");
+      const hasLiveVideo = stream.getVideoTracks().some((track) => track.readyState === "live");
+      const hasLiveScreen = screenStream?.getVideoTracks().some((track) => track.readyState === "live") ?? false;
       return {
         userId,
         stream,
-        hasAudio: status?.mic ?? stream.getAudioTracks().some((track) => track.readyState === "live"),
-        hasVideo: (status?.camera || status?.screen) ?? stream.getVideoTracks().some((track) => track.readyState === "live"),
-        hasScreen: status?.screen ?? false,
+        hasAudio: hasLiveAudio,
+        hasVideo: hasLiveVideo,
+        hasScreen: hasLiveScreen,
         muted: !(status?.mic ?? stream.getAudioTracks().some((track) => track.enabled)),
       };
     });
     setRemoteMedia(entries);
-    const screenEntry = entries.find((e) => e.hasScreen && e.stream.getVideoTracks().some((t) => t.readyState === "live"));
-    setRemoteScreenStream(screenEntry?.stream ?? null);
+    const screenEntry = entries.find((e) => e.hasScreen);
+    setRemoteScreenStream(screenEntry ? remoteScreenStreamsRef.current.get(screenEntry.userId) ?? null : null);
   }, []);
 
   const updateLocalPreview = useCallback(() => {
     const stream = new MediaStream();
     cameraStreamRef.current?.getVideoTracks().forEach((track) => stream.addTrack(track));
-    screenStreamRef.current?.getVideoTracks().forEach((track) => stream.addTrack(track));
     setLocalPreviewStream(stream.getTracks().length ? stream : null);
   }, []);
 
-  const getPublishedTracks = useCallback(() => {
-    return [
-      ...(micPublishedStreamRef.current?.getAudioTracks() ?? []),
-      ...(screenStreamRef.current?.getTracks() ?? []),
-      ...(cameraStreamRef.current?.getVideoTracks() ?? []),
-    ].filter((track) => track.readyState === "live");
-  }, []);
+  const getLiveTrack = useCallback((track: MediaStreamTrack | undefined) => (
+    track?.readyState === "live" ? track : null
+  ), []);
 
   const sendOffer = useCallback(async (userId: string) => {
     const pc = peersRef.current.get(userId);
@@ -171,19 +204,41 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [sendVoiceSignal]);
 
   const syncTracksToPeer = useCallback((userId: string) => {
-    const pc = peersRef.current.get(userId);
-    if (!pc) return;
-    pc.getSenders().forEach((sender) => {
-      if (sender.track) pc.removeTrack(sender);
-    });
-    const stream = new MediaStream(getPublishedTracks());
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-  }, [getPublishedTracks]);
+    const senders = peerSendersRef.current.get(userId);
+    if (!senders) return;
+
+    void senders.mic.replaceTrack(getLiveTrack(micPublishedStreamRef.current?.getAudioTracks()[0]));
+    void senders.camera.replaceTrack(getLiveTrack(cameraStreamRef.current?.getVideoTracks()[0]));
+    void senders.screenVideo.replaceTrack(getLiveTrack(screenStreamRef.current?.getVideoTracks()[0]));
+    void senders.screenAudio.replaceTrack(getLiveTrack(screenStreamRef.current?.getAudioTracks()[0]));
+  }, [getLiveTrack]);
+
+  const closePeer = useCallback((userId: string) => {
+    const timeout = reconnectTimeoutsRef.current.get(userId);
+    if (timeout) clearTimeout(timeout);
+    reconnectTimeoutsRef.current.delete(userId);
+
+    peersRef.current.get(userId)?.close();
+    peersRef.current.delete(userId);
+    peerSendersRef.current.delete(userId);
+    peerSlotsRef.current.delete(userId);
+    remoteStreamsRef.current.delete(userId);
+    remoteScreenStreamsRef.current.delete(userId);
+    remoteStatusRef.current.delete(userId);
+    pendingIceCandidatesRef.current.delete(userId);
+    makingOfferRef.current.delete(userId);
+    refreshRemoteMedia();
+  }, [refreshRemoteMedia]);
 
   const closePeerConnections = useCallback(() => {
+    for (const timeout of reconnectTimeoutsRef.current.values()) clearTimeout(timeout);
     for (const pc of peersRef.current.values()) pc.close();
+    reconnectTimeoutsRef.current.clear();
     peersRef.current.clear();
+    peerSendersRef.current.clear();
+    peerSlotsRef.current.clear();
     remoteStreamsRef.current.clear();
+    remoteScreenStreamsRef.current.clear();
     remoteStatusRef.current.clear();
     pendingIceCandidatesRef.current.clear();
     makingOfferRef.current.clear();
@@ -196,8 +251,24 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     const existing = peersRef.current.get(userId);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection({ iceServers });
+    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
     peersRef.current.set(userId, pc);
+    const slots = new WeakMap<RTCRtpTransceiver, PeerMediaSlot>();
+    const micTransceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+    const cameraTransceiver = pc.addTransceiver("video", { direction: "sendrecv" });
+    const screenVideoTransceiver = pc.addTransceiver("video", { direction: "sendrecv" });
+    const screenAudioTransceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+    slots.set(micTransceiver, "mic");
+    slots.set(cameraTransceiver, "camera");
+    slots.set(screenVideoTransceiver, "screenVideo");
+    slots.set(screenAudioTransceiver, "screenAudio");
+    peerSlotsRef.current.set(userId, slots);
+    peerSendersRef.current.set(userId, {
+      mic: micTransceiver.sender,
+      camera: cameraTransceiver.sender,
+      screenVideo: screenVideoTransceiver.sender,
+      screenAudio: screenAudioTransceiver.sender,
+    });
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
@@ -206,23 +277,48 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     };
 
     pc.ontrack = (event) => {
-      const stream = remoteStreamsRef.current.get(userId) ?? new MediaStream();
+      const slot = peerSlotsRef.current.get(userId)?.get(event.transceiver);
+      const isScreenTrack = slot === "screenVideo" || slot === "screenAudio";
+      const streamMap = isScreenTrack ? remoteScreenStreamsRef.current : remoteStreamsRef.current;
+      const stream = streamMap.get(userId) ?? new MediaStream();
       if (!stream.getTracks().some((track) => track.id === event.track.id)) {
         stream.addTrack(event.track);
       }
-      remoteStreamsRef.current.set(userId, stream);
+      streamMap.set(userId, stream);
       event.track.onended = () => {
         stream.removeTrack(event.track);
-        if (!stream.getTracks().length) remoteStreamsRef.current.delete(userId);
+        if (!stream.getTracks().length) streamMap.delete(userId);
         refreshRemoteMedia();
       };
+      event.track.onmute = refreshRemoteMedia;
+      event.track.onunmute = refreshRemoteMedia;
       refreshRemoteMedia();
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed" || pc.connectionState === "disconnected" || pc.connectionState === "closed") {
-        if (pc.connectionState === "closed") return;
+      if (pc.connectionState === "connected") {
+        const timeout = reconnectTimeoutsRef.current.get(userId);
+        if (timeout) clearTimeout(timeout);
+        reconnectTimeoutsRef.current.delete(userId);
+        return;
+      }
+
+      if (pc.connectionState === "failed") {
+        recoverPeerRef.current(userId);
+        return;
+      }
+
+      if (pc.connectionState === "disconnected") {
         void pc.restartIce?.();
+        if (!reconnectTimeoutsRef.current.has(userId)) {
+          const timeout = setTimeout(() => {
+            const current = peersRef.current.get(userId);
+            if (current?.connectionState === "disconnected" || current?.connectionState === "failed") {
+              recoverPeerRef.current(userId);
+            }
+          }, 3000);
+          reconnectTimeoutsRef.current.set(userId, timeout);
+        }
       }
     };
 
@@ -238,6 +334,17 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     }
     emitStatus();
   }, [emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
+
+  useEffect(() => {
+    recoverPeerRef.current = (userId: string) => {
+      if (!remoteUserIds.includes(userId)) return;
+      closePeer(userId);
+      ensurePeer(userId);
+      syncTracksToPeer(userId);
+      void sendOffer(userId);
+      emitStatus(userId);
+    };
+  }, [closePeer, emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   const flushPendingIceCandidates = useCallback(async (userId: string, pc: RTCPeerConnection) => {
     const pending = pendingIceCandidatesRef.current.get(userId);
@@ -458,17 +565,13 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       if (hasAnyLocalMedia) void sendOffer(userId);
     }
 
-    for (const [userId, pc] of peersRef.current.entries()) {
+    for (const userId of peersRef.current.keys()) {
       if (!remoteUserIds.includes(userId)) {
-        pc.close();
-        peersRef.current.delete(userId);
-        remoteStreamsRef.current.delete(userId);
-        remoteStatusRef.current.delete(userId);
-        pendingIceCandidatesRef.current.delete(userId);
+        closePeer(userId);
       }
     }
     refreshRemoteMedia();
-  }, [emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
+  }, [closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
 
   useEffect(() => () => {
     closePeerConnections();

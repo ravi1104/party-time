@@ -45,9 +45,15 @@ function StreamVideo({ stream, muted, className }: { stream: MediaStream; muted?
     const video = ref.current;
     if (!video) return;
     video.srcObject = stream;
-    void video.play().catch(() => {
-      // Autoplay can be browser-gated until the user interacts with the page.
-    });
+    const play = () => void video.play().catch(() => undefined);
+    play();
+    window.addEventListener("pointerdown", play);
+    window.addEventListener("keydown", play);
+    return () => {
+      window.removeEventListener("pointerdown", play);
+      window.removeEventListener("keydown", play);
+      video.srcObject = null;
+    };
   }, [stream]);
 
   return <video ref={ref} className={className} autoPlay playsInline muted={muted} />;
@@ -60,10 +66,17 @@ function RemoteAudio({ stream, volume }: { stream: MediaStream; volume: number }
     const audio = ref.current;
     if (!audio) return;
     audio.srcObject = stream;
+    audio.muted = false;
     audio.volume = Math.max(0, Math.min(1, volume / 100));
-    void audio.play().catch(() => {
-      // Autoplay can be browser-gated until the user interacts with the page.
-    });
+    const play = () => void audio.play().catch(() => undefined);
+    play();
+    window.addEventListener("pointerdown", play);
+    window.addEventListener("keydown", play);
+    return () => {
+      window.removeEventListener("pointerdown", play);
+      window.removeEventListener("keydown", play);
+      audio.srcObject = null;
+    };
   }, [stream, volume]);
 
   return <audio ref={ref} autoPlay playsInline />;
@@ -206,7 +219,6 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                 <span className={cn("rounded-full p-0.5", voice.cameraEnabled ? "bg-sky-300 text-black" : "bg-black/55 text-white/60")}>
                   {voice.cameraEnabled ? <Camera size={8} /> : <CameraOff size={8} />}
                 </span>
-                {voice.screenEnabled ? <span className="rounded-full bg-violet-300 p-0.5 text-black"><MonitorUp size={8} /></span> : null}
               </div>
               <p className="truncate text-[9px] font-black text-white">You</p>
             </div>
@@ -239,8 +251,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                   <span className={cn("rounded-full p-0.5", remote?.hasAudio ? "bg-emerald-400 text-black" : "bg-black/55 text-white/60")}>
                     {remote?.hasAudio ? <Mic size={8} /> : <MicOff size={8} />}
                   </span>
-                  {remote?.hasScreen ? <span className="rounded-full bg-violet-300 p-0.5 text-black"><MonitorUp size={8} /></span> : null}
-                  {remote?.hasVideo && !remote.hasScreen ? <span className="rounded-full bg-sky-300 p-0.5 text-black"><Camera size={8} /></span> : null}
+                  {remote?.hasVideo ? <span className="rounded-full bg-sky-300 p-0.5 text-black"><Camera size={8} /></span> : null}
                 </div>
                 <p className="truncate text-[9px] font-black text-white">{user.name}</p>
               </div>

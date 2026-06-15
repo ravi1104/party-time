@@ -146,7 +146,16 @@ export function PlayerPanel({
     const el = screenVideoRef.current;
     if (!el) return;
     el.srcObject = activeScreenStream;
-    if (activeScreenStream) void el.play().catch(() => undefined);
+    if (!activeScreenStream) return;
+    const play = () => void el.play().catch(() => undefined);
+    play();
+    window.addEventListener("pointerdown", play);
+    window.addEventListener("keydown", play);
+    return () => {
+      window.removeEventListener("pointerdown", play);
+      window.removeEventListener("keydown", play);
+      el.srcObject = null;
+    };
   }, [activeScreenStream]);
   const inputLabel = mediaInputMode === "youtube" ? "YouTube link" : "Video URL to stream";
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
