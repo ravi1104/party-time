@@ -61,6 +61,15 @@ function getIceServers(): RTCIceServer[] {
   ];
 }
 
+function normalizeIceServers(value: unknown): RTCIceServer[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is RTCIceServer => {
+    if (!item || typeof item !== "object") return false;
+    const urls = (item as RTCIceServer).urls;
+    return typeof urls === "string" || (Array.isArray(urls) && urls.every((url) => typeof url === "string"));
+  });
+}
+
 function isMobileBrowser() {
   if (typeof window === "undefined") return false;
   return window.matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -119,9 +128,11 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const screenStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const micGainRef = useRef<GainNode | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>(getIceServers());
   const usersRef = useRef(users);
   const currentUserIdRef = useRef(currentUserId ?? null);
   const publishedRef = useRef<PublishedState>({ mic: false, camera: false, screen: false });
+  const [iceServerVersion, setIceServerVersion] = useState(0);
 
   usersRef.current = users;
   currentUserIdRef.current = currentUserId ?? null;
@@ -246,12 +257,37 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     setRemoteScreenStream(null);
   }, []);
 
+  useEffect(() => {
+    if (!currentUserId) return;
+    let canceled = false;
+
+    void (async () => {
+      try {
+        const response = await fetch("/api/turn/credentials", { cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || canceled) return;
+
+        const fetchedIceServers = normalizeIceServers(data);
+        if (!fetchedIceServers.length) return;
+
+        iceServersRef.current = fetchedIceServers;
+        setIceServerVersion((version) => version + 1);
+      } catch {
+        // Static STUN/TURN env config remains the fallback.
+      }
+    })();
+
+    return () => {
+      canceled = true;
+    };
+  }, [currentUserId]);
+
   const ensurePeer = useCallback((userId: string) => {
     if (!currentUserIdRef.current || userId === currentUserIdRef.current) return null;
     const existing = peersRef.current.get(userId);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
+    const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
     peersRef.current.set(userId, pc);
     const slots = new WeakMap<RTCRtpTransceiver, PeerMediaSlot>();
     const micTransceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
@@ -345,6 +381,19 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       emitStatus(userId);
     };
   }, [closePeer, emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
+
+  useEffect(() => {
+    if (iceServerVersion === 0) return;
+    for (const userId of remoteUserIds) {
+      if (peersRef.current.has(userId)) {
+        closePeer(userId);
+      }
+      ensurePeer(userId);
+      syncTracksToPeer(userId);
+      if (hasAnyLocalMedia) void sendOffer(userId);
+      emitStatus(userId);
+    }
+  }, [closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   const flushPendingIceCandidates = useCallback(async (userId: string, pc: RTCPeerConnection) => {
     const pending = pendingIceCandidatesRef.current.get(userId);
