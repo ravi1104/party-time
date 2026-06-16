@@ -44,7 +44,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body suppressHydrationWarning className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen bg-linear-to-br from-slate-950 via-zinc-950 to-indigo-950 text-white`}>
+      <body suppressHydrationWarning className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen text-white`} style={{ backgroundImage: "url('/bg.jpg')", backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" }}>
         <NavigationProgress />
         <SWRegister />
         {children}

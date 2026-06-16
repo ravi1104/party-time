@@ -100,6 +100,7 @@ function RoomSettingsForm({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [removingBg, setRemovingBg] = useState<string | null>(null);
+  const bgFileRef = useRef<HTMLInputElement>(null);
   const { color1: customColor1, color2: customColor2 } = parseCustomColor(room.customColor);
   const { color1: customThemeColor1, color2: customThemeColor2 } = parseCustomColor(room.customThemeColor);
   const isLightTheme = theme.page.includes("text-slate-950");
@@ -116,10 +117,7 @@ function RoomSettingsForm({
       )}
       onSubmit={onRoomNameSubmit}
     >
-      <div>
-        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Room settings</p>
-        <h2 className="mt-0.5 truncate text-sm font-bold">{room.name}</h2>
-      </div>
+      
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <input
           className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
@@ -306,6 +304,86 @@ function RoomSettingsForm({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* ── Background ───────────────────────────────────────────────── */}
+      <div className="grid gap-2 border-t border-white/10 pt-3">
+        <div className="flex items-center justify-between">
+          <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Background</p>
+          <button
+            type="button"
+            className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-bold transition disabled:opacity-50", theme.softButton)}
+            disabled={uploading}
+            onClick={() => bgFileRef.current?.click()}
+          >
+            {uploading ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
+            Upload
+          </button>
+          <input
+            ref={bgFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setUploadError("");
+              setUploading(true);
+              try {
+                await onBackgroundUpload(file);
+              } catch (err) {
+                setUploadError(err instanceof Error ? err.message : "Upload failed.");
+              } finally {
+                setUploading(false);
+              }
+            }}
+          />
+        </div>
+        {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+        {room.backgroundImages.length > 0 && (
+          <div className="grid grid-cols-3 gap-1.5">
+            {room.backgroundImages.map((url) => {
+              const active = url === room.activeBackgroundUrl;
+              return (
+                <div
+                  key={url}
+                  className={cn(
+                    "group relative aspect-video cursor-pointer overflow-hidden rounded-md border-2 transition",
+                    active ? "border-white shadow-lg shadow-black/30" : "border-transparent hover:border-white/40"
+                  )}
+                  onClick={() => onBackgroundSelect(active ? null : url)}
+                  title={active ? "Click to clear" : "Set as background"}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="" className="h-full w-full object-cover" draggable={false} />
+                  {active && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                      <Check size={14} className="text-white drop-shadow" />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Remove"
+                    disabled={removingBg === url}
+                    className="absolute right-0.5 top-0.5 hidden rounded bg-black/75 p-0.5 text-white transition hover:bg-red-600/90 group-hover:flex disabled:opacity-50"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRemovingBg(url);
+                      onBackgroundRemove(url);
+                      setRemovingBg(null);
+                    }}
+                  >
+                    {removingBg === url ? <Loader2 size={10} className="animate-spin" /> : <X size={10} />}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {room.backgroundImages.length === 0 && !uploading && (
+          <p className={cn("text-xs", theme.textMuted)}>No backgrounds yet — upload one above.</p>
+        )}
       </div>
 
       {isOwner && room.pendingRequests.length > 0 ? (

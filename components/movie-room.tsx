@@ -27,11 +27,11 @@ function SectionLoader({ className }: { className: string }) {
 
 const ChatPanel = dynamic(
   () => import("@/components/movie-room/ChatPanel").then((m) => ({ default: m.ChatPanel })),
-  { ssr: false, loading: () => <SectionLoader className="order-2 flex min-h-0 items-center justify-center rounded-lg border border-white/10 shadow-2xl backdrop-blur-2xl lg:order-3 lg:h-full" /> }
+  { ssr: false, loading: () => <SectionLoader className="order-2 flex min-h-0 items-center justify-center rounded-2xl border border-white/10 backdrop-blur-xl lg:order-3 lg:h-full" /> }
 );
 const PlaylistSidebar = dynamic(
   () => import("@/components/movie-room/PlaylistSidebar").then((m) => ({ default: m.PlaylistSidebar })),
-  { ssr: false, loading: () => <SectionLoader className="order-3 flex min-h-0 items-center justify-center rounded-lg border border-white/10 shadow-2xl backdrop-blur-2xl lg:order-1 lg:h-full" /> }
+  { ssr: false, loading: () => <SectionLoader className="order-3 flex min-h-0 items-center justify-center rounded-2xl border border-white/10 backdrop-blur-xl lg:order-1 lg:h-full" /> }
 );
 import { cn, getTheme, resolveAccentColor } from "@/components/movie-room/theme";
 import { DropdownMenu } from "@/components/movie-room/DropdownMenu";
@@ -39,6 +39,8 @@ import { Trash2 } from "lucide-react";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomMessageReaction, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getStoredStreamUrl, getYouTubeWatchUrl, normalizeEmbedUrl, resolveStreamUrl, toStoredEmbedUrl, toStoredStreamUrl } from "@/lib/youtube";
+import { compressImage } from "@/lib/compress-image";
+import { getCachedBgUrl, revokeCachedBgUrl } from "@/lib/bg-cache";
 
 type RoomPatch = Partial<
   Pick<
@@ -250,6 +252,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const initialEmbedUrl = getStoredEmbedUrl(initialRoom.youtubeUrl);
   const initialStreamUrl = getStoredStreamUrl(initialRoom.youtubeUrl);
   const [room, setRoom] = useState(initialRoom);
+  const [resolvedBgUrl, setResolvedBgUrl] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<{ displayName: string | null; decoratorEmoji: string | null; avatarUrl: string | null } | null>(null);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
   const [linkInput, setLinkInput] = useState(
@@ -588,6 +591,23 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (game.gameInvite) setGameBannerDismissed(false);
   }, [game.gameInvite]);
 
+  // Resolve activeBackgroundUrl to a cached blob URL so it loads instantly on revisit.
+  useEffect(() => {
+    const url = room.activeBackgroundUrl;
+    if (!url) { setResolvedBgUrl(null); return; }
+    let cancelled = false;
+    getCachedBgUrl(url).then((resolved) => {
+      if (!cancelled) setResolvedBgUrl(resolved);
+    });
+    return () => { cancelled = true; };
+  }, [room.activeBackgroundUrl]);
+
+  // Revoke object URLs on unmount to free memory.
+  useEffect(() => () => {
+    if (room.activeBackgroundUrl) revokeCachedBgUrl(room.activeBackgroundUrl);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleTypingStart = useCallback(() => {
     if (typingThrottleRef.current) return;
     sendTyping();
@@ -605,10 +625,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const theme = useMemo(() => getTheme(room.theme, room.buttonColor), [room.theme, room.buttonColor]);
   const accentColor = resolveAccentColor(theme, room.buttonColor, room.customColor);
 
-  const panelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panel);
-  const strongPanelClass = cn("rounded-lg border shadow-2xl backdrop-blur-2xl", theme.panelStrong);
+  const panelClass = cn("rounded-2xl border", theme.panel);
+  const strongPanelClass = cn("rounded-2xl border", theme.panelStrong);
   const inputClass = cn(
-    "min-h-10 rounded-md border px-3 py-1.5 text-sm outline-none transition focus:ring-2",
+    "min-h-10 rounded-xl border px-3 py-1.5 text-sm outline-none transition focus:ring-2",
     theme.input,
     theme.focus
   );
@@ -622,9 +642,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   };
 
   const btnDims: Record<"sm" | "md" | "lg", string> = {
-    sm: "h-7 w-7 rounded-md [&>svg]:h-3.5 [&>svg]:w-3.5",
-    md: "h-9 w-9 rounded-lg [&>svg]:h-4 [&>svg]:w-4",
-    lg: "h-11 w-11 rounded-xl [&>svg]:h-5 [&>svg]:w-5",
+    sm: "h-7 w-7 rounded-lg [&>svg]:h-3.5 [&>svg]:w-3.5",
+    md: "h-9 w-9 rounded-xl [&>svg]:h-4 [&>svg]:w-4",
+    lg: "h-11 w-11 rounded-2xl [&>svg]:h-5 [&>svg]:w-5",
   };
 
   const iconButtonClass = cn(
@@ -2476,8 +2496,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }
 
   async function handleBackgroundUpload(file: File) {
+    const compressed = await compressImage(file, 1);
     const formData = new FormData();
-    formData.append("image", file);
+    formData.append("image", compressed);
     const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/background`, {
       method: "POST",
       body: formData,
@@ -2574,16 +2595,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   return (
     <main
-      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6", room.activeBackgroundUrl ? "text-white" : theme.page)}
+      data-room-theme={room.theme}
+      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6", (resolvedBgUrl ?? room.activeBackgroundUrl) ? "text-white" : theme.page)}
       style={(() => {
         const s: Record<string, string> = {
           "--wave-color": accentColor,
           "--custom-btn": room.customColor ?? "#f9a8d4",
+          background: "transparent",
         };
-        if (room.activeBackgroundUrl) {
-          s.backgroundImage = `url("${room.activeBackgroundUrl.replaceAll('"', '%22')}")`;
+        if (resolvedBgUrl) {
+          s.backgroundImage = `url("${resolvedBgUrl.replaceAll('"', '%22')}")`;
           s.backgroundSize = "cover";
           s.backgroundPosition = "center";
+          delete s.background;
         } else if (room.theme === "custom" && room.customThemeColor) {
           const tc = room.customThemeColor;
           if (tc.startsWith("linear-gradient") || tc.startsWith("radial-gradient")) {
@@ -2596,9 +2620,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         return s as React.CSSProperties;
       })()}
     >
-      {room.activeBackgroundUrl ? (
-        <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
-      ) : null}
+      <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
+      {!room.activeBackgroundUrl && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+          <div className="room-orb-a absolute" />
+          <div className="room-orb-b absolute" />
+        </div>
+      )}
       <ScreenEmojiLayer emojis={screenEmojis} />
       <LottieBurstLayer bursts={lottieBursts} />
       {emojiBursts.length > 0 && (
@@ -2707,13 +2735,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ) : null}
 
         {error ? (
-          <div className="rounded-md border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50 animate-slide-down">
+          <div className="rounded-xl border border-red-300/40 bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-50 animate-slide-down">
             {error}
           </div>
         ) : null}
 
         {(game.gameInvite || (game.gameStarted && !gameBannerDismissed)) && !gameMode ? (
-          <div className={cn("flex flex-col gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold shadow-lg sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
+          <div className={cn("flex flex-col gap-1 rounded-2xl border px-3 py-1.5 text-xs font-semibold sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
             <span>
               {game.gameInvite
                 ? `${game.gameInvite.requestedByName} wants to play the drawing game.`
@@ -2736,7 +2764,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               </button>
               {(game.gameInvite || (!gameJoined && game.gameStarted)) ? (
                 <button
-                  className={cn("rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
+                  className={cn("rounded-xl border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
                   type="button"
                   onClick={() => {
                     game.dismissInvite();
