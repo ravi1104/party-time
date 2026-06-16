@@ -493,6 +493,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     return mapped;
   }, [wsOnlineUsers, viewer?.id, viewer?.name, viewer?.email, userProfile]);
+  const avatarsByEmail = useMemo(
+    () =>
+      Object.fromEntries(
+        effectiveOnlineUsers
+          .filter((u) => u.email && u.avatarUrl)
+          .map((u) => [u.email!, u.avatarUrl!])
+      ),
+    [effectiveOnlineUsers]
+  );
   const onlineCount = effectiveOnlineUsers.length;
   const voiceChat = useRoomVoiceChat({
     roomId,
@@ -2866,6 +2875,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               onStopGame: game.stopGame,
               onPlayAgain: game.playAgain,
               onExit: () => setGameMode(false),
+              celebrateBursts: game.celebrateBursts,
+              onCelebrate: game.emitCelebrate,
+              onCelebrateBurstDone: game.removeCelebrateBurst,
             }}
             localScreenStream={voiceChat.localScreenStream}
             remoteScreenStream={voiceChat.remoteScreenStream}
@@ -2908,6 +2920,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onChatBackgroundUpload={handleChatBackgroundUpload}
             onChatBackgroundSelect={handleChatBackgroundSelect}
             onChatBackgroundRemove={handleChatBackgroundRemove}
+            avatarsByEmail={avatarsByEmail}
             onProfileSave={handleProfileSave}
             onAvatarUpload={handleAvatarUpload}
             typingUsers={typingUsers}

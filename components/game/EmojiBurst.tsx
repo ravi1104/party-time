@@ -114,43 +114,52 @@ export function EmojiBurst({ emoji, count = 55, onDone }: EmojiBurstProps) {
   );
 }
 
-const CELEBRATE_EMOJIS = ["🎉", "🎊", "🏆", "✨", "🥳", "💫", "🌟", "🎈", "🔥", "⭐"];
+const CELEBRATE_EMOJIS = ["🎉", "🎊", "🥳", "✨", "💫", "🌟", "🎈", "🎆", "🎇", "🪅", "🎀", "🥂", "🏆", "🎁", "🪄"];
 
-interface CelebratePadProps {
+export interface CelebratePadProps {
   className?: string;
+  bursts?: { id: number; emoji: string }[];
+  onCelebrate?: (emoji: string) => void;
+  onBurstDone?: (id: number) => void;
 }
 
-export function CelebratePad({ className }: CelebratePadProps) {
-  const [bursts, setBursts] = useState<{ id: number; emoji: string }[]>([]);
+export function CelebratePad({ className, bursts: externalBursts, onCelebrate, onBurstDone }: CelebratePadProps) {
+  const [localBursts, setLocalBursts] = useState<{ id: number; emoji: string }[]>([]);
+  const localIdRef = useRef(0);
 
-  const idRef = useRef(0);
-  function trigger(emoji: string) {
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const id = ++idRef.current;
-    setBursts((prev) => [...prev, { id, emoji }]);
+  const bursts = externalBursts ?? localBursts;
+
+  function handleClick() {
+    const emoji = CELEBRATE_EMOJIS[Math.floor(Math.random() * CELEBRATE_EMOJIS.length)];
+    if (onCelebrate) {
+      onCelebrate(emoji);
+    } else {
+      const id = ++localIdRef.current;
+      setLocalBursts((prev) => [...prev, { id, emoji }]);
+    }
   }
 
-  function remove(id: number) {
-    setBursts((prev) => prev.filter((b) => b.id !== id));
+  function handleDone(id: number) {
+    if (onBurstDone) {
+      onBurstDone(id);
+    } else {
+      setLocalBursts((prev) => prev.filter((b) => b.id !== id));
+    }
   }
 
   return (
     <>
       <div className={className}>
-        {CELEBRATE_EMOJIS.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            className="cursor-pointer text-xl transition-transform hover:scale-125 active:scale-95"
-            onClick={() => trigger(emoji)}
-            title="Celebrate!"
-          >
-            {emoji}
-          </button>
-        ))}
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 active:scale-95"
+          onClick={handleClick}
+        >
+          🎉 Celebrate
+        </button>
       </div>
       {bursts.map((b) => (
-        <EmojiBurst key={b.id} emoji={b.emoji} onDone={() => remove(b.id)} />
+        <EmojiBurst key={b.id} emoji={b.emoji} onDone={() => handleDone(b.id)} />
       ))}
     </>
   );

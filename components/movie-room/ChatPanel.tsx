@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
@@ -24,31 +24,31 @@ const gf = new GiphyFetch(process.env.NEXT_PUBLIC_GIPHY_API_KEY ?? "");
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
 
 const EMOJI_SHORTCODES: [string, string][] = [
-  ["smile", "ðŸ˜Š"], ["grin", "ðŸ˜"], ["joy", "ðŸ˜‚"], ["rofl", "ðŸ¤£"], ["lol", "ðŸ˜‚"],
-  ["heart_eyes", "ðŸ˜"], ["wink", "ðŸ˜‰"], ["blush", "ðŸ˜Š"], ["sunglasses", "ðŸ˜Ž"],
-  ["thinking", "ðŸ¤”"], ["nerd", "ðŸ¤“"], ["cool", "ðŸ˜Ž"], ["rage", "ðŸ˜¡"],
-  ["cry", "ðŸ˜¢"], ["sob", "ðŸ˜­"], ["sad", "ðŸ˜¢"], ["pleading", "ðŸ¥º"],
-  ["scared", "ðŸ˜¨"], ["flushed", "ðŸ˜³"], ["shocked", "ðŸ˜²"], ["exploding", "ðŸ¤¯"],
-  ["unamused", "ðŸ˜’"], ["neutral", "ðŸ˜"], ["expressionless", "ðŸ˜‘"],
-  ["sweat", "ðŸ˜…"], ["nervous", "ðŸ˜¬"], ["yawn", "ðŸ¥±"], ["sleep", "ðŸ˜´"],
-  ["sick", "ðŸ¤’"], ["vomit", "ðŸ¤®"], ["party", "ðŸ¥³"], ["love", "â¤ï¸"],
-  ["heart", "â¤ï¸"], ["broken_heart", "ðŸ’”"], ["purple_heart", "ðŸ’œ"],
-  ["blue_heart", "ðŸ’™"], ["green_heart", "ðŸ’š"], ["yellow_heart", "ðŸ’›"],
-  ["white_heart", "ðŸ¤"], ["fire", "ðŸ”¥"], ["star", "â­"], ["sparkles", "âœ¨"],
-  ["thumbsup", "ðŸ‘"], ["thumbsdown", "ðŸ‘Ž"], ["clap", "ðŸ‘"], ["pray", "ðŸ™"],
-  ["muscle", "ðŸ’ª"], ["wave", "ðŸ‘‹"], ["point", "ðŸ‘‰"], ["ok", "ðŸ‘Œ"],
-  ["peace", "âœŒï¸"], ["salute", "ðŸ«¡"], ["facepalm", "ðŸ¤¦"], ["shrug", "ðŸ¤·"],
-  ["dance", "ðŸ’ƒ"], ["robot", "ðŸ¤–"], ["ghost", "ðŸ‘»"], ["skull", "ðŸ’€"],
-  ["cat", "ðŸ±"], ["dog", "ðŸ¶"], ["pizza", "ðŸ•"], ["cake", "ðŸŽ‚"],
-  ["music", "ðŸŽµ"], ["trophy", "ðŸ†"], ["rocket", "ðŸš€"], ["tada", "ðŸŽ‰"],
-  ["confetti", "ðŸŽŠ"], ["balloon", "ðŸŽˆ"], ["gift", "ðŸŽ"], ["poop", "ðŸ’©"],
-  ["rainbow", "ðŸŒˆ"], ["sun", "â˜€ï¸"], ["moon", "ðŸŒ™"], ["snowflake", "â„ï¸"],
-  ["lightning", "âš¡"], ["zap", "âš¡"], ["100", "ðŸ’¯"], ["check", "âœ…"],
-  ["x", "âŒ"], ["warning", "âš ï¸"], ["eyes", "ðŸ‘€"], ["money", "ðŸ’°"],
-  ["crown", "ðŸ‘‘"], ["gem", "ðŸ’Ž"], ["key", "ðŸ”‘"], ["lock", "ðŸ”’"],
-  ["book", "ðŸ“š"], ["pencil", "âœï¸"], ["computer", "ðŸ’»"], ["phone", "ðŸ“±"],
-  ["camera", "ðŸ“·"], ["hourglass", "â³"], ["tada", "ðŸŽ‰"], ["gg", "ðŸŽ®"],
-  ["strong", "ðŸ’ª"], ["handshake", "ðŸ¤"], ["monocle", "ðŸ§"], ["sigh", "ðŸ˜®â€ðŸ’¨"],
+  ["smile", "😊"], ["grin", "😁"], ["joy", "😂"], ["rofl", "🤣"], ["lol", "😂"],
+  ["heart_eyes", "😍"], ["wink", "😉"], ["blush", "😊"], ["sunglasses", "😎"],
+  ["thinking", "🤔"], ["nerd", "🤓"], ["cool", "😎"], ["rage", "😡"],
+  ["cry", "😢"], ["sob", "😭"], ["sad", "😢"], ["pleading", "🥺"],
+  ["scared", "😨"], ["flushed", "😳"], ["shocked", "😲"], ["exploding", "🤯"],
+  ["unamused", "😒"], ["neutral", "😐"], ["expressionless", "😑"],
+  ["sweat", "😅"], ["nervous", "😬"], ["yawn", "🥱"], ["sleep", "😴"],
+  ["sick", "🤒"], ["vomit", "🤮"], ["party", "🥳"], ["love", "❤️"],
+  ["heart", "❤️"], ["broken_heart", "💔"], ["purple_heart", "💜"],
+  ["blue_heart", "💙"], ["green_heart", "💚"], ["yellow_heart", "💛"],
+  ["white_heart", "🤍"], ["fire", "🔥"], ["star", "⭐"], ["sparkles", "✨"],
+  ["thumbsup", "👍"], ["thumbsdown", "👎"], ["clap", "👏"], ["pray", "🙏"],
+  ["muscle", "💪"], ["wave", "👋"], ["point", "👉"], ["ok", "👌"],
+  ["peace", "✌️"], ["salute", "🫁"], ["facepalm", "🤦"], ["shrug", "🤷"],
+  ["dance", "💃"], ["robot", "🤖"], ["ghost", "👻"], ["skull", "💀"],
+  ["cat", "🐱"], ["dog", "🐶"], ["pizza", "🍕"], ["cake", "🎂"],
+  ["music", "🎵"], ["trophy", "🏆"], ["rocket", "🚀"], ["tada", "🎉"],
+  ["confetti", "🎊"], ["balloon", "🎈"], ["gift", "🎁"], ["poop", "💩"],
+  ["rainbow", "🌈"], ["sun", "☀️"], ["moon", "🌙"], ["snowflake", "❄️"],
+  ["lightning", "⚡"], ["zap", "⚡"], ["100", "💯"], ["check", "✅"],
+  ["x", "❌"], ["warning", "⚠️"], ["eyes", "👀"], ["money", "💰"],
+  ["crown", "👑"], ["gem", "💎"], ["key", "🔑"], ["lock", "🔒"],
+  ["book", "📚"], ["pencil", "✏️"], ["computer", "💻"], ["phone", "📱"],
+  ["camera", "📷"], ["hourglass", "⏳"], ["gg", "🎮"],
+  ["strong", "💪"], ["handshake", "🤝"], ["monocle", "🧐"], ["sigh", "😮‍💨"],
 ];
 
 function parseTextParts(text: string): Array<{ kind: "text" | "url"; value: string }> {
@@ -120,6 +120,7 @@ interface ChatPanelProps {
   onTypingStart?: () => void;
   onTypingStop?: () => void;
   userProfile?: { displayName?: string | null; decoratorEmoji?: string | null; avatarUrl?: string | null } | null;
+  avatarsByEmail?: Record<string, string>;
   room: RoomDetails;
   onChatBackgroundUpload: (file: File) => Promise<void>;
   onChatBackgroundSelect: (url: string | null) => void;
@@ -174,6 +175,7 @@ export function ChatPanel({
   onTypingStart,
   onTypingStop,
   userProfile,
+  avatarsByEmail,
   room,
   onChatBackgroundUpload,
   onChatBackgroundSelect,
@@ -220,7 +222,7 @@ export function ChatPanel({
 
   // Scroll to the latest message immediately after ChatPanel mounts.
   // We do this here (not in the parent) because ChatPanel is dynamically
-  // imported â€” the parent's useEffect fires while chatScrollRef is still null.
+  // imported â€" the parent's useEffect fires while chatScrollRef is still null.
   useEffect(() => {
     const el = chatScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -328,9 +330,15 @@ export function ChatPanel({
     }
     renderItems.push(item);
   }
+
+  // Only the very last message I sent gets a tick; all older ones are silent.
+  const lastMineId = [...chatItems].reverse().find(
+    (item) => item.message.authorEmail && viewer?.email && item.message.authorEmail === viewer.email
+  )?.message.id ?? null;
+
   const reactionOptions = [
     { label: "Happy", emoji: "\u{1F60A}" },
-    { label: "Fire", emoji: "\u{1F525}" },
+    { label: "Fire", emoji: "🔥" },
     { label: "Thumbs Up", emoji: "\u{1F44D}" },
     { label: "Cry", emoji: "\u{1F622}" },
     { label: "Shocked", emoji: "\u{1F632}" },
@@ -357,10 +365,16 @@ export function ChatPanel({
     setActiveReactionMessageId(messageId);
   }
 
-  // Touch-based long press â€” touch events don't fire touchcancel on scroll,
+  // Touch-based long press â€" touch events don't fire touchcancel on scroll,
   // unlike pointer events which fire pointercancel as soon as the browser
   // detects a potential scroll gesture, killing the timer before 520ms.
   function startTouchLongPress(messageId: string, event: React.TouchEvent<HTMLDivElement>) {
+    // Skip if the touch target is an interactive child (link, button, input)
+    const target = event.target as HTMLElement;
+    if (target.closest("a, button, input, select, textarea, audio, video")) return;
+    // Prevent iOS text-selection magnifier / native context callout from
+    // competing with our 500ms timer (works when the React handler is non-passive)
+    event.preventDefault();
     cancelLongPress();
     const touch = event.touches[0];
     if (!touch) return;
@@ -457,10 +471,10 @@ export function ChatPanel({
       } : undefined}
     >
       {room.activeChatBackgroundUrl ? <div className="pointer-events-none absolute inset-0 z-0 bg-black/50" /> : null}
-      <div id="chat-header" className="relative z-10 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+      <div id="chat-header" className="relative z-10 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold">Chat</h2>
+            <h2 className="text-lg font-bold leading-tight">Chat</h2>
             {gameMode && (
               <span className={cn("flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold", theme.chip)}>
                 <Paintbrush size={9} />
@@ -468,10 +482,10 @@ export function ChatPanel({
               </span>
             )}
           </div>
-          <p className={cn("mt-1 text-xs font-semibold", theme.textMuted)}>
+          <p className={cn("text-xs font-semibold leading-tight", theme.textMuted)}>
             {gameMode
               ? isDrawingInGame ? "Draw the word!"
-                : !isGameStarted ? "Waiting for playersâ€¦"
+                : !isGameStarted ? "Waiting for players…"
                   : guessedWordInGame ? "You guessed it!"
                     : "Type your guess below"
               : chatItems.length ? `${chatItems.length} recent messages` : "Say hello"}
@@ -651,7 +665,9 @@ export function ChatPanel({
         className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pr-1 no-scrollbar sm:space-y-3 sm:py-3"
         style={{ WebkitOverflowScrolling: "touch" }}
         onScroll={() => {
-          closeReactionMenu();
+          // Guard: don't close the reaction menu if it just opened (finger-lift
+          // after a long-press can cause a micro-scroll on mobile)
+          if (performance.now() - menuOpenedAtRef.current > 400) closeReactionMenu();
           onChatScroll();
         }}
       >
@@ -678,7 +694,7 @@ export function ChatPanel({
           gameChatMessages.length === 0 ? (
             <div className={cn("grid h-full place-items-center rounded-lg border border-dashed p-6 text-center", theme.chip)}>
               <Paintbrush size={28} />
-              <p className="mt-3 text-sm font-semibold">Guesses will appear hereâ€¦</p>
+              <p className="mt-3 text-sm font-semibold">Guesses will appear here…</p>
             </div>
           ) : (
             <div className="space-y-1">
@@ -701,7 +717,7 @@ export function ChatPanel({
             </div>
           )
         ) : chatItems.length ? (
-          renderItems.map((item) => {
+          renderItems.map((item, index) => {
             if (item.kind === "day-separator") {
               return (
                 <div key={item.key} className="flex items-center justify-center gap-3 py-2">
@@ -717,17 +733,189 @@ export function ChatPanel({
               );
             }
 
+            const itemAuthor = item.message.authorEmail ?? item.message.authorName;
+            const prevItem = renderItems[index - 1];
+            const nextItem = renderItems[index + 1];
+            const prevAuthor = prevItem && prevItem.kind !== "day-separator" ? (prevItem.message.authorEmail ?? prevItem.message.authorName) : null;
+            const nextAuthor = nextItem && nextItem.kind !== "day-separator" ? (nextItem.message.authorEmail ?? nextItem.message.authorName) : null;
+            const isFirstInGroup = itemAuthor !== prevAuthor;
+            const isLastInGroup = itemAuthor !== nextAuthor;
+
             if (item.kind === "media") {
               const message = item.message;
               const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
               const isImage = message.mimeType.startsWith("image/");
               const isVideo = message.mimeType.startsWith("video/");
               const isAudio = message.mimeType.startsWith("audio/");
-
+              const avatarUrl = mine
+                ? (userProfile?.avatarUrl ?? undefined)
+                : (message.authorEmail ? avatarsByEmail?.[message.authorEmail] : undefined);
               return (
-                <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
+                <div key={message.id} className={cn("flex items-end gap-1.5", mine ? "flex-row-reverse" : "flex-row")}>
+                  {/* Avatar — only for last message in a run */}
+                  <div className="mb-1 shrink-0 w-7">
+                    {isLastInGroup && (avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={avatarUrl} alt={message.authorName} className="h-7 w-7 rounded-full object-cover ring-1 ring-white/20" />
+                    ) : (
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[10px] font-black text-white ring-1 ring-white/20">
+                        {(message.authorName?.[0] ?? "?").toUpperCase()}
+                      </div>
+                    ))}
+                  </div>
+                  {/* Bubble column */}
+                  <div className={cn("flex min-w-0 flex-col", mine ? "items-end" : "items-start")}>
+                    {isFirstInGroup && (
+                    <div className={cn("mb-1 flex items-center gap-2 px-1", mine ? "flex-row-reverse" : "")}>
+                      <span className="text-[11px] font-bold leading-none">{message.authorName}</span>
+                      <span className={cn("text-[10px] leading-none", theme.textMuted)}>
+                        {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </div>
+                    )}
+                    <div
+                      className={cn(
+                        "relative max-w-full px-3 py-2.5 pb-5",
+                        mine
+                          ? "rounded-2xl rounded-tr-sm bg-white/[0.14] shadow-sm shadow-black/20"
+                          : "rounded-2xl rounded-tl-sm bg-white/[0.07] shadow-sm shadow-black/10",
+                      )}
+                      onTouchStart={(event) => startTouchLongPress(message.id, event)}
+                      onTouchEnd={cancelLongPress}
+                      onTouchCancel={cancelLongPress}
+                      onTouchMove={handleTouchLongPressMove}
+                      onPointerDown={(event) => startLongPress(message.id, event)}
+                      onPointerUp={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
+                      onPointerCancel={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
+                      onPointerMove={handleLongPressMove}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        openReactionMenu(message.id, event.currentTarget.getBoundingClientRect());
+                      }}
+                      style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
+                    >
+                      {message.deliveryStatus === "preparing" ? (
+                        <div className="flex min-h-16 items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2 text-sm">
+                          <Loader2 className="animate-spin" size={16} />
+                          Preparing {message.fileName}
+                        </div>
+                      ) : isImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className={cn("w-auto max-w-full rounded-md object-contain", message.mimeType === "image/gif" ? "max-h-36" : "max-h-64")} src={message.dataUrl} alt={message.fileName} draggable={false} style={{ WebkitTouchCallout: "none", userSelect: "none" } as CSSProperties} />
+                      ) : isVideo ? (
+                        <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
+                      ) : isAudio ? (
+                        <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
+                      ) : (
+                        <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2">
+                          <FileText size={18} />
+                          <span className="truncate text-sm">{message.fileName}</span>
+                        </div>
+                      )}
+                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10 flex items-center justify-center gap-1">
+                        {message.mimeType !== "image/gif" && (
+                          message.dataUrl ? (
+                            <a className="truncate text-xs font-semibold underline decoration-white/35 underline-offset-4" href={message.dataUrl} download={message.fileName}>
+                              {message.fileName}
+                            </a>
+                          ) : (
+                            <span className="truncate text-xs font-semibold">{message.fileName}</span>
+                          )
+                        )}
+                        {(isImage || isVideo) && message.dataUrl && (
+                          <button
+                            className={cn(iconButtonClass, "h-6! w-auto! shrink-0 px-2! py-0! bg-white-900/90 border-white/20! transition hover:-translate-y-0.5 hover:bg-slate-800")}
+                            type="button"
+                            title="Play in main player"
+                            onClick={() => onPlayInPlayer(message.dataUrl!, message.mimeType)}
+                          >
+                            <Play size={10} />
+                          </button>
+                        )}
+                        {getReactionSummary(message.reactions).length > 0 && (
+                          <div className="inline-flex shrink-0 h-8 items-center gap-0.5 rounded-full border border-white/20 bg-slate-900/80 px-1 py-[0.2rem]">
+                            {getReactionSummary(message.reactions).map(([emoji, count]) => (
+                              <button
+                                key={emoji}
+                                className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
+                                type="button"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => { e.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
+                                title={`Remove ${emoji} reaction`}
+                              >
+                                <span className="text-sm leading-none">{emoji}</span>
+                                {count > 1 && <span className="text-[10px] opacity-75">{count}</span>}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {mine && message.id === lastMineId ? (
+                      <div className={cn("mt-0.5 flex items-center px-1", theme.textMuted)}>
+                        {message.deliveryStatus === "preparing" || message.deliveryStatus === "sending" ? (
+                          <Check size={12} />
+                        ) : (
+                          <><Check size={12} /><Check size={12} className="-ml-1.5" /></>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            }
+
+            const message = item.message;
+            const isLocalNotice = message.id.startsWith("local-notice");
+            const isSystemNotice = message.authorName === "Room" && message.authorEmail === null;
+            const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
+            const reactionSummary = getReactionSummary("reactions" in message ? message.reactions : undefined);
+
+            if (isLocalNotice || isSystemNotice) {
+              return (
+                <div key={message.id} className="flex justify-center">
+                  <div className={cn("max-w-[88%] rounded-full border px-3 py-1.5 text-center text-xs font-bold transition shadow-lg shadow-black/15", theme.softButton)}>
+                    {message.text}
+                  </div>
+                </div>
+              );
+            }
+
+            const avatarUrl = mine
+              ? (userProfile?.avatarUrl ?? undefined)
+              : (message.authorEmail ? avatarsByEmail?.[message.authorEmail] : undefined);
+            const initials = (message.authorName?.[0] ?? "?").toUpperCase();
+            return (
+              <div key={message.id} className={cn("flex items-end gap-1.5", mine ? "flex-row-reverse" : "flex-row")}>
+                {/* Avatar — only for last message in a run */}
+                <div className="mb-1 shrink-0 w-7">
+                  {isLastInGroup && (avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatarUrl} alt={message.authorName} className="h-7 w-7 rounded-full object-cover ring-1 ring-white/20" />
+                  ) : (
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[10px] font-black text-white ring-1 ring-white/20">
+                      {initials}
+                    </div>
+                  ))}
+                </div>
+                {/* Bubble column */}
+                <div className={cn("flex min-w-0 flex-col", mine ? "items-end" : "items-start")}>
+                  {isFirstInGroup && (
+                  <div className={cn("mb-1 flex items-center gap-2 px-1", mine ? "flex-row-reverse" : "")}>
+                    <span className="text-[11px] font-bold leading-none">{message.authorName}</span>
+                    <span className={cn("text-[10px] leading-none", theme.textMuted)}>
+                      {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  )}
                   <div
-                    className={cn("relative max-w-[88%] rounded-lg border px-3 py-2 pb-5", mine ? theme.panelStrong : theme.chip)}
+                    className={cn(
+                      "relative max-w-full px-3.5 py-2.5 transition",
+                      reactionSummary.length ? "pb-5" : "",
+                      mine
+                        ? "rounded-2xl rounded-tr-sm bg-white/[0.14] shadow-sm shadow-black/20"
+                        : "rounded-2xl rounded-tl-sm bg-white/[0.07] shadow-sm shadow-black/10",
+                    )}
                     onTouchStart={(event) => startTouchLongPress(message.id, event)}
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
@@ -742,206 +930,62 @@ export function ChatPanel({
                     }}
                     style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
                   >
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <span className="truncate text-xs font-bold">{message.authorName}</span>
-                      <span className={cn("text-[11px]", theme.textMuted)}>
-                        {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </div>
-                    {message.deliveryStatus === "preparing" ? (
-                      <div className="flex min-h-16 items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2 text-sm">
-                        <Loader2 className="animate-spin" size={16} />
-                        Preparing {message.fileName}
-                      </div>
-                    ) : isImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img className={cn("w-auto max-w-full rounded-md object-contain", message.mimeType === "image/gif" ? "max-h-36" : "max-h-64")} src={message.dataUrl} alt={message.fileName} draggable={false} style={{ WebkitTouchCallout: "none", userSelect: "none" } as CSSProperties} />
-                    ) : isVideo ? (
-                      <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
-                    ) : isAudio ? (
-                      <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
-                    ) : (
-                      <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/15 px-3 py-2">
-                        <FileText size={18} />
-                        <span className="truncate text-sm">{message.fileName}</span>
-                      </div>
-                    )}
-                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 flex items-center justify-center gap-1">
-                      {/* filename / download */}
-                      {message.mimeType !== "image/gif" && (
-                        message.dataUrl ? (
-                          <a className="truncate text-xs font-semibold underline decoration-white/35 underline-offset-4" href={message.dataUrl} download={message.fileName}>
-                            {message.fileName}
-                          </a>
+                    <p className="wrap-break-word text-sm leading-relaxed">
+                      {parseTextParts(message.text).map((part, i) =>
+                        part.kind === "url" ? (
+                          <span key={i} className="inline-flex items-baseline gap-1">
+                            <a
+                              href={part.value}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="break-all underline decoration-white/40 underline-offset-2 hover:decoration-white/70"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {part.value}
+                            </a>
+                            <button
+                              className="inline-flex h-6 w-6 shrink-0 translate-y-0.5 items-center justify-center rounded-md border border-cyan-200/30 bg-cyan-300/20 text-cyan-100 transition hover:bg-cyan-300/30 hover:text-white"
+                              type="button"
+                              title="Load link in player"
+                              aria-label="Load link in player"
+                              onClick={(event) => { event.stopPropagation(); onLoadUrlInPlayer(part.value); }}
+                            >
+                              <span aria-hidden="true" className="text-[11px] font-black leading-none">▶</span>
+                            </button>
+                          </span>
                         ) : (
-                          <span className="truncate text-xs font-semibold">{message.fileName}</span>
+                          <span key={i}>{part.value}</span>
                         )
                       )}
-
-                      {/* play button */}
-                      {(isImage || isVideo) && message.dataUrl && (
-                        <button
-                          className={cn(iconButtonClass, "h-6! w-auto! shrink-0 px-2! py-0! bg-white-900/90 border-white/20! transition hover:-translate-y-0.5 hover:bg-slate-800")}
-                          type="button"
-                          title="Play in main player"
-                          onClick={() => onPlayInPlayer(message.dataUrl!, message.mimeType)}
-                        >
-                          <Play size={10} />
-                        </button>
-                      )}
-
-                      {/* emoji reactions â€” all in one shared pill */}
-                      {getReactionSummary(message.reactions).length > 0 && (
-                        <div className="inline-flex shrink-0 h-8 items-center gap-0.5 rounded-full border border-white/20 bg-slate-900/80 px-1 py-[0.2rem]">
-                          {getReactionSummary(message.reactions).map(([emoji, count]) => (
-                            <button
-                              key={emoji}
-                              className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => { e.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
-                              title={`Remove ${emoji} reaction`}
-                            >
-                              <span className="text-sm leading-none">{emoji}</span>
-                              {count > 1 && <span className="text-[10px] opacity-75">{count}</span>}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                  </div>
-                  {mine ? (
-                    <div className={cn("flex items-center", theme.textMuted)}>
-                      {message.deliveryStatus === "preparing" || message.deliveryStatus === "sending" ? (
-                        <Check size={13} />
-                      ) : (
-                        <>
-                          <Check size={13} />
-                          <Check size={13} className="-ml-1.5" />
-                        </>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            }
-
-            const message = item.message;
-            const isLocalNotice = message.id.startsWith("local-notice");
-            const isSystemNotice = message.authorName === "Room" && message.authorEmail === null;
-            const mine = message.authorEmail && viewer?.email && message.authorEmail === viewer.email;
-            const reactionSummary = getReactionSummary("reactions" in message ? message.reactions : undefined);
-
-            if (isLocalNotice || isSystemNotice) {
-              return (
-                <div key={message.id} className="flex justify-center">
-                  <div
-                    className={cn(
-                      "max-w-[88%] rounded-full border px-3 py-1.5 text-center text-xs font-bold transition shadow-lg shadow-black/15",
-                      theme.softButton
-                    )}
-                  >
-                    {message.text}
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
-                <div
-                  className={cn(
-                    "relative max-w-[88%] rounded-lg border px-3 py-1.5 pb-2 transition hover:shadow-xl hover:shadow-black/10",
-                    mine ? theme.panelStrong : theme.chip
-                  )}
-                  onTouchStart={(event) => startTouchLongPress(message.id, event)}
-                  onTouchEnd={cancelLongPress}
-                  onTouchCancel={cancelLongPress}
-                  onTouchMove={handleTouchLongPressMove}
-                  onPointerDown={(event) => startLongPress(message.id, event)}
-                  onPointerUp={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
-                  onPointerCancel={(event) => { if (event.pointerType === "pen") cancelLongPress(); }}
-                  onPointerMove={handleLongPressMove}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    openReactionMenu(message.id, event.currentTarget.getBoundingClientRect());
-                  }}
-                  style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
-                >
-                  <div className="mb-1 flex items-center justify-between gap-3">
-                    <span className="truncate text-xs font-bold">{message.authorName}</span>
-                    <span className={cn("text-[11px]", theme.textMuted)}>
-                      {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                  <p className="wrap-break-word text-sm leading-6">
-                    {parseTextParts(message.text).map((part, i) =>
-                      part.kind === "url" ? (
-                        <span key={i} className="inline-flex items-baseline gap-1">
-                          <a
-                            href={part.value}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="break-all underline decoration-white/40 underline-offset-2 hover:decoration-white/70"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {part.value}
-                          </a>
+                    </p>
+                    {reactionSummary.length ? (
+                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-white/15 bg-black/70 px-1.5 backdrop-blur-sm">
+                        {reactionSummary.map(([emoji, count]) => (
                           <button
-                            className="inline-flex h-6 w-6 shrink-0 translate-y-0.5 items-center justify-center rounded-md border border-cyan-200/30 bg-cyan-300/20 text-cyan-100 transition hover:bg-cyan-300/30 hover:text-white"
+                            key={emoji}
+                            className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
                             type="button"
-                            title="Load link in player"
-                            aria-label="Load link in player"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onLoadUrlInPlayer(part.value);
-                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => { event.stopPropagation(); onReactEmoji(message.id, emoji, true); closeReactionMenu(); }}
+                            title={`Remove ${emoji} reaction`}
                           >
-                            <span aria-hidden="true" className="text-[11px] font-black leading-none">
-                              â–¶
-                            </span>
+                            <span className="text-sm leading-none">{emoji}</span>
+                            {count > 1 ? <span className="text-[9px] opacity-75">{count}</span> : null}
                           </button>
-                        </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  {mine && message.id === lastMineId ? (
+                    <div className={cn("mt-0.5 flex items-center px-1", theme.textMuted)}>
+                      {"deliveryStatus" in message && message.deliveryStatus === "sending" ? (
+                        <Check size={12} />
                       ) : (
-                        <span key={i}>{part.value}</span>
-                      )
-                    )}
-                  </p>
-
-                  {reactionSummary.length ? (
-                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 inline-flex h-8 items-center gap-1 rounded-full border border-white/20 bg-slate-900/80 px-1.5">
-                      {reactionSummary.map(([emoji, count]) => (
-                        <button
-                          key={emoji}
-                          className="inline-flex items-center gap-0.5 px-0.5 text-xs font-bold transition hover:scale-110"
-                          type="button"
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onReactEmoji(message.id, emoji, true);
-                            closeReactionMenu();
-                          }}
-                          title={`Remove ${emoji} reaction`}
-                        >
-                          <span className="text-sm leading-none">{emoji}</span>
-                          {count > 1 ? <span className="text-[9px] opacity-75">{count}</span> : null}
-                        </button>
-                      ))}
+                        <><Check size={12} /><Check size={12} className="-ml-1.5" /></>
+                      )}
                     </div>
                   ) : null}
-
                 </div>
-                {mine && "deliveryStatus" in message ? (
-                  <div className={cn("flex items-center", theme.textMuted)}>
-                    <Check size={13} />
-                  </div>
-                ) : mine ? (
-                  <div className={cn("flex items-center", theme.textMuted)}>
-                    <Check size={13} />
-                    <Check size={13} className="-ml-1.5" />
-                  </div>
-                ) : null}
               </div>
             );
           })
@@ -990,7 +1034,7 @@ export function ChatPanel({
           <div className="shrink-0 border-b border-white/10 p-2">
             <input
               className="w-full rounded-md bg-white/10 px-3 py-1.5 text-sm text-white placeholder:text-white/50 outline-none focus:bg-white/15"
-              placeholder="Search GIFsâ€¦"
+              placeholder="Search GIFs…"
               value={gifSearch}
               onChange={(e) => setGifSearch(e.target.value)}
               autoFocus
@@ -1014,11 +1058,11 @@ export function ChatPanel({
           </div>
         </DropdownMenu>
 
-        <div id="quick-emoji-row" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mb-2 sm:gap-2" style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-x" }}>
+        <div id="quick-emoji-row" className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar" style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-x" }}>
           {quickEmojiPack.map((emoji) => (
             <button
               key={emoji}
-              className={cn("flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 text-lg leading-none transition hover:scale-105", theme.softButton)}
+              className="flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 p-0 text-xl leading-none transition hover:scale-110 hover:bg-white/20 active:scale-95"
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onQuickEmojiClick(emoji)}
@@ -1032,7 +1076,7 @@ export function ChatPanel({
         <TypingIndicator users={typingUsers ?? []} />
 
         <form
-          className="relative flex items-center gap-2 rounded-[25px] border border-white/10 bg-slate-950/40 backdrop-blur-sm px-2 py-1.5"
+          className="relative flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 backdrop-blur-sm px-2 py-1.5"
           onSubmit={(e) => {
             onTypingStop?.();
             if (gameMode && onSendGameGuess) {
@@ -1044,46 +1088,44 @@ export function ChatPanel({
             }
           }}
         >
-          {/* Three action buttons grouped into one compact pill */}
-          <div className="flex shrink-0 items-center divide-x divide-white/10 rounded-xl border border-white/10 bg-white/5">
-            <button
-              className={cn(iconButtonClass, "rounded-l-xl border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
-              title="More emojis"
-              type="button"
-              onClick={() => {
-                if (!emojiOpen && bottomBarRef.current) {
-                  const r = bottomBarRef.current.getBoundingClientRect();
-                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-                }
-                onEmojiOpenChange(!emojiOpen);
-              }}
-            >
-              <Plus size={20} />
-            </button>
-            <button
-              className={cn(iconButtonClass, "rounded-none border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
-              title="Attach media"
-              type="button"
-              onClick={() => mediaInputRef.current?.click()}
-            >
-              <Paperclip size={20} />
-            </button>
-            <button
-              className={cn(iconButtonClass, "rounded-r-xl border-0! bg-transparent! shadow-none! hover:bg-white/10!")}
-              title="Pick a GIF"
-              type="button"
-              onClick={() => {
-                if (!gifOpen && bottomBarRef.current) {
-                  const r = bottomBarRef.current.getBoundingClientRect();
-                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-                }
-                setGifOpen((open) => !open);
-                onEmojiOpenChange(false);
-              }}
-            >
-              <ImagePlus size={20} />
-            </button>
-          </div>
+          {/* Three action buttons — individual transparent icon buttons */}
+          <button
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+            title="More emojis"
+            type="button"
+            onClick={() => {
+              if (!emojiOpen && bottomBarRef.current) {
+                const r = bottomBarRef.current.getBoundingClientRect();
+                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+              }
+              onEmojiOpenChange(!emojiOpen);
+            }}
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+            title="Attach media"
+            type="button"
+            onClick={() => mediaInputRef.current?.click()}
+          >
+            <Paperclip size={18} />
+          </button>
+          <button
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+            title="Pick a GIF"
+            type="button"
+            onClick={() => {
+              if (!gifOpen && bottomBarRef.current) {
+                const r = bottomBarRef.current.getBoundingClientRect();
+                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+              }
+              setGifOpen((open) => !open);
+              onEmojiOpenChange(false);
+            }}
+          >
+            <ImagePlus size={18} />
+          </button>
 
           <input
             ref={mediaInputRef}
@@ -1118,7 +1160,7 @@ export function ChatPanel({
             ) : null}
             <input
               ref={chatInputRef}
-              className={cn(inputClass, "w-full rounded-xl px-3 py-2.5 text-sm")}
+              className="w-full bg-transparent px-2 py-1.5 text-sm text-white outline-none placeholder:text-white/40"
               value={chatInput}
               onChange={handleChatInputChange}
               onKeyDown={handleChatInputKeyDown}
@@ -1134,11 +1176,11 @@ export function ChatPanel({
               }}
               placeholder={
                 gameMode
-                  ? isDrawingInGame ? "You're drawingâ€¦"
-                    : showWordsInGame ? "Choosing wordâ€¦"
-                      : !isGameStarted ? "Waiting for gameâ€¦"
-                        : guessedWordInGame ? "You guessed it âœ“"
-                          : "Type your guessâ€¦"
+                  ? isDrawingInGame ? "You're drawing…"
+                    : showWordsInGame ? "Choosing word…"
+                      : !isGameStarted ? "Waiting for game…"
+                        : guessedWordInGame ? "You guessed it ✓"
+                          : "Type your guess…"
                   : "Message..."
               }
               disabled={gameMode && (isDrawingInGame || showWordsInGame || !isGameStarted || guessedWordInGame)}
@@ -1146,8 +1188,12 @@ export function ChatPanel({
               aria-label="Chat message"
             />
           </div>
-          <button className={iconButtonClass} title="Send message" type="submit">
-            <Send size={16} />
+          <button
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 active:scale-90"
+            title="Send message"
+            type="submit"
+          >
+            <Send size={15} />
           </button>
         </form>
         <p className="mt-1.5 text-center text-[10px] font-semibold text-amber-400/80 leading-snug">
@@ -1173,16 +1219,16 @@ export function ChatPanel({
           >
             <div className="grid grid-cols-5 gap-1.5">
               {[
-                { label: "Love", emoji: "â¤ï¸" },
-                { label: "Kiss", emoji: "ðŸ˜˜" },
-                { label: "Lip Kiss", emoji: "ðŸ’‹" },
-                { label: "Heart Eyes", emoji: "ðŸ˜" },
-                { label: "Blush", emoji: "ðŸ¥°" },
-                { label: "Cute", emoji: "ðŸ˜Š" },
-                { label: "Fire", emoji: "ðŸ”¥" },
-                { label: "Laugh", emoji: "ðŸ˜‚" },
-                { label: "Wow", emoji: "ðŸ˜²" },
-                { label: "Crying", emoji: "ðŸ˜­" },
+                { label: "Love", emoji: "❤️" },
+                { label: "Kiss", emoji: "😘" },
+                { label: "Lip Kiss", emoji: "💋" },
+                { label: "Heart Eyes", emoji: "😍" },
+                { label: "Blush", emoji: "🥰" },
+                { label: "Cute", emoji: "😊" },
+                { label: "Fire", emoji: "🔥" },
+                { label: "Laugh", emoji: "😂" },
+                { label: "Wow", emoji: "😲" },
+                { label: "Crying", emoji: "😭" },
               ].map((item) => (
                 <button
                   key={item.label}

@@ -245,6 +245,11 @@ app.prepare().then(() => {
       startDraw(roomId);
     });
 
+    socket.on("celebrate", ({ roomId, emoji }) => {
+      if (typeof emoji !== "string" || emoji.length > 8) return;
+      gameNsp.to(roomId).emit("celebrate", { emoji });
+    });
+
     socket.on("skip-turn", ({ roomId }) => {
       const room = gameRooms.get(roomId);
       if (!room || !room.gameRunning || room.players.length === 0) return;
@@ -401,20 +406,34 @@ app.prepare().then(() => {
       socket.join(roomId);
       const room = getSLRoom(roomId);
       socket.emit("updated-players", room.players);
-      socket.emit("game-state", { gameStarted: room.gameRunning });
+      if (room.gameRunning) {
+        socket.emit("game-already-started", { currentTurnIndex: room.currentTurnIndex, difficulty: room.difficulty, arena: room.arena, board: room.board ?? DIFFICULTY_SL_BOARDS[room.difficulty ?? "medium"] });
+      } else {
+        socket.emit("game-state", { gameStarted: false });
+      }
       if (room.pendingStart && !room.players.some((p) => p.id === socket.id)) {
         socket.emit("game-invite", room.pendingStart);
       }
     });
 
-    socket.on("join-room", ({ roomId, username, avatar }) => {
+    socket.on("join-room", ({ roomId, username, avatar, userId }) => {
       joinedRoom = roomId;
       socket.join(roomId);
       const room = getSLRoom(roomId);
       if (room.stopTimeout) { clearTimeout(room.stopTimeout); room.stopTimeout = null; }
-      if (!room.players.some((p) => p.id === socket.id) && room.players.length < 4) {
+      // Match an existing player by userId or name so a reconnect reclaims their slot
+      const existingIdx = room.players.findIndex((p) =>
+        p.id !== "sl-bot" && (
+          (userId && p.userId && p.userId === userId) ||
+          p.name === username
+        )
+      );
+      if (existingIdx !== -1) {
+        room.players[existingIdx].id = socket.id;
+        if (avatar) room.players[existingIdx].avatar = avatar;
+      } else if (!room.players.some((p) => p.id === socket.id) && room.players.length < 4) {
         const color = SL_COLORS[room.players.length];
-        room.players.push({ id: socket.id, name: username, avatar: avatar ?? "", pos: 1, color });
+        room.players.push({ id: socket.id, name: username, avatar: avatar ?? "", pos: 1, color, userId: userId || undefined });
       }
       slNsp.to(roomId).emit("updated-players", room.players);
       if (room.gameRunning) {
@@ -550,7 +569,47 @@ app.prepare().then(() => {
       const room = slRooms.get(joinedRoom);
       if (!room) return;
       if (room.botTurnTimer) { clearTimeout(room.botTurnTimer); room.botTurnTimer = null; }
-      const idx = room.players.findIndex((p) => p.id === socket.id);
+      const disconnectedSocketId = socket.id;
+      const idx = room.players.findIndex((p) => p.id === disconnectedSocketId);
+
+      function removeDisconnectedPlayer() {
+        const r = slRooms.get(joinedRoom);
+        if (!r) return;
+        // Only remove if socket ID wasn't reclaimed by a reconnect
+        const i = r.players.findIndex((p) => p.id === disconnectedSocketId);
+        if (i === -1) return;
+        r.players.splice(i, 1);
+        if (r.hasBot && !r.players.some((p) => p.id !== "sl-bot")) {
+          const bi = r.players.findIndex((p) => p.id === "sl-bot");
+          if (bi > -1) r.players.splice(bi, 1);
+          r.hasBot = false;
+        }
+        r.players.forEach((p, ci) => { p.color = SL_COLORS[ci]; });
+        if (r.currentTurnIndex >= r.players.length) r.currentTurnIndex = 0;
+        slNsp.to(joinedRoom).emit("updated-players", r.players);
+        if (r.players.length === 0) {
+          if (r.stopTimeout) clearTimeout(r.stopTimeout);
+          slRooms.delete(joinedRoom);
+          return;
+        }
+        if (r.players.length < 2 && r.gameRunning) {
+          if (r.stopTimeout) clearTimeout(r.stopTimeout);
+          r.stopTimeout = setTimeout(() => {
+            const rr = slRooms.get(joinedRoom);
+            if (rr && rr.players.length < 2 && rr.gameRunning) stopSLGame(joinedRoom);
+            if (rr) rr.stopTimeout = null;
+          }, 1500);
+        }
+      }
+
+      // During a running game give the player a 4 s grace window to reconnect.
+      // The reconnect handler (join-room) replaces their socket ID in-place,
+      // so removeDisconnectedPlayer will be a no-op when it fires.
+      if (idx !== -1 && room.gameRunning) {
+        setTimeout(removeDisconnectedPlayer, 4000);
+        return;
+      }
+
       if (idx > -1) room.players.splice(idx, 1);
       // Also remove bot if no humans left
       if (room.hasBot && !room.players.some((p) => p.id !== "sl-bot")) {

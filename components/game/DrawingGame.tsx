@@ -48,6 +48,9 @@ export interface DrawingGameProps {
   onStopGame: () => void;
   onPlayAgain: (settings: { duration: number; rounds: number }) => void;
   onExit: () => void;
+  celebrateBursts: { id: number; emoji: string }[];
+  onCelebrate: (emoji: string) => void;
+  onCelebrateBurstDone: (id: number) => void;
 }
 
 // Apply a draw command to a canvas context (used by the receive handler).
@@ -124,6 +127,9 @@ export function DrawingGame({
   onStopGame,
   onPlayAgain,
   onExit,
+  celebrateBursts,
+  onCelebrate,
+  onCelebrateBurstDone,
 }: DrawingGameProps) {
   // Canvas
   const canvasContainerRef = useRef<HTMLDivElement>(null);
@@ -397,7 +403,12 @@ export function DrawingGame({
               </div>
             ))}
           </div>
-          <CelebratePad className="flex flex-wrap justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2" />
+          <CelebratePad
+            className="flex justify-center rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+            bursts={celebrateBursts}
+            onCelebrate={onCelebrate}
+            onBurstDone={onCelebrateBurstDone}
+          />
           <div className="flex gap-2">
             <button
               className={cn("flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-bold transition active:scale-95", theme.button)}

@@ -88,6 +88,8 @@ export function useDrawingGame({
   const [gameChatMessages, setGameChatMessages] = useState<GameChatMessage[]>([]);
   const [gameInvite, setGameInvite] = useState<GameInvite | null>(null);
   const [waitingForPlayers, setWaitingForPlayers] = useState(false);
+  const [celebrateBursts, setCelebrateBursts] = useState<{ id: number; emoji: string }[]>([]);
+  const celebrateIdRef = useRef(0);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const turnDurationRef = useRef(60); // keep in sync with state so startTimer closure always has latest value
@@ -132,6 +134,7 @@ export function useDrawingGame({
       setGameChatMessages([]);
       setGameInvite(null);
       setWaitingForPlayers(false);
+      setCelebrateBursts([]);
       stopTimer();
       return;
     }
@@ -267,6 +270,11 @@ export function useDrawingGame({
 
     socket.on("all-guessed-correct", () => stopTimer());
 
+    socket.on("celebrate", ({ emoji }: { emoji: string }) => {
+      const id = ++celebrateIdRef.current;
+      setCelebrateBursts((prev) => [...prev, { id, emoji }]);
+    });
+
     socket.on("game-end", ({ players: sorted }: { players: GamePlayer[] }) => {
       setGameStarted(false);
       setGameEnded(true);
@@ -348,6 +356,14 @@ export function useDrawingGame({
     socketRef.current?.emit("stop-game", { roomId });
   }
 
+  function emitCelebrate(emoji: string) {
+    socketRef.current?.emit("celebrate", { roomId, emoji });
+  }
+
+  function removeCelebrateBurst(id: number) {
+    setCelebrateBursts((prev) => prev.filter((b) => b.id !== id));
+  }
+
   function playAgain(settings: { duration: number; rounds: number }) {
     setGameEnded(false);
     setFinalPlayers([]);
@@ -378,6 +394,7 @@ export function useDrawingGame({
     gameChatMessages,
     gameInvite,
     waitingForPlayers,
+    celebrateBursts,
     setReceiveHandler,
     emitDraw,
     handleWordSelect,
@@ -387,5 +404,7 @@ export function useDrawingGame({
     dismissInvite,
     stopGame,
     playAgain,
+    emitCelebrate,
+    removeCelebrateBurst,
   };
 }
