@@ -200,7 +200,7 @@ export function PlayerPanel({
           <LinkIcon className={cn("pointer-events-none absolute left-3 z-10", theme.textMuted)} size={15} />
           <input
             id="media-url"
-            className={cn(inputClass, "w-full rounded-xl py-2.5 pl-9 pr-24")}
+            className={cn(inputClass, "w-full rounded-xl py-1.5 pl-9 pr-24")}
             value={linkInput}
             onChange={(event) => {
               onLinkInputChange(event.target.value);

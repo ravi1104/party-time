@@ -7,12 +7,13 @@ export interface SnakeLadderPanelConfig {
   roomId: string;
   viewerName: string;
   viewerAvatar?: string | null;
+  viewerId?: string | null;
   theme: MovieRoomTheme;
   onExit: () => void;
 }
 
-export function SnakeLadderPanel({ roomId, viewerName, viewerAvatar, theme, onExit }: SnakeLadderPanelConfig) {
-  const sl = useSnakeLadderGame({ roomId, viewerName, viewerAvatar, enabled: true, joined: true });
+export function SnakeLadderPanel({ roomId, viewerName, viewerAvatar, viewerId, theme, onExit }: SnakeLadderPanelConfig) {
+  const sl = useSnakeLadderGame({ roomId, viewerName, viewerAvatar, viewerId, enabled: true, joined: true });
   return (
     <SnakeLadderGame
       theme={theme}

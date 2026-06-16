@@ -29,6 +29,18 @@ export interface SLDiceRoll {
 export type SLArena = "classic" | "ice" | "forest" | "space" | "ocean";
 export interface SLBoard { snakes: Record<number, number>; ladders: Record<number, number>; }
 
+// Keep only one entry per name (latest wins by position), preferring higher pos
+// as a tiebreak so a reconnected player doesn't reset their game position.
+function deduplicatePlayers(players: SLPlayer[]): SLPlayer[] {
+  const seen = new Map<string, SLPlayer>();
+  for (const p of players) {
+    const key = p.name.trim().toLowerCase();
+    const existing = seen.get(key);
+    if (!existing || p.pos > existing.pos) seen.set(key, p);
+  }
+  return [...seen.values()];
+}
+
 function getSocketOrigin() {
   const configured = process.env.NEXT_PUBLIC_SOCKET_URL?.trim();
   const origin =
@@ -44,12 +56,14 @@ export function useSnakeLadderGame({
   roomId,
   viewerName,
   viewerAvatar,
+  viewerId,
   enabled,
   joined,
 }: {
   roomId: string;
   viewerName: string;
   viewerAvatar?: string | null;
+  viewerId?: string | null;
   enabled: boolean;
   joined: boolean;
 }) {
@@ -58,6 +72,8 @@ export function useSnakeLadderGame({
   viewerNameRef.current = viewerName;
   const viewerAvatarRef = useRef(viewerAvatar ?? "");
   viewerAvatarRef.current = viewerAvatar ?? "";
+  const viewerIdRef = useRef(viewerId ?? "");
+  viewerIdRef.current = viewerId ?? "";
   const joinedRef = useRef(joined);
   joinedRef.current = joined;
   const pendingBotStartRef = useRef(false);
@@ -87,6 +103,7 @@ export function useSnakeLadderGame({
       roomId,
       username: viewerNameRef.current,
       avatar: viewerAvatarRef.current,
+      userId: viewerIdRef.current || undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joined]);
@@ -125,6 +142,7 @@ export function useSnakeLadderGame({
           roomId,
           username: viewerNameRef.current,
           avatar: viewerAvatarRef.current,
+          userId: viewerIdRef.current || undefined,
         });
       }
     });
@@ -135,7 +153,7 @@ export function useSnakeLadderGame({
       console.warn("[snakeladder] connect_error:", err.message);
     });
 
-    socket.on("updated-players", (p: SLPlayer[]) => setPlayers([...p]));
+    socket.on("updated-players", (p: SLPlayer[]) => setPlayers(deduplicatePlayers(p)));
 
     socket.on("game-state", ({ gameStarted: gs }: { gameStarted: boolean }) => {
       if (gs) setGameStarted(true);
@@ -201,7 +219,7 @@ export function useSnakeLadderGame({
     });
 
     socket.on("dice-rolled", (data: SLDiceRoll) => {
-      setPlayers([...data.players]);
+      setPlayers(deduplicatePlayers(data.players));
       setLastRoll(data);
       setCurrentTurnIndex(data.nextTurnIndex);
     });
@@ -218,7 +236,7 @@ export function useSnakeLadderGame({
       setGameStarted(false);
       setGameEnded(true);
       setWinner(w);
-      setPlayers([...finalPlayers]);
+      setPlayers(deduplicatePlayers(finalPlayers));
       setWaitingForPlayers(false);
     });
 

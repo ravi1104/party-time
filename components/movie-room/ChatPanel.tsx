@@ -852,7 +852,7 @@ export function ChatPanel({
               <div key={message.id} className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
                 <div
                   className={cn(
-                    "relative max-w-[88%] rounded-lg border px-3 py-2 pb-5 transition hover:shadow-xl hover:shadow-black/10",
+                    "relative max-w-[88%] rounded-lg border px-3 py-1.5 pb-2 transition hover:shadow-xl hover:shadow-black/10",
                     mine ? theme.panelStrong : theme.chip
                   )}
                   onTouchStart={(event) => startTouchLongPress(message.id, event)}

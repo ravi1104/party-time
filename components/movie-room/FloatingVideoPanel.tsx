@@ -236,21 +236,6 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
             <div key={edge} className={cls} onPointerDown={(e) => startResize(e, edge)} />
           ))}
 
-          {/* Mobile resize grip — large touch target at bottom-right */}
-          <div
-            className="lg:hidden absolute -bottom-2 -right-2 flex h-10 w-10 items-end justify-end cursor-se-resize"
-            style={{ touchAction: "none" }}
-            onPointerDown={(e) => startResize(e, "se")}
-          >
-            <svg width="18" height="18" viewBox="0 0 18 18" className="opacity-50">
-              <circle cx="15" cy="15" r="1.5" fill="white" />
-              <circle cx="10" cy="15" r="1.5" fill="white" />
-              <circle cx="15" cy="10" r="1.5" fill="white" />
-              <circle cx="5"  cy="15" r="1.5" fill="white" />
-              <circle cx="10" cy="10" r="1.5" fill="white" />
-              <circle cx="15" cy="5"  r="1.5" fill="white" />
-            </svg>
-          </div>
         </div>
 
         {/* Video — drag anywhere to move (including off screen) */}
@@ -265,6 +250,22 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
           ) : showSelf && voice.localPreviewStream ? (
             <VideoEl stream={voice.localPreviewStream} mirror />
           ) : null}
+        </div>
+
+        {/* Mobile resize grip — after the video div so it sits on top of it */}
+        <div
+          className="lg:hidden absolute flex items-end justify-end cursor-se-resize"
+          style={{ bottom: -8, right: -8, width: 40, height: 40, touchAction: "none" }}
+          onPointerDown={(e) => startResize(e, "se")}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" className="opacity-60">
+            <circle cx="15" cy="15" r="1.5" fill="white" />
+            <circle cx="10" cy="15" r="1.5" fill="white" />
+            <circle cx="15" cy="10" r="1.5" fill="white" />
+            <circle cx="5"  cy="15" r="1.5" fill="white" />
+            <circle cx="10" cy="10" r="1.5" fill="white" />
+            <circle cx="15" cy="5"  r="1.5" fill="white" />
+          </svg>
         </div>
       </div>
     </>,

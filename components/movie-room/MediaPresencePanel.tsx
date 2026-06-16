@@ -400,7 +400,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                 )}
 
                 {!hasOthers && !voice.callActive && !voice.calling && (
-                  <p className="text-center text-[8px] font-semibold text-white/30">
+                  <p className="text-center text-[10px] font-semibold text-white/30">
                     Invite someone to the room first
                   </p>
                 )}
@@ -461,10 +461,10 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                 </div>
 
                 <div className={cn("grid gap-1 rounded-lg border p-1.5", modalInsetClass)}>
-                  <span className={cn("inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wide", modalMutedClass)}>
-                    <Gauge size={9} /> Quality
+                  <span className={cn("inline-flex items-center gap-1 text-[8px] uppercase tracking-wide", modalMutedClass)}>
+                    <Gauge size={8} /> Quality
                   </span>
-                  <div className="grid grid-cols-4 rounded-xl bg-black/20 p-0.5 text-[9px] font-black">
+                  <div className="grid grid-cols-4 rounded-xl bg-black/20 p-0.5 text-[8px]">
                     {(["balanced", "hd", "saver", "super-saver"] as const).map((item) => (
                       <button
                         key={item}

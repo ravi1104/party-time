@@ -71,12 +71,12 @@ const BASE_BOARDS: Record<Difficulty, SLBoard> = {
     //        r2c4→r0c5(2r,1c) r3c0→r1c2(2r,2c) r7c9→r4c7(3r,2c)
   },
   medium: {
-    ladders: { 8:52, 19:38, 46:67, 60:79, 72:91, 3:24 },
-    //         r0c7→r5c8(5r,1c) r1c1→r3c2(2r,1c) r4c5→r6c6(2r,1c) r5c0→r7c1(2r,1c)
-    //         r7c8→r9c9(2r,1c) r0c2→r2c3(2r,1c)
-    snakes: { 93:34, 84:54, 76:47, 63:42, 56:35, 96:77 },
-    //        r9c7→r3c6(6r,1c)lucky r8c3→r5c6(3r,3c) r7c4→r4c6(3r,2c)
-    //        r6c2→r4c1(2r,1c) r5c4→r3c5(2r,1c) r9c4→r7c3(2r,1c)
+    ladders: { 4:43, 14:53, 30:68, 51:72, 67:86, 79:98 },
+    //         r0c3→r4c2(4r,1c) r1c6→r5c7(4r,1c) r2c9→r6c7(4r,2c)
+    //         r5c9→r7c8(2r,1c) r6c6→r8c5(2r,1c) r7c1→r9c2(2r,1c)
+    snakes: { 85:26, 99:78, 45:24, 74:48, 62:23, 37:16 },
+    //        r8c4→r2c5(6r,1c)lucky r9c1→r7c2(2r,1c) r4c4→r2c3(2r,1c)
+    //        r7c6→r4c7(3r,1c) r6c1→r2c2(4r,1c) r3c3→r1c4(2r,1c)
   },
   hard: {
     ladders: { 6:45, 22:58, 48:67, 2:24 },
@@ -521,13 +521,6 @@ export function SnakeLadderGame({
       event === "bounce" ? `🚫 ${pname} stays — too close to 100!` :
       `${pname} moved to ${toPos}`;
 
-    setDisplayPositions(prev => {
-      const next = { ...prev };
-      for (const p of players) { if (p.id !== playerId) next[p.id] = p.pos; }
-      next[playerId] = fromPos;
-      return next;
-    });
-
     const move = () => {
       if (event === "bounce") {
         setBouncingId(playerId);
@@ -568,16 +561,18 @@ export function SnakeLadderGame({
       }
     };
 
-    pendingRollRef.current = roll;
+    const isMyRoll = playerId === mySocketId;
 
-    if (rollActiveRef.current) {
-      // My roll: main dice already shuffling from handleRoll — just queue movement
+    if (isMyRoll && rollActiveRef.current) {
+      // My dice is animating — queue my move; only reset my own starting position
+      pendingRollRef.current = roll;
+      setDisplayPositions(prev => ({ ...prev, [playerId]: fromPos }));
       pendingMoveRef.current = move;
-    } else {
-      // Opponent / bot roll: animate corner dice, delay movement
-      rollActiveRef.current = true;
-      pendingMoveRef.current = move;
-
+    } else if (!isMyRoll && rollActiveRef.current) {
+      // Opponent/bot rolled while MY dice is still animating.
+      // Don't touch pendingMoveRef (my move is queued) or pendingRollRef (my roll result).
+      // Position opponent at their start cell and run their dice animation independently.
+      setDisplayPositions(prev => ({ ...prev, [playerId]: fromPos }));
       setOpponentFace(0);
       setOpponentRolling(true);
       setOpponentAnimating(true);
@@ -585,7 +580,34 @@ export function SnakeLadderGame({
       opponentShuffleRef.current = setInterval(() => {
         setOpponentFace(Math.floor(Math.random() * 6) + 1);
       }, 180);
-
+      if (opponentRollRef.current) clearTimeout(opponentRollRef.current);
+      opponentRollRef.current = setTimeout(() => {
+        if (opponentShuffleRef.current) { clearInterval(opponentShuffleRef.current); opponentShuffleRef.current = null; }
+        setOpponentFace(roll);
+        setOpponentRolling(false);
+        move();
+        const moveDuration = roll * 260 +
+          (event === "snake" || event === "ladder" ? 500 + 650 + 900 : 0);
+        timers.current.push(setTimeout(() => setOpponentAnimating(false), moveDuration));
+      }, 1500);
+    } else {
+      // Opponent / bot roll with my dice NOT animating — normal flow
+      pendingRollRef.current = roll;
+      setDisplayPositions(prev => {
+        const next = { ...prev };
+        for (const p of players) { if (p.id !== playerId) next[p.id] = p.pos; }
+        next[playerId] = fromPos;
+        return next;
+      });
+      rollActiveRef.current = true;
+      pendingMoveRef.current = move;
+      setOpponentFace(0);
+      setOpponentRolling(true);
+      setOpponentAnimating(true);
+      if (opponentShuffleRef.current) clearInterval(opponentShuffleRef.current);
+      opponentShuffleRef.current = setInterval(() => {
+        setOpponentFace(Math.floor(Math.random() * 6) + 1);
+      }, 180);
       if (opponentRollRef.current) clearTimeout(opponentRollRef.current);
       opponentRollRef.current = setTimeout(() => {
         rollActiveRef.current = false;
@@ -596,7 +618,6 @@ export function SnakeLadderGame({
           pendingMoveRef.current();
           pendingMoveRef.current = null;
         }
-        // clear animating flag after movement finishes
         const moveDuration = roll * 260 +
           (event === "snake" || event === "ladder" ? 500 + 650 + 900 : 0);
         timers.current.push(setTimeout(() => setOpponentAnimating(false), moveDuration));

@@ -2265,7 +2265,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
 
         setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
-        setChatMessages((currentMessages) => mergeMessages(currentMessages, data.room?.messages ?? []));
+        // Don't merge data.room.messages here — SSE inserts the confirmed message,
+        // doing it twice (here + SSE) causes the duplicate the user sees.
         setRoom(data.room);
 
         if (/^@bot\b/i.test(text)) {
@@ -2833,6 +2834,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
               roomId: room.id,
               viewerName: gameViewerName,
               viewerAvatar: userProfile?.avatarUrl,
+              viewerId: viewer?.id,
               theme,
               onExit: () => setSnakeLadderMode(false),
             }}
