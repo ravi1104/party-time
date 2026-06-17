@@ -114,7 +114,6 @@ export function DrawingGame({
   showWords,
   wordChoices,
   selectedWord,
-  wordLen,
   timeLeft,
   showClock,
   clearCanvasSignal,

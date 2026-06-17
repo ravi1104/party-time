@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 function formatTime(s: number): string {
   if (!isFinite(s) || s < 0) return "0:00";
@@ -27,14 +27,30 @@ export function MusicProgressBar({
   className,
 }: MusicProgressBarProps) {
   const max = Math.max(1, Math.floor(duration));
-  const val = Math.max(0, Math.min(max, Math.floor(currentTime)));
-  const pct = duration > 0 ? ((val / max) * 100).toFixed(2) : "0";
   const hasDuration = duration > 0;
+
+  // During drag, show the drag position instead of real playback position
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  const isDraggingRef = useRef(false);
+
+  const displayValue = dragValue !== null ? dragValue : Math.max(0, Math.min(max, Math.floor(currentTime)));
+  const pct = duration > 0 ? ((displayValue / max) * 100).toFixed(2) : "0";
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setDragValue(Number(e.target.value));
+  }
+
+  function commitSeek(e: React.SyntheticEvent<HTMLInputElement>) {
+    const val = Number((e.target as HTMLInputElement).value);
+    isDraggingRef.current = false;
+    setDragValue(null);
+    onSeekTo(val);
+  }
 
   return (
     <div className={`flex items-center gap-2${className ? ` ${className}` : ""}`}>
       <span className="w-7 shrink-0 text-right font-mono text-[10px] tabular-nums opacity-50">
-        {formatTime(currentTime)}
+        {formatTime(displayValue)}
       </span>
 
       <div
@@ -46,10 +62,13 @@ export function MusicProgressBar({
           className="seek-bar__range"
           min={0}
           max={max}
-          value={val}
+          value={displayValue}
           step={1}
           disabled={!canSeek || !hasDuration}
-          onChange={(e) => onSeekTo(Number(e.target.value))}
+          onChange={handleChange}
+          onMouseUp={commitSeek}
+          onTouchEnd={commitSeek}
+          onKeyUp={commitSeek}
           aria-label="Seek"
         />
         <div className="seek-bar__track">

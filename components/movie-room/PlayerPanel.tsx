@@ -370,6 +370,7 @@ export function PlayerPanel({
             playlistName={room.playlists.find((p) => p.id === room.activePlaylistId)?.name}
             canControl={canControl}
             hasMedia={hasMedia}
+            hasPlaylists={room.playlists.some((p) => p.tracks.length > 0)}
             canLoadAndPlay={canLoadAndPlay}
             theme={theme}
             cardClassName="rounded-t-2xl"

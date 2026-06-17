@@ -161,7 +161,6 @@ export function ChatPanel({
   onReactEmoji,
   onSendMessage,
   onSendMedia,
-  onCancelMedia,
   onSendGif,
   onClearTemporaryItems,
   onClearMessages,
@@ -177,9 +176,6 @@ export function ChatPanel({
   userProfile,
   avatarsByEmail,
   room,
-  onChatBackgroundUpload,
-  onChatBackgroundSelect,
-  onChatBackgroundRemove,
   onProfileSave,
   onAvatarUpload,
   collapsed = false,
@@ -294,10 +290,8 @@ export function ChatPanel({
       setEmojiSuggestions([]);
     }
   }
-  const [chatBgUploading, setChatBgUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [settingsError, setSettingsError] = useState("");
-  const [removingChatBg, setRemovingChatBg] = useState<string | null>(null);
   const longPressTimer = useRef<number | null>(null);
   const longPressStartPos = useRef<{ x: number; y: number } | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
@@ -329,14 +323,6 @@ export function ChatPanel({
   const lastMineId = [...chatItems].reverse().find(
     (item) => item.message.authorEmail && viewer?.email && item.message.authorEmail === viewer.email
   )?.message.id ?? null;
-
-  const reactionOptions = [
-    { label: "Happy", emoji: "\u{1F60A}" },
-    { label: "Fire", emoji: "🔥" },
-    { label: "Thumbs Up", emoji: "\u{1F44D}" },
-    { label: "Cry", emoji: "\u{1F622}" },
-    { label: "Shocked", emoji: "\u{1F632}" },
-  ];
 
   function cancelLongPress() {
     if (longPressTimer.current) {
@@ -428,9 +414,6 @@ export function ChatPanel({
     return Array.from(summary.entries());
   }
 
-  function getVisibleReactionEmoji(item: { label: string; emoji: string }) {
-    return reactionOptions.find((option) => option.label === item.label)?.emoji ?? item.emoji;
-  }
 
   if (collapsed) {
     return (
@@ -1210,7 +1193,7 @@ export function ChatPanel({
             }}
           />
           <div
-            className="fixed z-50 grid gap-2 rounded-lg border border-white/10 bg-slate-950/95 p-2 text-white shadow-2xl shadow-black/35 backdrop-blur-xl animate-pop-spring"
+            className={cn("fixed z-50 grid gap-2 rounded-lg border p-2 shadow-2xl shadow-black/35 animate-pop-spring", theme.modal)}
             style={{ top: reactionMenuPos.top, left: reactionMenuPos.left }}
           >
             <div className="grid grid-cols-5 gap-1.5">

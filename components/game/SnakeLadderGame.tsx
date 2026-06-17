@@ -351,6 +351,7 @@ function PlayerTokensOverlay({
                 boxShadow: "0 1px 5px rgba(0,0,0,0.45)",
               }}>
                 {p.id !== "sl-bot" && p.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={p.avatar}
                     alt={p.name}
@@ -634,7 +635,6 @@ export function SnakeLadderGame({
     if (opponentShuffleRef.current) clearInterval(opponentShuffleRef.current);
     if (opponentRollRef.current) clearTimeout(opponentRollRef.current);
     cancelAllTimers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Full reset when board is shuffled ───────────────────────────────────────

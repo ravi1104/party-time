@@ -37,7 +37,7 @@ import { cn, getTheme, resolveAccentColor } from "@/components/movie-room/theme"
 import { DropdownMenu } from "@/components/movie-room/DropdownMenu";
 import { Trash2 } from "lucide-react";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
-import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomMessageReaction, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
+import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getStoredStreamUrl, getYouTubeWatchUrl, normalizeEmbedUrl, resolveStreamUrl, toStoredEmbedUrl, toStoredStreamUrl } from "@/lib/youtube";
 import { compressImage } from "@/lib/compress-image";
 import { getCachedBgUrl, revokeCachedBgUrl } from "@/lib/bg-cache";
@@ -335,12 +335,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const loadedVideoIdRef = useRef("");
   const suppressPlayerEventsRef = useRef(false);
   const pendingPlayRef = useRef(false);
+  const lastYTStateRef = useRef(-1); // tracks previous YouTube player state to detect buffering-induced PAUSED
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const roomRef = useRef(initialRoom);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const autoAdvanceRef = useRef("");
-  const [playlistMode, setPlaylistMode] = useLocalStorage<"sequential" | "loop-playlist" | "once">("party-time:playlist-mode", "sequential");
+  const [playlistMode] = useLocalStorage<"sequential" | "loop-playlist" | "once">("party-time:playlist-mode", "sequential");
   const playlistModeRef = useRef(playlistMode);
   playlistModeRef.current = playlistMode;
   const chatShouldStickRef = useRef(true);
@@ -364,7 +365,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const voiceSignalHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
-    // Chat message from another client â€” show instantly
+    // Chat message from another client â€" show instantly
     if (syncType === "chat-message") {
       const id = typeof payload.id === "string" ? payload.id : "";
       const text = typeof payload.text === "string" ? payload.text : "";
@@ -381,7 +382,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (payload.authorEmail !== viewer?.email) launchEmojiPartyRef.current(payload.emoji);
       return;
     }
-    // Message reaction from another client â€” optimistic update
+    // Message reaction from another client â€" optimistic update
     if (syncType === "chat-reaction") {
       const messageId = typeof payload.messageId === "string" ? payload.messageId : "";
       const emoji = typeof payload.emoji === "string" ? payload.emoji : "";
@@ -402,7 +403,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return;
     }
-    // Temporary-item reaction from another client â€” optimistic update
+    // Temporary-item reaction from another client â€" optimistic update
     if (syncType === "temp-reaction") {
       const itemId = typeof payload.itemId === "string" ? payload.itemId : "";
       const emoji = typeof payload.emoji === "string" ? payload.emoji : "";
@@ -426,10 +427,25 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return;
     }
-    // Playback sync â€” suppress SSE position overrides for 3s after any position change
+    // Playback sync — suppress SSE position overrides for 3s after any position change
     // so a stale Firebase snapshot can't snap back a position we just set.
     if (syncType === "play" || syncType === "pause" || syncType === "seek" || syncType === "join-state") {
       seekSuppressUntilRef.current = Date.now() + 3000;
+    }
+    // Seek: bypass drift-gated applyRoomToPlayer — apply directly to player/video instantly.
+    // Skip the player seek if suppressPlayerEventsRef is already true — that means our own local
+    // seek is still in flight and the server is just echoing it back; re-seeking would cause a
+    // redundant buffer cycle. Still update the displayed time either way.
+    if (syncType === "seek" && typeof payload.positionSeconds === "number") {
+      const pos = payload.positionSeconds;
+      if (!suppressPlayerEventsRef.current) {
+        suppressPlayerEventsRef.current = true;
+        lastYTStateRef.current = -1; // reset so next PAUSED isn't wrongly attributed to prior state
+        try { playerRef.current?.seekTo(pos, true); } catch {}
+        if (videoRef.current) videoRef.current.currentTime = pos;
+        window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
+      }
+      setPlayerCurrentTime(pos);
     }
     setRoom(prev => {
       const pos = typeof payload.positionSeconds === "number" ? payload.positionSeconds : prev.positionSeconds;
@@ -632,7 +648,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.input,
     theme.focus
   );
-  // â”€â”€ Button-size preference (persisted per device) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // â"€â"€ Button-size preference (persisted per device) â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   const [buttonSize, setButtonSize] = useState<"sm" | "md" | "lg">(() => {
     try { return (localStorage.getItem("party-time:btn-size") as "sm" | "md" | "lg") ?? "md"; } catch { return "md"; }
   });
@@ -807,7 +823,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (expandedPlaylistId && !room.playlists.some((playlist) => playlist.id === expandedPlaylistId)) {
       setExpandedPlaylistId(room.playlists[0].id);
     }
-  }, [expandedPlaylistId, room.playlists, selectedPlaylistId]);
+  }, [expandedPlaylistId, room.playlists, selectedPlaylistId, setExpandedPlaylistId]);
 
   const launchEmojiParty = useCallback((emoji: string) => {
     const partyId = makeLocalId("party");
@@ -1151,7 +1167,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [roomId]
   );
 
-  // Silent background write â€” socket already handled state & broadcast; this only persists to Firebase.
+  // Silent background write â€" socket already handled state & broadcast; this only persists to Firebase.
   const persistSync = useCallback((patch: RoomPatch, action = "update") => {
     const t0 = performance.now();
     void fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
@@ -1331,7 +1347,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         ? (video.currentTime || roomRef.current.positionSeconds)
         : safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
 
-      // 1. Update local state immediately â€” socket is source of truth.
+      // 1. Update local state immediately â€" socket is source of truth.
       setRoom(prev => ({ ...prev, isPlaying: nextIsPlaying, positionSeconds, updatedAt: new Date().toISOString() }));
 
       // 2. Drive local player (YouTube IFrame API or <video> element).
@@ -1349,10 +1365,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       } catch { /* best-effort */ }
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
 
-      // 3. Broadcast to all other clients via socket â€” instant, no Firebase.
+      // 3. Broadcast to all other clients via socket â€" instant, no Firebase.
       sendRoomSync(nextIsPlaying ? "play" : "pause", { isPlaying: nextIsPlaying, positionSeconds });
 
-      // 4. Background Firebase persist only â€” no state update, no spinner.
+      // 4. Background Firebase persist only â€" no state update, no spinner.
       persistSync({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
     },
     [sendRoomSync, persistSync]
@@ -1396,7 +1412,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   );
 
   const handleForceSync = useCallback(() => {
-    // Request live state from server via socket â€” instant vs 800ms HTTP fetch
+    // Request live state from server via socket â€" instant vs 800ms HTTP fetch
     sendRoomSync("request-sync", {});
   }, [sendRoomSync]);
 
@@ -1416,14 +1432,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     },
     [sendRoomSync, persistSync]
   );
-
-  const handlePlaylistModeChange = useCallback(() => {
-    const modes = ["sequential", "loop-playlist", "once"] as const;
-    const idx = modes.indexOf(playlistModeRef.current);
-    const next = modes[(idx + 1) % modes.length];
-    playlistModeRef.current = next;
-    setPlaylistMode(next);
-  }, []);
 
   const playPlaylistTrack = useCallback(
     (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
@@ -1470,13 +1478,23 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       setExpandedPlaylistId(playlist.id);
       playPlaylistTrack(playlist, firstTrack, 0);
     },
-    [playPlaylistTrack]
+    [playPlaylistTrack, setExpandedPlaylistId, setSelectedPlaylistId]
   );
 
   const playNextPlaylistTrack = useCallback(
     (latestRoom: RoomDetails) => {
+      // No active playlist — start the first available one
       if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) {
-        return false;
+        const firstPlaylist = latestRoom.playlists[0];
+        if (!firstPlaylist?.tracks.length) return false;
+        const firstTrack = firstPlaylist.tracks[0];
+        const advanceKey = `start:${firstPlaylist.id}:${firstTrack.videoId}:${latestRoom.revision}`;
+        if (autoAdvanceRef.current === advanceKey) return true;
+        autoAdvanceRef.current = advanceKey;
+        setSelectedPlaylistId(firstPlaylist.id);
+        setExpandedPlaylistId(firstPlaylist.id);
+        playPlaylistTrack(firstPlaylist, firstTrack, 0);
+        return true;
       }
 
       const playlistIndex = latestRoom.playlists.findIndex((item) => item.id === latestRoom.activePlaylistId);
@@ -1522,12 +1540,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
       return false;
     },
-    [playPlaylistTrack]
+    [playPlaylistTrack, setExpandedPlaylistId, setSelectedPlaylistId]
   );
 
   const playPrevPlaylistTrack = useCallback(
     (latestRoom: RoomDetails) => {
-      if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) return;
+      if (!latestRoom.activePlaylistId || latestRoom.activeTrackIndex === null) {
+        const firstPlaylist = latestRoom.playlists[0];
+        if (!firstPlaylist?.tracks.length) return;
+        playPlaylistTrack(firstPlaylist, firstPlaylist.tracks[0], 0);
+        return;
+      }
       const playlistIndex = latestRoom.playlists.findIndex((item) => item.id === latestRoom.activePlaylistId);
       const playlist = latestRoom.playlists[playlistIndex];
       if (!playlist) return;
@@ -1548,18 +1571,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
       }
     },
-    [playPlaylistTrack]
+    [playPlaylistTrack, setExpandedPlaylistId, setSelectedPlaylistId]
   );
 
   const handlePlayerStateChange = useCallback(
     (event: YouTubePlayerEvent) => {
       const playerState = window.YT?.PlayerState;
+      const prevYTState = lastYTStateRef.current;
+      lastYTStateRef.current = event.data;
 
       // Detect autoplay block even inside the suppress window:
       // PAUSED immediately after our own playVideo() call = browser rejected it.
       if (suppressPlayerEventsRef.current) {
         if (event.data === playerState?.PLAYING) {
-          // Our playVideo() succeeded â€” clear the pending flag so a later PAUSED
+          // Our playVideo() succeeded — clear the pending flag so a later PAUSED
           // event isn't misread as an autoplay block.
           pendingPlayRef.current = false;
         } else if (event.data === playerState?.PAUSED && pendingPlayRef.current) {
@@ -1579,6 +1604,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         if (pendingPlayRef.current) {
           pendingPlayRef.current = false;
           setAutoplayBlocked(true);
+        } else if (prevYTState === 3 /* BUFFERING */) {
+          // YouTube fires PAUSED after BUFFERING when rebuffering after a seek — this is
+          // not a user-initiated pause. The player will self-resume to PLAYING momentarily.
+          // Ignore this event to prevent spurious pause broadcasts to all clients.
         } else {
           seekSuppressUntilRef.current = Date.now() + 3000;
           roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
@@ -1591,7 +1620,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (event.data === playerState?.PLAYING) {
         pendingPlayRef.current = false;
         setAutoplayBlocked(false);
-        // Re-read roomRef â€” PAUSED may have just updated it (YouTube native seek)
+        // Re-read roomRef â€" PAUSED may have just updated it (YouTube native seek)
         const currentRoom = roomRef.current;
         if (!currentRoom.isPlaying) {
           seekSuppressUntilRef.current = Date.now() + 3000;
@@ -1690,8 +1719,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     return () => {
       source.close();
     };
-    // viewer?.email is stable for the session; adding it would reconnect SSE needlessly
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, acceptRoom, mergeTemporaryItems]);
 
   useEffect(() => {
@@ -1781,7 +1808,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (playerRef.current && room.youtubeVideoId) {
       applyRoomToPlayer(roomRef.current);
     }
-    // Only sync the player when playback-relevant fields change â€” not on every room update
+    // Only sync the player when playback-relevant fields change â€" not on every room update
     // (e.g. name, theme, background changes should never re-invoke the YouTube API).
   }, [applyRoomToPlayer, room.youtubeVideoId, room.isPlaying, room.positionSeconds, room.volume]);
 
@@ -1859,7 +1886,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     };
   }, [handleSeek, handleSetPlaying, room.activePlaylistId, room.activeTrackIndex, room.isPlaying, room.name, room.playlists, room.youtubeHistory, room.youtubeVideoId, viewer?.name]);
 
-  // Keep the lock-screen seek bar in sync â€” runs on every time tick, separate from handler setup
+  // Keep the lock-screen seek bar in sync â€" runs on every time tick, separate from handler setup
   useEffect(() => {
     if (!("mediaSession" in navigator) || !("setPositionState" in navigator.mediaSession)) return;
     if (playerDuration <= 0) return;
@@ -1870,7 +1897,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         position: Math.min(playerCurrentTime, playerDuration),
       });
     } catch {
-      // Live streams return Infinity duration â€” setPositionState throws, ignore it
+      // Live streams return Infinity duration â€" setPositionState throws, ignore it
     }
   }, [playerCurrentTime, playerDuration, room.isPlaying]);
 
@@ -2233,7 +2260,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       sendRoomSync("chat-reaction", { messageId, emoji, remove, authorName, authorEmail });
     }
 
-    // Background DB persist â€” overwrites optimistic state with authoritative data on success
+    // Background DB persist â€" overwrites optimistic state with authoritative data on success
     if (isMediaItem) {
       fetch(`/api/rooms/${encodeURIComponent(roomId)}/temporary`, {
         method: "PATCH",
@@ -2500,7 +2527,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     broadcastEmojiParty(emoji);
   }
 
-  function commitVolume(_nextVolume = localVolume) {
+  function commitVolume() {
     // Volume is local-only; not synced to the room.
   }
 

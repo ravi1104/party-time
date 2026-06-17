@@ -12,6 +12,7 @@ interface MusicPlayerCardProps {
   playlistName?: string;
   canControl: boolean;
   hasMedia: boolean;
+  hasPlaylists: boolean;
   canLoadAndPlay: boolean;
   theme: MovieRoomTheme;
   cardClassName?: string;
@@ -49,20 +50,16 @@ const VinylSVG = () => (
 export function MusicPlayerCard({
   isPlaying,
   trackTitle,
-  playlistName,
-  canControl,
   hasMedia,
+  hasPlaylists,
   canLoadAndPlay,
   theme,
   cardClassName,
   iconButtonClass: iconBtnCls,
-  currentTime,
-  duration,
   onPlayPause,
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
-  onSeekTo,
   onForceSync,
 }: MusicPlayerCardProps) {
   const [isNightLight, setIsNightLight] = useLocalStorage("party-time:night-light", false);
@@ -104,7 +101,6 @@ export function MusicPlayerCard({
   };
 
   const displayTitle = hasMedia ? trackTitle : canLoadAndPlay ? "Click play to load & play" : "No track loaded";
-  const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
   const accent = getSwatchColor(theme.swatch);
 
   const fallback = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/8 bg-white/4 text-white/50 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
@@ -139,7 +135,7 @@ export function MusicPlayerCard({
               type="button"
               className={ctrlBtn}
               onClick={onSkipPrev}
-              disabled={!canControl || !hasMedia}
+              disabled={!hasMedia && !hasPlaylists}
               title="Previous track"
             >
               <SkipBack size={16} />
@@ -176,7 +172,7 @@ export function MusicPlayerCard({
               type="button"
               className={ctrlBtn}
               onClick={onSkipNext}
-              disabled={!canControl || !hasMedia}
+              disabled={!hasMedia && !hasPlaylists}
               title="Next track"
             >
               <SkipForward size={16} />

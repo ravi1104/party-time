@@ -6,7 +6,7 @@ import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Plus, Save, Settings, SlidersHorizontal, Upload, X } from "lucide-react";
+import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Save, Settings, SlidersHorizontal, Upload, X } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import brandLogo from "@/app/brand.png";
@@ -307,7 +307,7 @@ function RoomSettingsForm({
         {uploadError && <p className="text-[10px] text-red-400">{uploadError}</p>}
         <p className={cn("text-[10px]", theme.textMuted)}>Presets</p>
         <div className="grid grid-cols-3 gap-1.5">
-          {PRESET_BACKGROUNDS.map(({ src, label }) => (
+          {PRESET_BACKGROUNDS.map(({ src }) => (
             <BgThumb
               key={src}
               url={src}
