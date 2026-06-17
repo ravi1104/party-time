@@ -672,7 +672,7 @@ export function ChatPanel({
             </div>
           ) : (
             <button
-              className={cn("mx-auto flex min-h-8 items-center justify-center gap-2 rounded-md border px-3 text-xs font-bold transition", theme.softButton)}
+              className="mx-auto flex min-h-8 items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/4 px-3 text-xs font-bold text-white/60 transition hover:bg-white/10 hover:text-white"
               type="button"
               onClick={onLoadOlderMessages}
             >

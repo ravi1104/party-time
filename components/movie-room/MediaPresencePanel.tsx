@@ -232,7 +232,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
       <div className="flex shrink-0 items-center gap-1">
         <button
           ref={mediaButtonRef}
-          className={cn("relative inline-flex h-8 w-8 items-center justify-center rounded-xl transition active:scale-95", theme.softButton)}
+          className="relative inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/8 bg-white/4 text-white/50 transition hover:bg-white/10 hover:text-white active:scale-95"
           type="button"
           onClick={() => { if (open) { setOpen(false); } else { openModal(); } }}
           title="Call settings"
@@ -410,7 +410,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                 {/* 2×2 media toggles */}
                 <div className="grid grid-cols-4 gap-1">
                   <button
-                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.micEnabled ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-50" : theme.softButton)}
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.micEnabled ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-50" : "border-white/8 bg-white/4 text-white/50 hover:bg-white/10 hover:text-white")}
                     type="button"
                     onClick={voice.toggleMic}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -419,7 +419,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                     {voice.micEnabled ? <Mic size={14} /> : <MicOff size={14} />}
                   </button>
                   <button
-                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.cameraEnabled ? "border-sky-300/40 bg-sky-400/20 text-sky-50" : theme.softButton)}
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.cameraEnabled ? "border-sky-300/40 bg-sky-400/20 text-sky-50" : "border-white/8 bg-white/4 text-white/50 hover:bg-white/10 hover:text-white")}
                     type="button"
                     onClick={voice.toggleCamera}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -428,7 +428,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                     {voice.cameraEnabled ? <Camera size={14} /> : <CameraOff size={14} />}
                   </button>
                   <button
-                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", voice.screenEnabled ? "border-violet-300/40 bg-violet-400/20 text-violet-50" : theme.softButton)}
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", voice.screenEnabled ? "border-violet-300/40 bg-violet-400/20 text-violet-50" : "border-white/8 bg-white/4 text-white/50 hover:bg-white/10 hover:text-white")}
                     type="button"
                     onClick={voice.toggleScreen}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -438,7 +438,7 @@ export function MediaPresencePanel({ users, currentUserId, theme, voice, localVo
                     <MonitorUp size={14} />
                   </button>
                   <button
-                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.speakerMuted ? "border-red-300/40 bg-red-400/20 text-red-50" : theme.softButton)}
+                    className={cn("inline-flex h-7 w-full items-center justify-center rounded-md border transition active:scale-95", voice.speakerMuted ? "border-red-300/40 bg-red-400/20 text-red-50" : "border-white/8 bg-white/4 text-white/50 hover:bg-white/10 hover:text-white")}
                     type="button"
                     onClick={() => voice.setSpeakerMuted(!voice.speakerMuted)}
                     onPointerDown={(e) => e.stopPropagation()}

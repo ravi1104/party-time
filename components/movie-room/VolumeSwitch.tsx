@@ -34,7 +34,7 @@ export default function VolumeSwitch({ currentVolume, onVolumeChange }: VolumeSw
       <button
         type="button"
         onClick={handleClick}
-        className="relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[rgb(39,39,39)] shadow-md transition-all duration-300 hover:bg-[rgb(61,61,61)] active:scale-75"
+        className="relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/8 bg-white/4 text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
         title={isMuted ? "Unmute" : "Mute"}
       >
         {/* Speaker Icon */}

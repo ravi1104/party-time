@@ -107,10 +107,7 @@ export function MusicPlayerCard({
   const displaySub = hasMedia ? (playlistName ?? "Now playing") : canLoadAndPlay ? "YouTube link detected" : "Add a link above";
   const accent = getSwatchColor(theme.swatch);
 
-  const fallback = cn(
-    "inline-flex h-10 w-10 min-h-0 shrink-0 items-center justify-center rounded-md border p-0 transition-all duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50",
-    theme.softButton
-  );
+  const fallback = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/8 bg-white/4 text-white/50 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
   const ctrlBtn = iconBtnCls ?? fallback;
 
   return (
