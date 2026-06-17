@@ -2,6 +2,7 @@ const { createServer } = require("http");
 const { parse } = require("url");
 const next = require("next");
 const { Server } = require("socket.io");
+const compression = require("compression");
 
 const dev = process.env.NODE_ENV !== "production";
 const port = parseInt(process.env.PORT ?? "3000", 10);
@@ -87,11 +88,13 @@ function getRoom(roomId) {
   return gameRooms.get(roomId);
 }
 
+const compress = compression();
+
 app.prepare().then(() => {
-  const httpServer = createServer(async (req, res) => {
+  const httpServer = createServer((req, res) => {
     if (req.url?.startsWith("/socket.io")) return;
     const parsedUrl = parse(req.url, true);
-    await handle(req, res, parsedUrl);
+    compress(req, res, () => { handle(req, res, parsedUrl).catch(console.error); });
   });
 
   const io = new Server(httpServer, {

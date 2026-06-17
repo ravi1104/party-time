@@ -9,8 +9,15 @@ const nextConfig = {
   typedRoutes: true,
   outputFileTracingRoot: __dirname,
   experimental: {
-    // Tree-shake icon libraries so only used icons ship to the client
-    optimizePackageImports: ["lucide-react"],
+    optimizePackageImports: ["lucide-react", "emoji-picker-react", "@giphy/js-fetch-api"],
+  },
+  async headers() {
+    return [
+      {
+        source: "/bg/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
   },
 };
 

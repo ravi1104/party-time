@@ -15,6 +15,7 @@
     "@lottiefiles/dotlottie-react": "^0.19.4",
     "@tailwindcss/postcss": "^4.3.0",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.1",
     "emoji-picker-react": "^4.19.1",
     "firebase-admin": "^12.7.0",
     "lucide-react": "^1.7.0",

@@ -656,14 +656,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.softButton
   );
 
-  const visibleMessages = [...chatMessages, ...pendingChatMessages, ...localNotices]
-    .filter((m) => {
-      if (!hiddenNoticesBefore) return true;
-      const isNotice = m.authorName === "Room" && m.authorEmail === null;
-      return !(isNotice && m.createdAt <= hiddenNoticesBefore);
-    })
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const mediaMessages = room.temporaryItems.filter((item): item is Extract<RoomTemporaryItem, { kind: "media" }> => item.kind === "media");
+  const visibleMessages = useMemo(
+    () =>
+      [...chatMessages, ...pendingChatMessages, ...localNotices]
+        .filter((m) => {
+          if (!hiddenNoticesBefore) return true;
+          const isNotice = m.authorName === "Room" && m.authorEmail === null;
+          return !(isNotice && m.createdAt <= hiddenNoticesBefore);
+        })
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [chatMessages, pendingChatMessages, localNotices, hiddenNoticesBefore]
+  );
+  const mediaMessages = useMemo(
+    () => room.temporaryItems.filter((item): item is Extract<RoomTemporaryItem, { kind: "media" }> => item.kind === "media"),
+    [room.temporaryItems]
+  );
   const selectedPlaylist = useMemo(
     () => room.playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? room.playlists[0] ?? null,
     [room.playlists, selectedPlaylistId]
@@ -2596,18 +2603,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   return (
     <main
       data-room-theme={room.theme}
-      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6", (resolvedBgUrl ?? room.activeBackgroundUrl) ? "text-white" : theme.page)}
+      className={cn("relative min-h-screen px-2 py-1.5 sm:px-4 sm:py-2 lg:h-screen lg:overflow-clip lg:px-6 text-white")}
       style={(() => {
         const s: Record<string, string> = {
           "--wave-color": accentColor,
           "--custom-btn": room.customColor ?? "#f9a8d4",
-          background: "transparent",
         };
-        if (resolvedBgUrl) {
-          s.backgroundImage = `url("${resolvedBgUrl.replaceAll('"', '%22')}")`;
+        if (resolvedBgUrl ?? room.activeBackgroundUrl) {
+          const bgSrc = resolvedBgUrl ?? room.activeBackgroundUrl!;
+          s.backgroundImage = `url("${bgSrc.replaceAll('"', '%22')}")`;
           s.backgroundSize = "cover";
           s.backgroundPosition = "center";
-          delete s.background;
         } else if (room.theme === "custom" && room.customThemeColor) {
           const tc = room.customThemeColor;
           if (tc.startsWith("linear-gradient") || tc.startsWith("radial-gradient")) {
@@ -2616,12 +2622,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             const hex6 = tc.slice(0, 7);
             s.background = `linear-gradient(135deg, color-mix(in srgb, ${hex6} 35%, #020617) 0%, color-mix(in srgb, ${hex6} 15%, #0f172a) 50%, color-mix(in srgb, ${hex6} 25%, #020617) 100%)`;
           }
+        } else {
+          s.backgroundImage = `url("/bg/bg.jpg")`;
+          s.backgroundSize = "cover";
+          s.backgroundPosition = "center";
         }
         return s as React.CSSProperties;
       })()}
     >
       <div className="pointer-events-none absolute inset-0 z-0 bg-black/40" />
-      {!room.activeBackgroundUrl && (
+      {!room.activeBackgroundUrl && room.theme !== "custom" && (
         <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
           <div className="room-orb-a absolute" />
           <div className="room-orb-b absolute" />
