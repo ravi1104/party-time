@@ -648,10 +648,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     theme.input,
     theme.focus
   );
-  // â"€â"€ Button-size preference (persisted per device) â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-  const [buttonSize, setButtonSize] = useState<"sm" | "md" | "lg">(() => {
-    try { return (localStorage.getItem("party-time:btn-size") as "sm" | "md" | "lg") ?? "md"; } catch { return "md"; }
-  });
+  // Button-size preference — start with "md" to match SSR, hydrate from localStorage after mount
+  const [buttonSize, setButtonSize] = useState<"sm" | "md" | "lg">("md");
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("party-time:btn-size") as "sm" | "md" | "lg" | null;
+      if (stored === "sm" || stored === "lg") setButtonSize(stored);
+    } catch {}
+  }, []);
   const handleButtonSizeChange = (s: "sm" | "md" | "lg") => {
     setButtonSize(s);
     try { localStorage.setItem("party-time:btn-size", s); } catch {}
