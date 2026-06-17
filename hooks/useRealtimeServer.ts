@@ -30,6 +30,7 @@ interface Options {
 
 const PING_INTERVAL = 15_000;
 const MAX_RECONNECT_DELAY = 30_000;
+const INITIAL_RECONNECT_DELAY = 500;
 
 export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal }: Options) {
   const [onlineUsers, setOnlineUsers] = useState<RealtimeUser[]>([]);
@@ -40,7 +41,7 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
   const connectRef = useRef<() => void>(() => {});
   const pingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reconnectDelay = useRef(2000);
+  const reconnectDelay = useRef(INITIAL_RECONNECT_DELAY);
   const mountedRef = useRef(true);
   const optionsRef = useRef({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal });
   useLayoutEffect(() => {
@@ -68,7 +69,7 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
 
       ws.onopen = () => {
         if (!mountedRef.current) { ws.close(); return; }
-        reconnectDelay.current = 2000; // reset backoff on success
+        reconnectDelay.current = INITIAL_RECONNECT_DELAY; // reset backoff on success
         setConnected(true);
 
         ws.send(JSON.stringify({ type: "join", roomId: rid, userId: uid, name: n, email: e, avatarUrl: a }));

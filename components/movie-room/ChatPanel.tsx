@@ -236,12 +236,6 @@ export function ChatPanel({
     }
   }, [pendingCursor]);
 
-  useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   function selectEmojiSuggestion(emoji: string) {
     const cursor = chatInputRef.current?.selectionStart ?? chatInput.length;
@@ -360,7 +354,7 @@ export function ChatPanel({
     const top = spaceBelow >= 100 ? rect.bottom + 6 : rect.top - 6;
     // Anchor to message left, clamped so it doesn't start off-screen
     const left = Math.max(4, Math.min(rect.left, window.innerWidth - 180));
-    setReactionMenuPos({ top: top + window.scrollY, left: left + window.scrollX });
+    setReactionMenuPos({ top, left });
     menuOpenedAtRef.current = performance.now();
     setActiveReactionMessageId(messageId);
   }
@@ -1088,44 +1082,46 @@ export function ChatPanel({
             }
           }}
         >
-          {/* Three action buttons — individual transparent icon buttons */}
-          <button
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
-            title="More emojis"
-            type="button"
-            onClick={() => {
-              if (!emojiOpen && bottomBarRef.current) {
-                const r = bottomBarRef.current.getBoundingClientRect();
-                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-              }
-              onEmojiOpenChange(!emojiOpen);
-            }}
-          >
-            <Plus size={18} />
-          </button>
-          <button
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
-            title="Attach media"
-            type="button"
-            onClick={() => mediaInputRef.current?.click()}
-          >
-            <Paperclip size={18} />
-          </button>
-          <button
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
-            title="Pick a GIF"
-            type="button"
-            onClick={() => {
-              if (!gifOpen && bottomBarRef.current) {
-                const r = bottomBarRef.current.getBoundingClientRect();
-                setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
-              }
-              setGifOpen((open) => !open);
-              onEmojiOpenChange(false);
-            }}
-          >
-            <ImagePlus size={18} />
-          </button>
+          {/* Three action buttons — grouped tight */}
+          <div className="flex shrink-0 gap-0.5">
+            <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+              title="More emojis"
+              type="button"
+              onClick={() => {
+                if (!emojiOpen && bottomBarRef.current) {
+                  const r = bottomBarRef.current.getBoundingClientRect();
+                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+                }
+                onEmojiOpenChange(!emojiOpen);
+              }}
+            >
+              <Plus size={17} />
+            </button>
+            <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+              title="Attach media"
+              type="button"
+              onClick={() => mediaInputRef.current?.click()}
+            >
+              <Paperclip size={17} />
+            </button>
+            <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+              title="Pick a GIF"
+              type="button"
+              onClick={() => {
+                if (!gifOpen && bottomBarRef.current) {
+                  const r = bottomBarRef.current.getBoundingClientRect();
+                  setPickerPos({ top: r.top - 332, left: Math.min(r.left, window.innerWidth - 328) });
+                }
+                setGifOpen((open) => !open);
+                onEmojiOpenChange(false);
+              }}
+            >
+              <ImagePlus size={17} />
+            </button>
+          </div>
 
           <input
             ref={mediaInputRef}
@@ -1189,11 +1185,11 @@ export function ChatPanel({
             />
           </div>
           <button
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 active:scale-90"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 active:scale-90"
             title="Send message"
             type="submit"
           >
-            <Send size={15} />
+            <Send size={13} />
           </button>
         </form>
         <p className="mt-1.5 text-center text-[10px] font-semibold text-amber-400/80 leading-snug">

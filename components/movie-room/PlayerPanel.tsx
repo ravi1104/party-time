@@ -212,7 +212,7 @@ export function PlayerPanel({
             autoComplete="off"
           />
           <button
-            className={cn("absolute right-1.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", theme.button)}
+            className="absolute right-1.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 text-xs font-black text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             type="submit"
             disabled={saving || !linkInput.trim()}
           >

@@ -17,12 +17,15 @@ const bodyFont = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "party-time",
+  title: {
+    default: "Party Time — Watch, Listen & Play Together",
+    template: "%s | Party Time",
+  },
   description:
-    "A minimal private movie room for two with secure login and synchronized room state.",
+    "Private entertainment rooms for synchronized movies, music, games, and live chat. Perfect for families, friends, and couples of all ages.",
   appleWebApp: {
     capable: true,
-    title: "party-time",
+    title: "Party Time",
     statusBarStyle: "black-translucent",
   },
   icons: {
@@ -44,7 +47,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body suppressHydrationWarning className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen text-white`} style={{ backgroundImage: "url('/bg.jpg')", backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" }}>
+      <body suppressHydrationWarning className={`${headingFont.variable} ${bodyFont.variable} relative min-h-screen text-white bg-slate-950`}>
         <NavigationProgress />
         <SWRegister />
         {children}

@@ -99,7 +99,12 @@ app.prepare().then(() => {
 
   const io = new Server(httpServer, {
     cors: { origin: "*" },
-    pingTimeout: 60000,
+    pingTimeout: 20000,
+    pingInterval: 10000,
+    transports: ["websocket", "polling"],
+    upgradeTimeout: 10000,
+    maxHttpBufferSize: 2e6,
+    perMessageDeflate: { threshold: 1024 },
   });
 
   const gameNsp = io.of("/game");

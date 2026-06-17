@@ -48,8 +48,18 @@ export default async function RoomPage({ params }: RoomPageProps) {
     redirect(`/room/${roomId}/join?status=pending`);
   }
 
+  const bgUrl = room!.activeBackgroundUrl;
+
   return (
-    <div data-room-id={roomId}>
+    <div
+      data-room-id={roomId}
+      style={bgUrl ? {
+        backgroundImage: `url("${bgUrl.replaceAll('"', '%22')}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
+      } : undefined}
+    >
       <MovieRoom viewer={session.user} roomId={roomId} initialRoom={room!} />
     </div>
   );

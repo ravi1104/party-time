@@ -104,6 +104,7 @@ export type ButtonColorOption = {
   id: NonNullable<RoomButtonColor>;
   label: string;
   button: string;
+  softButton: string;
   swatch: string;
   focus: string;
 };
@@ -113,6 +114,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "cyan",
     label: "Cyan",
     button: "bg-gradient-to-r from-cyan-300 via-sky-300 to-cyan-200 text-slate-950 shadow-lg shadow-cyan-300/20 hover:from-cyan-200 hover:via-sky-200 hover:to-cyan-100",
+    softButton: "border-cyan-300/25 bg-cyan-300/10 text-white hover:bg-cyan-300/20",
     swatch: "bg-cyan-300",
     focus: "focus:ring-cyan-300/45",
   },
@@ -120,6 +122,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "amber",
     label: "Amber",
     button: "bg-gradient-to-r from-amber-300 via-orange-300 to-amber-200 text-slate-950 shadow-lg shadow-amber-300/20 hover:from-amber-200 hover:via-orange-200 hover:to-amber-100",
+    softButton: "border-amber-300/25 bg-amber-300/10 text-white hover:bg-amber-300/20",
     swatch: "bg-amber-300",
     focus: "focus:ring-amber-300/45",
   },
@@ -127,6 +130,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "lime",
     label: "Lime",
     button: "bg-gradient-to-r from-lime-300 via-emerald-300 to-lime-200 text-slate-950 shadow-lg shadow-lime-300/20 hover:from-lime-200 hover:via-emerald-200 hover:to-lime-100",
+    softButton: "border-lime-300/25 bg-lime-300/10 text-white hover:bg-lime-300/20",
     swatch: "bg-lime-300",
     focus: "focus:ring-lime-300/45",
   },
@@ -134,6 +138,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "pink",
     label: "Pink",
     button: "bg-gradient-to-r from-pink-300 via-rose-300 to-fuchsia-300 text-slate-950 shadow-lg shadow-pink-300/20 hover:from-pink-200 hover:via-rose-200 hover:to-fuchsia-200",
+    softButton: "border-pink-300/25 bg-pink-300/10 text-white hover:bg-pink-300/20",
     swatch: "bg-pink-300",
     focus: "focus:ring-pink-300/45",
   },
@@ -141,6 +146,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "emerald",
     label: "Emerald",
     button: "bg-gradient-to-r from-emerald-300 via-lime-300 to-emerald-200 text-slate-950 shadow-lg shadow-emerald-300/20 hover:from-emerald-200 hover:via-lime-200 hover:to-emerald-100",
+    softButton: "border-emerald-300/25 bg-emerald-300/10 text-white hover:bg-emerald-300/20",
     swatch: "bg-emerald-300",
     focus: "focus:ring-emerald-300/45",
   },
@@ -148,6 +154,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "sky",
     label: "Sky",
     button: "bg-gradient-to-r from-sky-300 via-cyan-300 to-sky-200 text-slate-950 shadow-lg shadow-sky-300/20 hover:from-sky-200 hover:via-cyan-200 hover:to-sky-100",
+    softButton: "border-sky-300/25 bg-sky-300/10 text-white hover:bg-sky-300/20",
     swatch: "bg-sky-300",
     focus: "focus:ring-sky-300/45",
   },
@@ -155,6 +162,7 @@ export const buttonColors: ButtonColorOption[] = [
     id: "custom",
     label: "Custom",
     button: "[background:var(--custom-btn,#f9a8d4)] text-white shadow-lg shadow-black/20 hover:opacity-90 transition",
+    softButton: "border-[var(--custom-btn,#f9a8d4)]/25 bg-[var(--custom-btn,#f9a8d4)]/10 text-white hover:bg-[var(--custom-btn,#f9a8d4)]/20",
     swatch: "[background:var(--custom-btn,#f9a8d4)]",
     focus: "focus:ring-[var(--custom-btn,#f9a8d4)]/45",
   },
@@ -165,7 +173,7 @@ export function getTheme(themeId: RoomTheme, buttonColor: RoomButtonColor): Movi
   if (!buttonColor) return base;
   const color = buttonColors.find((c) => c.id === buttonColor);
   if (!color) return base;
-  return { ...base, button: color.button, swatch: color.swatch, focus: color.focus };
+  return { ...base, button: color.button, softButton: color.softButton, swatch: color.swatch, focus: color.focus };
 }
 
 export function resolveAccentColor(theme: MovieRoomTheme, buttonColor: RoomButtonColor, customColor: string | null | undefined): string {

@@ -2624,10 +2624,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             const hex6 = tc.slice(0, 7);
             s.background = `linear-gradient(135deg, color-mix(in srgb, ${hex6} 35%, #020617) 0%, color-mix(in srgb, ${hex6} 15%, #0f172a) 50%, color-mix(in srgb, ${hex6} 25%, #020617) 100%)`;
           }
-        } else {
-          s.backgroundImage = `url("/bg/bg.jpg")`;
-          s.backgroundSize = "cover";
-          s.backgroundPosition = "center";
         }
         return s as React.CSSProperties;
       })()}
@@ -2802,7 +2798,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             theme={theme}
             panelClass={panelClass}
             inputClass={inputClass}
-            saving={saving}
             newPlaylistName={newPlaylistName}
             expandedPlaylistId={expandedPlaylistId}
             playlistTrackInput={playlistTrackInput}

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -270,7 +270,7 @@ function RoomSettingsForm({
         </div>
       </div>
 
-      {/* ── Background ───────────────────────────────────────────────── */}
+      {/* Background */}
       <div className="grid gap-2 border-t border-white/10 pt-2.5">
         <div className="flex items-center justify-between">
           <p className={cn("text-[10px] font-bold uppercase tracking-wider", theme.textMuted)}>Background</p>
@@ -305,8 +305,6 @@ function RoomSettingsForm({
           />
         </div>
         {uploadError && <p className="text-[10px] text-red-400">{uploadError}</p>}
-
-        {/* Presets */}
         <p className={cn("text-[10px]", theme.textMuted)}>Presets</p>
         <div className="grid grid-cols-3 gap-1.5">
           {PRESET_BACKGROUNDS.map(({ src, label }) => (
@@ -318,8 +316,6 @@ function RoomSettingsForm({
             />
           ))}
         </div>
-
-        {/* Uploaded */}
         {room.backgroundImages.length > 0 && (
           <>
             <p className={cn("text-[10px]", theme.textMuted)}>Uploaded</p>
@@ -374,6 +370,10 @@ function RoomSettingsForm({
   );
 }
 
+/* Mobile dropdown item */
+const mobileItem =
+  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-white/70 transition hover:bg-white/8 hover:text-white disabled:opacity-50";
+
 export function RoomHeader({
   room,
   theme,
@@ -413,10 +413,11 @@ export function RoomHeader({
   const [eqPos, setEqPos] = useState({ top: 0, right: 0 });
   const eqButtonRef = useRef<HTMLButtonElement | null>(null);
   const accentColor = resolveAccentColor(theme, room.buttonColor, room.customColor);
+  const hasPendingRequests = isOwner && room.pendingRequests.length > 0;
 
   async function handleSignOut() {
     setSignOutPending(true);
-    await signOut({ callbackUrl: "/", redirect: false });
+    await signOut({ redirect: false });
     router.push("/");
   }
 
@@ -446,29 +447,42 @@ export function RoomHeader({
 
   return (
     <>
-      <header id="room-header" className={cn("relative z-50 mb-1 flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 sm:mb-1.5 sm:px-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center", strongPanelClass)}>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className={cn("loading-wave-sm", !room.isPlaying && "paused")}>
+      <header
+        id="room-header"
+        className={cn(
+          "relative z-50 mb-1 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:mb-1.5 sm:px-4 sm:py-2.5 lg:sticky lg:top-2 lg:z-50 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:rounded-2xl",
+          strongPanelClass
+        )}
+      >
+        {/* ── Left: brand + room name ── */}
+        <div className="flex min-w-0 items-center gap-3">
+          {/* Animated bars */}
+          <div className={cn("loading-wave-sm shrink-0", !room.isPlaying && "paused")}>
             <div className="loading-bar bar-1" style={{ backgroundColor: accentColor }} />
             <div className="loading-bar bar-2" style={{ backgroundColor: accentColor }} />
             <div className="loading-bar bar-3" style={{ backgroundColor: accentColor }} />
             <div className="loading-bar bar-4" style={{ backgroundColor: accentColor }} />
           </div>
+
           <div className="flex min-w-0 items-center gap-3">
             <Image
-              className="h-9 w-auto shrink-0 drop-shadow-[0_1px_5px_rgba(0,0,0,0.35)]"
+              className="h-9 w-auto shrink-0 drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)]"
               src={brandLogo}
               alt="party-time"
               priority
             />
             <div className="min-w-0">
-              <p className={cn("text-[9px] font-bold uppercase tracking-[0.2em]", theme.textMuted)}>Watch room</p>
-              <h1 className="truncate text-sm font-bold leading-tight sm:text-base">{room.name}</h1>
+              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-white/30">Watch room</p>
+              <h1 className="truncate text-sm font-black leading-tight text-white sm:text-base">{room.name}</h1>
             </div>
           </div>
+
         </div>
 
+        {/* ── Right: action buttons ── */}
         <div className="relative flex flex-wrap items-center gap-1.5 lg:justify-end">
+
+          {/* Mobile: single ⋯ button */}
           <button
             ref={mobileMenuButtonRef}
             className={cn(iconButtonClass, "sm:hidden")}
@@ -483,9 +497,10 @@ export function RoomHeader({
               setMobileMenuOpen((open) => !open);
             }}
           >
-            <MoreHorizontal size={16} />
+            <MoreHorizontal size={17} />
           </button>
 
+          {/* Desktop buttons */}
           <div className="hidden sm:flex flex-wrap items-center gap-1.5 lg:justify-end">
             <button
               className={iconButtonClass}
@@ -498,24 +513,17 @@ export function RoomHeader({
                 });
               }}
             >
-              {codeCopied ? <Check size={16} /> : <Copy size={16} />}
+              {codeCopied ? <Check size={17} /> : <Copy size={17} />}
             </button>
-            <button
-              className={iconButtonClass}
-              title="Drawing game"
-              type="button"
-              onClick={onGameClick}
-            >
+
+            <button className={iconButtonClass} title="Drawing game" type="button" onClick={onGameClick}>
               <Paintbrush size={16} />
             </button>
-            <button
-              className={iconButtonClass}
-              title="Snake & Ladder"
-              type="button"
-              onClick={onSnakeLadderClick}
-            >
+
+            <button className={iconButtonClass} title="Snake & Ladder" type="button" onClick={onSnakeLadderClick}>
               <Dices size={16} />
             </button>
+
             <button
               ref={eqButtonRef}
               className={cn(iconButtonClass, eqOpen && "ring-2 ring-current ring-offset-1 ring-offset-transparent")}
@@ -530,11 +538,13 @@ export function RoomHeader({
                 setEqOpen((o) => !o);
               }}
             >
-              <SlidersHorizontal size={16} />
+              <SlidersHorizontal size={17} />
             </button>
+
+            {/* Settings button — red dot when pending requests */}
             <button
               ref={settingsButtonRef}
-              className={iconButtonClass}
+              className={cn(iconButtonClass, "relative", settingsOpen && "ring-2 ring-current ring-offset-1 ring-offset-transparent")}
               title="Room settings"
               type="button"
               onClick={() => {
@@ -546,11 +556,16 @@ export function RoomHeader({
               }}
               aria-expanded={settingsOpen}
             >
-              <Settings size={16} />
+              <Settings size={17} />
+              {hasPendingRequests && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500 ring-1 ring-black/30" />
+              )}
             </button>
-            <Link className={iconButtonClass} href="/rooms" title="Rooms">
-              <ListMusic size={16} />
+
+            <Link className={iconButtonClass} href="/rooms" title="All rooms">
+              <ListMusic size={17} />
             </Link>
+
             <button
               className={iconButtonClass}
               title="Sign out"
@@ -558,22 +573,23 @@ export function RoomHeader({
               disabled={signOutPending}
               onClick={() => void handleSignOut()}
             >
-              {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={16} />}
+              {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={17} />}
             </button>
           </div>
 
+          {/* ── Mobile dropdown menu ── */}
           <DropdownMenu
             id="modal-mobile-menu"
             open={mobileMenuOpen}
             onClose={() => setMobileMenuOpen(false)}
             position={mobileMenuPos}
             panelClass={theme.modalTranslucent}
-            className="w-48 p-1 sm:hidden"
+            className="w-52 p-1.5 sm:hidden"
             label="Menu"
             labelClass={theme.textMuted}
           >
             <button
-              className={cn("flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50")}
+              className={mobileItem}
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
@@ -587,7 +603,7 @@ export function RoomHeader({
               <span className="truncate">Copy code</span>
             </button>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              className={mobileItem}
               type="button"
               onClick={() => { setMobileMenuOpen(false); onGameClick?.(); }}
             >
@@ -595,7 +611,7 @@ export function RoomHeader({
               <span className="truncate">Drawing game</span>
             </button>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              className={mobileItem}
               type="button"
               onClick={() => { setMobileMenuOpen(false); onSnakeLadderClick?.(); }}
             >
@@ -603,11 +619,10 @@ export function RoomHeader({
               <span className="truncate">Snake &amp; Ladder</span>
             </button>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              className={mobileItem}
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
-                // Center the panel horizontally on mobile
                 setEqPos({ top: 64, right: Math.max(8, (window.innerWidth - 300) / 2) });
                 setEqOpen(true);
               }}
@@ -616,7 +631,7 @@ export function RoomHeader({
               <span className="truncate">Equalizer</span>
             </button>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10"
+              className={mobileItem}
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
@@ -626,25 +641,28 @@ export function RoomHeader({
             >
               <Settings size={15} />
               <span className="truncate">Settings</span>
+              {hasPendingRequests && (
+                <span className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-black text-white">
+                  {room.pendingRequests.length}
+                </span>
+              )}
             </button>
-            <Link className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10" href="/rooms">
+            <Link className={mobileItem} href="/rooms">
               <ListMusic size={15} />
               <span className="truncate">Rooms</span>
             </Link>
             <button
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50"
+              className={mobileItem}
               type="button"
               disabled={signOutPending}
-              onClick={() => {
-                setMobileMenuOpen(false);
-                void handleSignOut();
-              }}
+              onClick={() => { setMobileMenuOpen(false); void handleSignOut(); }}
             >
               {signOutPending ? <RandomLoader size={15} label="Signing out" /> : <LogOut size={15} />}
               <span className="truncate">Sign out</span>
             </button>
           </DropdownMenu>
 
+          {/* ── Settings panel ── */}
           <DropdownMenu
             id="modal-room-settings"
             open={settingsOpen}
@@ -658,6 +676,7 @@ export function RoomHeader({
             {settingsForm}
           </DropdownMenu>
 
+          {/* ── Equalizer panel ── */}
           <DropdownMenu
             id="modal-equalizer"
             open={eqOpen}
@@ -669,13 +688,12 @@ export function RoomHeader({
             showCloseButton
           >
             <div style={{ width: "min(96vw, 300px)" }}>
-              <EqualizerPanel
-                accentColor={accentColor}
-              />
+              <EqualizerPanel accentColor={accentColor} />
             </div>
           </DropdownMenu>
         </div>
       </header>
+
       <style jsx>{`
         .loading-wave-sm {
           display: flex;
@@ -686,53 +704,28 @@ export function RoomHeader({
           min-width: 30px;
           gap: 2px;
         }
-
         .loading-wave-sm .loading-bar {
           width: 4px;
           border-radius: 9999px;
           animation: loading-wave-animation 1s ease-in-out infinite;
         }
-
-        /* default (paused) heights: long, small, more-long, small */
         .loading-wave-sm .bar-1 { height: 14px; }
         .loading-wave-sm .bar-2 { height: 7px; }
         .loading-wave-sm .bar-3 { height: 18px; }
         .loading-wave-sm .bar-4 { height: 7px; }
-
-        /* paused: freeze animation at default heights */
-        .loading-wave-sm.paused .loading-bar {
-          animation: none;
-        }
-
-        /* staggered delays */
+        .loading-wave-sm.paused .loading-bar { animation: none; }
         .loading-wave-sm .bar-2 { animation-delay: 0.15s; }
         .loading-wave-sm .bar-3 { animation-delay: 0.05s; }
         .loading-wave-sm .bar-4 { animation-delay: 0.25s; }
-
-        /* bar-specific keyframes to preserve the relative size pattern */
         .loading-wave-sm .bar-1 { animation-name: wave-bar-1; }
         .loading-wave-sm .bar-2 { animation-name: wave-bar-2; }
         .loading-wave-sm .bar-3 { animation-name: wave-bar-3; }
         .loading-wave-sm .bar-4 { animation-name: wave-bar-4; }
-
-        @keyframes wave-bar-1 {
-          0%, 100% { height: 14px; }
-          50%       { height: 18px; }
-        }
-        @keyframes wave-bar-2 {
-          0%, 100% { height: 7px; }
-          50%       { height: 13px; }
-        }
-        @keyframes wave-bar-3 {
-          0%, 100% { height: 18px; }
-          50%       { height: 10px; }
-        }
-        @keyframes wave-bar-4 {
-          0%, 100% { height: 7px; }
-          50%       { height: 14px; }
-        }
+        @keyframes wave-bar-1 { 0%, 100% { height: 14px; } 50% { height: 18px; } }
+        @keyframes wave-bar-2 { 0%, 100% { height: 7px; }  50% { height: 13px; } }
+        @keyframes wave-bar-3 { 0%, 100% { height: 18px; } 50% { height: 10px; } }
+        @keyframes wave-bar-4 { 0%, 100% { height: 7px; }  50% { height: 14px; } }
       `}</style>
-
     </>
   );
 }
