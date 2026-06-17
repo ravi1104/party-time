@@ -1248,7 +1248,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     try {
-      const startSeconds = Math.max(0, Math.floor(getLivePositionSeconds(nextRoom)));
+      const startSeconds = Math.max(0, Math.round(getLivePositionSeconds(nextRoom)));
 
       if (loadedVideoIdRef.current !== nextRoom.youtubeVideoId) {
         suppressPlayerEventsRef.current = true;
@@ -1270,17 +1270,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
         const drift = Math.abs(currentSeconds - startSeconds);
 
-        // Skip if already within 0.5s and play state is correct â€” avoids unnecessary
-        // re-seeks on natural position updates while still applying intentional seeks.
-        if (drift < 0.5 && !needsPlayStateChange) {
+        // Skip if already within 1.5s and play state is correct.
+        // 1.5s tolerance absorbs rounding error + network/clock jitter from non-playback
+        // Firestore writes (theme changes, etc.) so they don't trigger spurious backward seeks.
+        // Genuine seeks (e.g. jump to 200s) always exceed this and still sync correctly.
+        if (drift < 1.5 && !needsPlayStateChange) {
           return;
         }
 
         suppressPlayerEventsRef.current = true;
 
-        // Re-seek whenever drift exceeds 0.5s and the player isn't mid-buffer
+        // Re-seek when drift exceeds 1.5s and the player isn't mid-buffer
         // (re-seeking while buffering causes an infinite rebuffer loop)
-        if (currentState !== 3 && drift >= 0.5) {
+        if (currentState !== 3 && drift >= 1.5) {
           player.seekTo(startSeconds, true);
         }
 
@@ -1311,7 +1313,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     try {
       const startSeconds = Math.max(0, getLivePositionSeconds(nextRoom));
       const drift = Math.abs(video.currentTime - startSeconds);
-      if (drift >= 0.5) video.currentTime = startSeconds;
+      if (drift >= 1.5) video.currentTime = startSeconds;
       const isVideoPlaying = !video.paused && !video.ended;
       if (nextRoom.isPlaying && !isVideoPlaying) {
         void video.play().catch(() => setAutoplayBlocked(true));
