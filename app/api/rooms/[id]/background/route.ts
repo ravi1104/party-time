@@ -32,13 +32,14 @@ export async function POST(request: Request, context: BgRouteContext) {
     }
     if (file.size > MAX_SIZE) return NextResponse.json({ error: "Image must be under 10MB." }, { status: 400 });
 
+    const oldImages = current.backgroundImages ?? [];
     const imageUrl = await uploadToCloudinary(file, `party-time/rooms/${roomId}/backgrounds`);
 
-    const newImages = [...(current.backgroundImages ?? []), imageUrl];
-    const { room, removedImages } = await updateRoomBackgroundImages(roomId, newImages, imageUrl);
+    // Only keep the new image — replace any previous backgrounds
+    const { room } = await updateRoomBackgroundImages(roomId, [imageUrl], imageUrl);
 
-    // Delete removed images from Cloudinary (best-effort)
-    await Promise.all(removedImages.map((url) => deleteFromCloudinary(url)));
+    // Delete all previous background images from Cloudinary (best-effort)
+    await Promise.all(oldImages.map((url) => deleteFromCloudinary(url)));
 
     return NextResponse.json({ room });
   } catch (error) {

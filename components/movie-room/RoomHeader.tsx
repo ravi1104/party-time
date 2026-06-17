@@ -106,283 +106,239 @@ function RoomSettingsForm({
   const isLightTheme = theme.page.includes("text-slate-950");
   const textClass = isLightTheme ? "text-slate-950" : "text-white";
 
+  const PRESET_BACKGROUNDS = [
+    { src: "/bg/bg.jpg", label: "Motorbike" },
+    { src: "/bg/BMW.jpg", label: "BMW" },
+    { src: "/bg/flowers.jpg", label: "Flowers" },
+    { src: "/bg/morning.jpg", label: "Morning" },
+    { src: "/bg/road.jpg", label: "Road" },
+    { src: "/bg/spider.jpg", label: "Spider" },
+  ];
+
+  function BgThumb({ url, active, onSelect, onRemove }: { url: string; active: boolean; onSelect: () => void; onRemove?: () => void }) {
+    return (
+      <div
+        className={cn(
+          "group relative aspect-video cursor-pointer overflow-hidden rounded-md border-2 transition",
+          active ? "border-white shadow-md shadow-black/40" : "border-transparent hover:border-white/40"
+        )}
+        onClick={onSelect}
+        title={active ? "Click to clear" : "Set as background"}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="" className="h-full w-full object-cover" draggable={false} />
+        {active && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+            <Check size={13} className="text-white drop-shadow" />
+          </div>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            aria-label="Remove"
+            disabled={removingBg === url}
+            className="absolute right-0.5 top-0.5 hidden rounded bg-black/75 p-0.5 text-white transition hover:bg-red-600/90 group-hover:flex disabled:opacity-50"
+            onClick={(e) => { e.stopPropagation(); onRemove(); }}
+          >
+            {removingBg === url ? <Loader2 size={9} className="animate-spin" /> : <X size={9} />}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <form
       id="room-settings-panel"
-      className={cn(
-        "grid gap-3 p-3",
-        "w-[min(88vw,380px)]",
-        textClass
-      )}
+      className={cn("grid gap-2.5 p-3 w-[min(88vw,360px)]", textClass)}
       onSubmit={onRoomNameSubmit}
     >
-      
+      {/* Room name */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <input
-          className={cn(inputClass, "min-h-10 px-2.5 py-1.5 text-sm")}
+          className={cn(inputClass, "h-8 px-2.5 py-1 text-sm")}
           value={roomNameDraft}
           onChange={(event) => onRoomNameDraftChange(event.target.value)}
           maxLength={44}
           aria-label="Room name"
         />
         <button
-          className={cn("inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50", theme.button)}
+          className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-bold transition disabled:opacity-50", theme.button)}
           type="submit"
           disabled={saving}
         >
-          {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
+          {saving ? <Loader2 className="animate-spin" size={13} /> : <Save size={13} />}
           Save
         </button>
       </div>
-      <div className="grid gap-2 border-t border-white/10 pt-3">
-        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Theme</p>
-        <div className="grid grid-cols-3 gap-2">
-          {roomThemes.map((roomTheme) => {
-            const active = room.theme === roomTheme.id;
-            if (roomTheme.id === "custom") {
-              return (
-                <button
-                  key="custom"
-                  type="button"
-                  className={cn(
-                    "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                    active ? theme.button : theme.softButton
-                  )}
-                  aria-pressed={active}
-                  title="Custom theme"
-                  onClick={() => onThemeChange("custom")}
-                >
-                  <span
-                    className="h-4 w-4 shrink-0 rounded-full border border-white/30"
-                    style={{ background: buildGradient(customThemeColor1, customThemeColor2) }}
-                  />
-                  <span className="truncate">Custom</span>
-                </button>
-              );
-            }
+
+      {/* Theme */}
+      <div className="grid gap-1.5 border-t border-white/10 pt-2.5">
+        <p className={cn("text-[10px] font-bold uppercase tracking-wider", theme.textMuted)}>Theme</p>
+        <div className="flex flex-wrap gap-1.5">
+          {roomThemes.map((rt) => {
+            const active = room.theme === rt.id;
             return (
               <button
-                key={roomTheme.id}
-                className={cn(
-                  "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                  active ? theme.button : theme.softButton
-                )}
+                key={rt.id}
                 type="button"
-                onClick={() => onThemeChange(roomTheme.id)}
+                title={rt.label}
                 aria-pressed={active}
-                title={`Use ${roomTheme.label} theme`}
-              >
-                <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", roomTheme.swatch)} />
-                <span className="truncate">{roomTheme.label}</span>
-              </button>
+                onClick={() => onThemeChange(rt.id)}
+                className={cn(
+                  "h-6 w-6 rounded-full border-2 transition hover:scale-110",
+                  active ? "border-white scale-110 shadow-md" : "border-transparent hover:border-white/50",
+                  rt.id !== "custom" && rt.swatch
+                )}
+                style={rt.id === "custom" ? { background: buildGradient(customThemeColor1, customThemeColor2) } : undefined}
+              />
             );
           })}
+          {room.theme === "custom" && (
+            <div className="flex items-center gap-1.5 w-full mt-0.5">
+              <label className="relative cursor-pointer" title="Start">
+                <span className="block h-6 w-7 rounded border border-white/25" style={{ backgroundColor: customThemeColor1 }} />
+                <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" value={customThemeColor1}
+                  onChange={(e) => onCustomThemeColorChange(buildGradient(e.target.value, customThemeColor2))} />
+              </label>
+              <div className="h-6 flex-1 rounded border border-white/10" style={{ background: buildGradient(customThemeColor1, customThemeColor2) }} />
+              <label className="relative cursor-pointer" title="End">
+                <span className="block h-6 w-7 rounded border border-white/25" style={{ backgroundColor: customThemeColor2 }} />
+                <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" value={customThemeColor2}
+                  onChange={(e) => onCustomThemeColorChange(buildGradient(customThemeColor1, e.target.value))} />
+              </label>
+            </div>
+          )}
         </div>
-        {room.theme === "custom" && (
-          <div className="flex items-center gap-2">
-            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Colors</span>
-            <label className="relative cursor-pointer" title="Start color">
-              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customThemeColor1 }} />
-              <input
-                type="color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                value={customThemeColor1}
-                onChange={(e) => onCustomThemeColorChange(buildGradient(e.target.value, customThemeColor2))}
-              />
-            </label>
-            <span className={cn("text-[10px]", theme.textMuted)}>â†’</span>
-            <label className="relative cursor-pointer" title="End color">
-              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customThemeColor2 }} />
-              <input
-                type="color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                value={customThemeColor2}
-                onChange={(e) => onCustomThemeColorChange(buildGradient(customThemeColor1, e.target.value))}
-              />
-            </label>
-            <div
-              className="h-7 flex-1 rounded border border-white/10"
-              style={{ background: buildGradient(customThemeColor1, customThemeColor2) }}
-            />
-          </div>
-        )}
       </div>
 
-      <div className="grid gap-2 border-t border-white/10 pt-3">
-        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Button color</p>
-        <div className="grid grid-cols-3 gap-2">
-          {buttonColors.map((color) => {
-            const active = room.buttonColor === color.id;
-            if (color.id === "custom") {
-              return (
-                <button
-                  key="custom"
-                  type="button"
-                  className={cn(
-                    "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                    active ? theme.button : theme.softButton
-                  )}
-                  aria-pressed={active}
-                  title="Custom button color"
-                  onClick={() => onButtonColorChange("custom")}
-                >
-                  <span
-                    className="h-4 w-4 shrink-0 rounded-full border border-white/30"
-                    style={{ background: buildGradient(customColor1, customColor2) }}
-                  />
-                  <span className="truncate">Custom</span>
-                </button>
-              );
-            }
+      {/* Button color */}
+      <div className="grid gap-1.5 border-t border-white/10 pt-2.5">
+        <p className={cn("text-[10px] font-bold uppercase tracking-wider", theme.textMuted)}>Button color</p>
+        <div className="flex flex-wrap gap-1.5">
+          {buttonColors.map((c) => {
+            const active = room.buttonColor === c.id;
             return (
               <button
-                key={color.id}
-                className={cn(
-                  "flex min-h-10 items-center gap-2 rounded-md border px-2 text-left text-xs font-bold transition",
-                  active ? theme.button : theme.softButton
-                )}
+                key={c.id}
                 type="button"
-                onClick={() => onButtonColorChange(color.id)}
+                title={c.label}
                 aria-pressed={active}
-                title={color.label}
-              >
-                <span className={cn("h-4 w-4 shrink-0 rounded-full border border-white/30", color.swatch)} />
-                <span className="truncate">{color.label}</span>
-              </button>
+                onClick={() => onButtonColorChange(c.id)}
+                className={cn(
+                  "h-6 w-6 rounded-full border-2 transition hover:scale-110",
+                  active ? "border-white scale-110 shadow-md" : "border-transparent hover:border-white/50",
+                  c.id !== "custom" && c.swatch
+                )}
+                style={c.id === "custom" ? { background: buildGradient(customColor1, customColor2) } : undefined}
+              />
             );
           })}
+          {room.buttonColor === "custom" && (
+            <div className="flex items-center gap-1.5 w-full mt-0.5">
+              <label className="relative cursor-pointer" title="Start">
+                <span className="block h-6 w-7 rounded border border-white/25" style={{ backgroundColor: customColor1 }} />
+                <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" value={customColor1}
+                  onChange={(e) => onCustomColorChange(buildGradient(e.target.value, customColor2))} />
+              </label>
+              <div className="h-6 flex-1 rounded border border-white/10" style={{ background: buildGradient(customColor1, customColor2) }} />
+              <label className="relative cursor-pointer" title="End">
+                <span className="block h-6 w-7 rounded border border-white/25" style={{ backgroundColor: customColor2 }} />
+                <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" value={customColor2}
+                  onChange={(e) => onCustomColorChange(buildGradient(customColor1, e.target.value))} />
+              </label>
+            </div>
+          )}
         </div>
-        {room.buttonColor === "custom" && (
-          <div className="flex items-center gap-2">
-            <span className={cn("shrink-0 text-xs", theme.textMuted)}>Colors</span>
-            <label className="relative cursor-pointer" title="Start color">
-              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customColor1 }} />
-              <input
-                type="color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                value={customColor1}
-                onChange={(e) => onCustomColorChange(buildGradient(e.target.value, customColor2))}
-              />
-            </label>
-            <span className={cn("text-[10px]", theme.textMuted)}>â†’</span>
-            <label className="relative cursor-pointer" title="End color">
-              <span className="block h-7 w-8 rounded border border-white/30" style={{ backgroundColor: customColor2 }} />
-              <input
-                type="color"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                value={customColor2}
-                onChange={(e) => onCustomColorChange(buildGradient(customColor1, e.target.value))}
-              />
-            </label>
-            <div
-              className="h-7 flex-1 rounded border border-white/10"
-              style={{ background: buildGradient(customColor1, customColor2) }}
-            />
-          </div>
-        )}
       </div>
 
-      <div className="grid gap-2 border-t border-white/10 pt-3">
-        <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Button size</p>
-        <div className="grid grid-cols-3 gap-1.5">
+      {/* Button size */}
+      <div className="grid gap-1.5 border-t border-white/10 pt-2.5">
+        <p className={cn("text-[10px] font-bold uppercase tracking-wider", theme.textMuted)}>Button size</p>
+        <div className="flex gap-1.5">
           {(["sm", "md", "lg"] as const).map((s) => (
             <button
               key={s}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-bold transition",
-                buttonSize === s ? theme.button : theme.softButton
-              )}
               type="button"
-              onClick={() => onButtonSizeChange?.(s)}
               aria-pressed={buttonSize === s}
+              onClick={() => onButtonSizeChange?.(s)}
+              className={cn("flex-1 rounded-md border py-1 text-[11px] font-bold transition", buttonSize === s ? theme.button : theme.softButton)}
             >
-              <span className={cn("rounded border", buttonSize === s ? "border-current/30" : "border-current/20",
-                s === "sm" ? "h-3.5 w-3.5" : s === "md" ? "h-4 w-4" : "h-5 w-5"
-              )} />
-              {s === "sm" ? "Small" : s === "md" ? "Medium" : "Large"}
+              {s === "sm" ? "S" : s === "md" ? "M" : "L"}
             </button>
           ))}
         </div>
       </div>
 
       {/* ── Background ───────────────────────────────────────────────── */}
-      <div className="grid gap-2 border-t border-white/10 pt-3">
+      <div className="grid gap-2 border-t border-white/10 pt-2.5">
         <div className="flex items-center justify-between">
-          <p className={cn("text-xs font-semibold uppercase tracking-wide", theme.textMuted)}>Background</p>
-          <button
-            type="button"
-            className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-bold transition disabled:opacity-50", theme.softButton)}
-            disabled={uploading}
-            onClick={() => bgFileRef.current?.click()}
-          >
-            {uploading ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-            Upload
-          </button>
-          <input
-            ref={bgFileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
+          <p className={cn("text-[10px] font-bold uppercase tracking-wider", theme.textMuted)}>Background</p>
+          <div className="flex items-center gap-1.5">
+            {room.activeBackgroundUrl && (
+              <button type="button" onClick={() => onBackgroundSelect(null)}
+                className="text-[10px] text-red-400 hover:text-red-300 transition">
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold transition disabled:opacity-50", theme.softButton)}
+              disabled={uploading}
+              onClick={() => bgFileRef.current?.click()}
+            >
+              {uploading ? <Loader2 size={9} className="animate-spin" /> : <Upload size={9} />}
+              Upload
+            </button>
+          </div>
+          <input ref={bgFileRef} type="file" accept="image/*" className="hidden"
             onChange={async (e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
               if (!file) return;
               setUploadError("");
               setUploading(true);
-              try {
-                await onBackgroundUpload(file);
-              } catch (err) {
-                setUploadError(err instanceof Error ? err.message : "Upload failed.");
-              } finally {
-                setUploading(false);
-              }
+              try { await onBackgroundUpload(file); }
+              catch (err) { setUploadError(err instanceof Error ? err.message : "Upload failed."); }
+              finally { setUploading(false); }
             }}
           />
         </div>
-        {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+        {uploadError && <p className="text-[10px] text-red-400">{uploadError}</p>}
+
+        {/* Presets */}
+        <p className={cn("text-[10px]", theme.textMuted)}>Presets</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {PRESET_BACKGROUNDS.map(({ src, label }) => (
+            <BgThumb
+              key={src}
+              url={src}
+              active={room.activeBackgroundUrl === src}
+              onSelect={() => onBackgroundSelect(room.activeBackgroundUrl === src ? null : src)}
+            />
+          ))}
+        </div>
+
+        {/* Uploaded */}
         {room.backgroundImages.length > 0 && (
-          <div className="grid grid-cols-3 gap-1.5">
-            {room.backgroundImages.map((url) => {
-              const active = url === room.activeBackgroundUrl;
-              return (
-                <div
+          <>
+            <p className={cn("text-[10px]", theme.textMuted)}>Uploaded</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {room.backgroundImages.map((url) => (
+                <BgThumb
                   key={url}
-                  className={cn(
-                    "group relative aspect-video cursor-pointer overflow-hidden rounded-md border-2 transition",
-                    active ? "border-white shadow-lg shadow-black/30" : "border-transparent hover:border-white/40"
-                  )}
-                  onClick={() => onBackgroundSelect(active ? null : url)}
-                  title={active ? "Click to clear" : "Set as background"}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="" className="h-full w-full object-cover" draggable={false} />
-                  {active && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                      <Check size={14} className="text-white drop-shadow" />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    aria-label="Remove"
-                    disabled={removingBg === url}
-                    className="absolute right-0.5 top-0.5 hidden rounded bg-black/75 p-0.5 text-white transition hover:bg-red-600/90 group-hover:flex disabled:opacity-50"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRemovingBg(url);
-                      onBackgroundRemove(url);
-                      setRemovingBg(null);
-                    }}
-                  >
-                    {removingBg === url ? <Loader2 size={10} className="animate-spin" /> : <X size={10} />}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {room.backgroundImages.length === 0 && !uploading && (
-          <p className={cn("text-xs", theme.textMuted)}>No backgrounds yet — upload one above.</p>
+                  url={url}
+                  active={url === room.activeBackgroundUrl}
+                  onSelect={() => onBackgroundSelect(url === room.activeBackgroundUrl ? null : url)}
+                  onRemove={() => {
+                    setRemovingBg(url);
+                    onBackgroundRemove(url);
+                    setRemovingBg(null);
+                  }}
+                />
+              ))}
+            </div>
+          </>
         )}
       </div>
 
