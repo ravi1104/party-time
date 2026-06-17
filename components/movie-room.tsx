@@ -1167,20 +1167,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [roomId]
   );
 
-  // Silent background write â€" socket already handled state & broadcast; this only persists to Firebase.
-  const persistSync = useCallback((patch: RoomPatch, action = "update") => {
-    const t0 = performance.now();
-    void fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ patch, action }),
-    }).then(async (res) => {
-      const ms = Math.round(performance.now() - t0);
-      const data = await res.json().catch(() => ({})) as { room?: RoomDetails };
-      if (res.ok && data.room) setSyncLatency({ ms, action });
-    }).catch(() => { /* best-effort persistence */ });
-  }, [roomId]);
-
   // Auto-pause when everyone else leaves and the room empties to just the viewer
   useEffect(() => {
     if (prevOnlineCountRef.current === null) {
@@ -1190,12 +1176,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     const prev = prevOnlineCountRef.current;
     prevOnlineCountRef.current = onlineCount;
     if (prev >= 2 && onlineCount <= 1 && roomRef.current.isPlaying) {
-      void patchRoom(
-        { isPlaying: false, positionSeconds: safePlayerTime(playerRef.current, roomRef.current.positionSeconds) },
-        "pause"
-      );
+      const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
+      seekSuppressUntilRef.current = Date.now() + 3000;
+      roomRef.current = { ...roomRef.current, isPlaying: false, positionSeconds };
+      setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
+      suppressPlayerEventsRef.current = true;
+      try { playerRef.current?.pauseVideo(); } catch {}
+      window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
+      sendRoomSync("pause", { isPlaying: false, positionSeconds });
     }
-  }, [onlineCount, patchRoom]);
+  }, [onlineCount, sendRoomSync]);
 
   const loadOlderMessages = useCallback(async () => {
     const firstMessage = chatMessages[0];
@@ -1365,13 +1355,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       } catch { /* best-effort */ }
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
 
-      // 3. Broadcast to all other clients via socket â€" instant, no Firebase.
+      // 3. Broadcast to all other clients via socket — instant, no Firebase.
       sendRoomSync(nextIsPlaying ? "play" : "pause", { isPlaying: nextIsPlaying, positionSeconds });
-
-      // 4. Background Firebase persist only â€" no state update, no spinner.
-      persistSync({ isPlaying: nextIsPlaying, positionSeconds }, nextIsPlaying ? "play" : "pause");
     },
-    [sendRoomSync, persistSync]
+    [sendRoomSync]
   );
 
   // Poll playback position every second while playing so the progress bar stays current.
@@ -1406,9 +1393,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       setPlayerCurrentTime(positionSeconds);
       sendRoomSync("seek", { positionSeconds });
-      persistSync({ positionSeconds }, "seek");
     },
-    [sendRoomSync, persistSync]
+    [sendRoomSync]
   );
 
   const handleForceSync = useCallback(() => {
@@ -1428,9 +1414,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (video) video.currentTime = positionSeconds;
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       sendRoomSync("seek", { positionSeconds });
-      persistSync({ positionSeconds }, "seek");
     },
-    [sendRoomSync, persistSync]
+    [sendRoomSync]
   );
 
   const playPlaylistTrack = useCallback(
@@ -1613,21 +1598,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
           setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
           sendRoomSync("pause", { isPlaying: false, positionSeconds });
-          persistSync({ isPlaying: false, positionSeconds }, "pause");
         }
       }
 
       if (event.data === playerState?.PLAYING) {
         pendingPlayRef.current = false;
         setAutoplayBlocked(false);
-        // Re-read roomRef â€" PAUSED may have just updated it (YouTube native seek)
+        // Re-read roomRef — PAUSED may have just updated it (YouTube native seek)
         const currentRoom = roomRef.current;
         if (!currentRoom.isPlaying) {
           seekSuppressUntilRef.current = Date.now() + 3000;
           roomRef.current = { ...currentRoom, isPlaying: true, positionSeconds, updatedAt: now };
           setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds, updatedAt: now }));
           sendRoomSync("play", { isPlaying: true, positionSeconds });
-          persistSync({ isPlaying: true, positionSeconds }, "play");
         }
       }
 
@@ -1637,11 +1620,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomRef.current = { ...latestRoom, isPlaying: false, positionSeconds };
           setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds }));
           sendRoomSync("pause", { isPlaying: false, positionSeconds });
-          persistSync({ isPlaying: false, positionSeconds, activePlaylistId: null, activeTrackIndex: null }, "ended");
         }
       }
     },
-    [playNextPlaylistTrack, sendRoomSync, persistSync]
+    [playNextPlaylistTrack, sendRoomSync]
   );
 
   useEffect(() => {
