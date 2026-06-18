@@ -144,6 +144,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const currentUserIdRef = useRef(currentUserId ?? null);
   const publishedRef = useRef<PublishedState>({ mic: false, camera: false, screen: false });
   const callActiveRef = useRef(false);
+  const screenEnabledRef = useRef(false); // tracks screen share independently of call state
   const callingRef = useRef(false);
   const incomingCallRef = useRef<IncomingCall | null>(null);
   const joiningTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,6 +153,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   usersRef.current = users;
   currentUserIdRef.current = currentUserId ?? null;
   callActiveRef.current = callActive;
+  screenEnabledRef.current = screenEnabled;
   callingRef.current = calling;
   incomingCallRef.current = incomingCall;
 
@@ -354,7 +356,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
           clearTimeout(joiningTimeoutRef.current);
           joiningTimeoutRef.current = null;
         }
-        playCallConnectedTone();
+        // Only play call tone for actual voice/video calls — not screen-share-only connections
+        if (callActiveRef.current) playCallConnectedTone();
         setJoining(false);
         return;
       }
@@ -381,7 +384,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [refreshRemoteMedia, sendVoiceSignal, syncTracksToPeer]);
 
   const renegotiateAll = useCallback(() => {
-    if (!callActiveRef.current) return;
+    // Allow screen share to establish connections without an active voice call
+    if (!callActiveRef.current && !screenEnabledRef.current) return;
     for (const userId of remoteUserIds) {
       ensurePeer(userId);
       syncTracksToPeer(userId);
@@ -402,7 +406,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [closePeer, emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   useEffect(() => {
-    if (iceServerVersion === 0 || !callActive) return;
+    if (iceServerVersion === 0 || (!callActive && !screenEnabled)) return;
     for (const userId of remoteUserIds) {
       if (peersRef.current.has(userId)) closePeer(userId);
       ensurePeer(userId);
@@ -410,7 +414,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       if (hasAnyLocalMedia) void sendOffer(userId);
       emitStatus(userId);
     }
-  }, [callActive, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
+  }, [callActive, screenEnabled, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   const flushPendingIceCandidates = useCallback(async (userId: string, pc: RTCPeerConnection) => {
     const pending = pendingIceCandidatesRef.current.get(userId);
@@ -585,7 +589,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     try {
       if (next) {
         const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: getVideoConstraints(quality),
+          video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15, max: 30 } },
           audio: true,
         });
         screenStreamRef.current = stream;
@@ -707,7 +711,8 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   }, [roomId, currentUserId, closePeerConnections]);
 
   useEffect(() => {
-    if (!callActive) {
+    const shouldConnect = callActive || screenEnabled;
+    if (!shouldConnect) {
       for (const userId of peersRef.current.keys()) closePeer(userId);
       return;
     }
@@ -720,7 +725,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       if (!remoteUserIds.includes(userId)) closePeer(userId);
     }
     refreshRemoteMedia();
-  }, [callActive, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
+  }, [callActive, screenEnabled, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, refreshRemoteMedia, remoteUserIds, sendOffer]);
 
   useEffect(() => {
     if (!publishedRef.current.camera) return;
