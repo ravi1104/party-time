@@ -251,7 +251,8 @@ async function fetchYouTubeTitle(url: string, videoId: string) {
 export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const initialEmbedUrl = getStoredEmbedUrl(initialRoom.youtubeUrl);
   const initialStreamUrl = getStoredStreamUrl(initialRoom.youtubeUrl);
-  const [room, setRoom] = useState(initialRoom);
+  // Socket is the sole source of truth for play state. Stale DB isPlaying won't auto-play.
+  const [room, setRoom] = useState(() => ({ ...initialRoom, isPlaying: false }));
   const [resolvedBgUrl, setResolvedBgUrl] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<{ displayName: string | null; decoratorEmoji: string | null; avatarUrl: string | null } | null>(null);
   const [roomNameDraft, setRoomNameDraft] = useState(initialRoom.name);
@@ -446,7 +447,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       const pos = payload.positionSeconds;
       if (!suppressPlayerEventsRef.current) {
         suppressPlayerEventsRef.current = true;
-        lastYTStateRef.current = -1; // reset so next PAUSED isn't wrongly attributed to prior state
+        // Do NOT reset lastYTStateRef here — we need it to track BUFFERING(3) during the
+        // suppress window so the post-buffering PAUSED(2) is correctly ignored and does not
+        // broadcast a false pause to all clients.
         try { playerRef.current?.seekTo(pos, true); } catch {}
         if (videoRef.current) videoRef.current.currentTime = pos;
         window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
@@ -1082,19 +1085,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     setRoom((currentRoom) => {
       if (nextRoom.revision < currentRoom.revision) return currentRoom;
-      const base = {
+      // Socket is the sole source of truth for isPlaying/positionSeconds/updatedAt.
+      // SSE room snapshots carry stale values — always keep local socket-managed state.
+      return {
         ...nextRoom,
         temporaryItems: nextRoom.temporaryItems.length ? nextRoom.temporaryItems : currentRoom.temporaryItems,
         temporaryItemsRevision: Math.max(nextRoom.temporaryItemsRevision, currentRoom.temporaryItemsRevision),
+        isPlaying: currentRoom.isPlaying,
+        positionSeconds: currentRoom.positionSeconds,
+        updatedAt: currentRoom.updatedAt,
       };
-      // Don't let an SSE room update (which may carry a stale positionSeconds due
-      // to a race between our local seek and another concurrent Firebase write)
-      // snap the player back to an old position. Socket sync handles real-time
-      // position; SSE is only for persistence/catch-up.
-      if (Date.now() < seekSuppressUntilRef.current) {
-        return { ...base, isPlaying: currentRoom.isPlaying, positionSeconds: currentRoom.positionSeconds, updatedAt: currentRoom.updatedAt };
-      }
-      return base;
     });
   }, [launchEmojiParty, viewer?.email]);
 
@@ -1165,8 +1165,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
 
         setSyncLatency({ ms, action });
-        setRoom(data.room);
-        return data.room;
+        const confirmedRoom = data.room;
+        // Preserve socket-managed play state — DB response may carry stale isPlaying/positionSeconds
+        setRoom(prev => ({ ...confirmedRoom, isPlaying: prev.isPlaying, positionSeconds: prev.positionSeconds }));
+        return confirmedRoom;
       } catch (caughtError) {
         setError(caughtError instanceof Error ? caughtError.message : "Room update failed.");
         return null;
@@ -1403,6 +1405,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       setPlayerCurrentTime(positionSeconds);
       sendRoomSync("seek", { positionSeconds });
+      // Follow up with play state so receivers definitely apply the new position to their player.
+      // The seek event alone can be ignored on receiver if their suppress window is active.
+      const isPlaying = roomRef.current.isPlaying;
+      if (isPlaying) {
+        sendRoomSync("play", { isPlaying: true, positionSeconds });
+      } else {
+        sendRoomSync("pause", { isPlaying: false, positionSeconds });
+      }
     },
     [sendRoomSync]
   );
@@ -1424,6 +1434,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (video) video.currentTime = positionSeconds;
       window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       sendRoomSync("seek", { positionSeconds });
+      const isPlaying = roomRef.current.isPlaying;
+      if (isPlaying) {
+        sendRoomSync("play", { isPlaying: true, positionSeconds });
+      } else {
+        sendRoomSync("pause", { isPlaying: false, positionSeconds });
+      }
     },
     [sendRoomSync]
   );
@@ -1432,7 +1448,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     (playlist: RoomPlaylist, track: RoomPlaylistTrack, trackIndex: number) => {
       setActiveMediaItem(null);
 
-      // Optimistically start loading the new video without waiting for the server.
+      // Optimistically update local state and broadcast via socket — no DB round-trip needed for play state.
+      setRoom(prev => ({
+        ...prev,
+        youtubeUrl: track.url,
+        youtubeVideoId: track.videoId,
+        isPlaying: true,
+        positionSeconds: 0,
+        activePlaylistId: playlist.id,
+        activeTrackIndex: trackIndex,
+      }));
+      sendRoomSync("stream-navigate", { youtubeUrl: track.url });
+      sendRoomSync("play", { isPlaying: true, positionSeconds: 0 });
+
+      // Optimistically load the player locally.
       if (playerRef.current && track.videoId) {
         suppressPlayerEventsRef.current = true;
         loadedVideoIdRef.current = track.videoId;
@@ -1441,11 +1470,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
       }
 
+      // Persist URL + playlist metadata to DB (background — no play state written).
       void patchRoom(
         {
           youtubeUrl: track.url,
-          isPlaying: true,
-          positionSeconds: 0,
           youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, {
             title: track.title,
             url: track.url,
@@ -1457,7 +1485,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         "playlist-play"
       );
     },
-    [patchRoom]
+    [patchRoom, sendRoomSync]
   );
 
   const playPlaylistFromStart = useCallback(
@@ -1938,7 +1966,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (ytId) {
       const url = linkInput.trim();
       const title = await fetchYouTubeTitle(url, ytId);
-      await patchRoom({ youtubeUrl: url, isPlaying: false, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      await patchRoom({ youtubeUrl: url, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds: 0 }));
       sendRoomSync("stream-navigate", { youtubeUrl: url });
       setLinkInput(url);
       setYoutubeSearchOpen(false);
@@ -1950,7 +1979,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (streamInfo) {
       destroyYouTubePlayer();
       const stored = toStoredStreamUrl(linkInput.trim());
-      await patchRoom({ youtubeUrl: stored, isPlaying: false, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
+      await patchRoom({ youtubeUrl: stored, activePlaylistId: null, activeTrackIndex: null }, "load");
+      setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds: 0 }));
       sendRoomSync("stream-navigate", { youtubeUrl: stored });
       return;
     }
@@ -1963,7 +1993,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
 
     const { url, videoId, title } = resolvedVideo;
-    await patchRoom({ youtubeUrl: url, isPlaying: false, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+    await patchRoom({ youtubeUrl: url, youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+    setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds: 0 }));
+    sendRoomSync("stream-navigate", { youtubeUrl: url });
     setLinkInput(url);
     setYoutubeSearchOpen(false);
   }
@@ -1974,8 +2006,10 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (ytId) {
       const url = linkInput.trim();
       const title = await fetchYouTubeTitle(url, ytId);
-      await patchRoom({ youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      await patchRoom({ youtubeUrl: url, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId: ytId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+      setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds: 0 }));
       sendRoomSync("stream-navigate", { youtubeUrl: url });
+      sendRoomSync("play", { isPlaying: true, positionSeconds: 0 });
       setLinkInput(url);
       setYoutubeSearchOpen(false);
       return;
@@ -1985,15 +2019,20 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     if (streamInfo) {
       destroyYouTubePlayer();
       const stored = toStoredStreamUrl(linkInput.trim());
-      await patchRoom({ youtubeUrl: stored, isPlaying: true, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }, "load");
+      await patchRoom({ youtubeUrl: stored, activePlaylistId: null, activeTrackIndex: null }, "load");
+      setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds: 0 }));
       sendRoomSync("stream-navigate", { youtubeUrl: stored });
+      sendRoomSync("play", { isPlaying: true, positionSeconds: 0 });
       return;
     }
     // 3. Text query
     const resolvedVideo = await resolveYouTubeSearchInput(linkInput);
     if (!resolvedVideo) return;
     const { url, videoId, title } = resolvedVideo;
-    await patchRoom({ youtubeUrl: url, isPlaying: true, positionSeconds: 0, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+    await patchRoom({ youtubeUrl: url, youtubeHistory: buildYoutubeHistory(roomRef.current.youtubeHistory, { title, url, videoId }), activePlaylistId: null, activeTrackIndex: null }, "load");
+    setRoom(prev => ({ ...prev, isPlaying: true, positionSeconds: 0 }));
+    sendRoomSync("stream-navigate", { youtubeUrl: url });
+    sendRoomSync("play", { isPlaying: true, positionSeconds: 0 });
     setLinkInput(url);
     setYoutubeSearchOpen(false);
   }, [linkInput, destroyYouTubePlayer, patchRoom, resolveYouTubeSearchInput, sendRoomSync]);
@@ -2007,14 +2046,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       await patchRoom(
         {
           youtubeUrl: url,
-          isPlaying: false,
-          positionSeconds: 0,
           youtubeHistory: buildYoutubeHistory(room.youtubeHistory, { title, url, videoId }),
           activePlaylistId: null,
           activeTrackIndex: null,
         },
         "load"
       );
+      setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds: 0 }));
+      sendRoomSync("stream-navigate", { youtubeUrl: url });
       return;
     }
 
@@ -2022,16 +2061,17 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
     if (embedInputUrl) {
       destroyYouTubePlayer();
+      const stored = toStoredEmbedUrl(embedInputUrl);
       await patchRoom(
         {
-          youtubeUrl: toStoredEmbedUrl(embedInputUrl),
-          isPlaying: false,
-          positionSeconds: 0,
+          youtubeUrl: stored,
           activePlaylistId: null,
           activeTrackIndex: null,
         },
         "load"
       );
+      setRoom(prev => ({ ...prev, isPlaying: false, positionSeconds: 0 }));
+      sendRoomSync("stream-navigate", { youtubeUrl: stored });
     }
   }
 
@@ -2137,11 +2177,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
   function playHistoryItem(item: RoomHistoryItem) {
     setActiveMediaItem(null);
+    setRoom(prev => ({ ...prev, youtubeUrl: item.url, youtubeVideoId: item.videoId ?? "", isPlaying: true, positionSeconds: 0, activePlaylistId: null, activeTrackIndex: null }));
+    sendRoomSync("stream-navigate", { youtubeUrl: item.url });
+    sendRoomSync("play", { isPlaying: true, positionSeconds: 0 });
     void patchRoom(
       {
         youtubeUrl: item.url,
-        isPlaying: true,
-        positionSeconds: 0,
         youtubeHistory: buildYoutubeHistory(room.youtubeHistory, {
           title: item.title,
           url: item.url,

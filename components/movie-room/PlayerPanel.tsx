@@ -263,15 +263,16 @@ export function PlayerPanel({
 
       <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")}>
         <div id="video-player-container" className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
-          <div className="absolute inset-0 z-30 bg-black" style={{ display: activeScreenStream ? undefined : "none" }} aria-hidden={!activeScreenStream}>
+          <div id="screenshare-overlay" className="absolute inset-0 z-30 bg-black" style={{ display: activeScreenStream ? undefined : "none" }} aria-hidden={!activeScreenStream}>
             <video
+              id="screenshare-video"
               ref={screenVideoRef}
               className="h-full w-full object-contain"
               autoPlay
               playsInline
               muted={!remoteScreenStream}
             />
-            <div className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
+            <div id="screenshare-badge" className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
               <MonitorUp size={11} />
               {remoteScreenStream ? "Screen sharing" : "Your screen"}
             </div>
