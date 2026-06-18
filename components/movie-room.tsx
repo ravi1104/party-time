@@ -365,15 +365,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const voiceSignalHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
-    // Chat message from another client â€" show instantly
+    // Chat message from another client — show instantly.
+    // The sender broadcasts twice: first with a local:xxx id (instant), then with the real DB id
+    // (+ replacesId hint) after the POST confirms. We swap the local copy for the real one.
     if (syncType === "chat-message") {
       const id = typeof payload.id === "string" ? payload.id : "";
       const text = typeof payload.text === "string" ? payload.text : "";
       const authorName = typeof payload.authorName === "string" ? payload.authorName : "";
       const authorEmail = typeof payload.authorEmail === "string" ? payload.authorEmail : null;
       const createdAt = typeof payload.createdAt === "string" ? payload.createdAt : new Date().toISOString();
+      const replacesId = typeof payload.replacesId === "string" ? payload.replacesId : null;
       if (id && text) {
-        setChatMessages(prev => mergeMessages(prev, [{ id, authorName, authorEmail, text, createdAt, reactions: [] }]));
+        setChatMessages(prev => {
+          const base = replacesId ? prev.filter(m => m.id !== replacesId) : prev;
+          return mergeMessages(base, [{ id, authorName, authorEmail, text, createdAt, reactions: [] }]);
+        });
       }
       return;
     }
@@ -1656,31 +1662,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             setRoom((currentRoom) => ({ ...currentRoom, temporaryItems: [] }));
             break;
           case "message":
-            if (data.message) {
-              setChatMessages((currentMessages) => {
-                // Remove any socket-optimistic copy (localId prefix) before merging the real DB record
-                const withoutOptimistic = data.message!.authorEmail
-                  ? currentMessages.filter(
-                      (m) =>
-                        !(m.id.startsWith("local:") &&
-                          m.authorEmail === data.message!.authorEmail &&
-                          m.text === data.message!.text)
-                    )
-                  : currentMessages;
-                return mergeMessages(withoutOptimistic, [data.message!]);
-              });
-              // Remove matching pending message from the sender's view
-              if (data.message.authorEmail) {
-                setPendingChatMessages((current) =>
-                  current.filter(
-                    (p) =>
-                      !(p.deliveryStatus === "sending" &&
-                        p.authorEmail === data.message!.authorEmail &&
-                        p.text === data.message!.text)
-                  )
-                );
-              }
-            }
+            // Ignored — new messages arrive via socket "chat-message" sync (instant delivery +
+            // real-id replacement after DB confirm). SSE fired here both for initial-snapshot
+            // messages and new ones, causing race-condition duplicates with the socket path.
             break;
           case "notice":
             if (data.message) {
@@ -2316,8 +2300,25 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         }
 
         setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
-        // Don't merge data.room.messages here — SSE inserts the confirmed message,
-        // doing it twice (here + SSE) causes the duplicate the user sees.
+
+        // Find the confirmed message in the DB response and add it to chatMessages
+        // (with the real DB id). Also broadcast the real id to other clients so they
+        // can swap out their local:xxx optimistic copy.
+        const confirmedMsg = data.room.messages.find(
+          (m) => m.text === text && m.authorEmail === authorEmail && !m.id.startsWith("local:")
+        );
+        if (confirmedMsg) {
+          setChatMessages((prev) => mergeMessages(prev, [confirmedMsg]));
+          sendRoomSync("chat-message", {
+            id: confirmedMsg.id,
+            authorName: confirmedMsg.authorName,
+            authorEmail: confirmedMsg.authorEmail,
+            text: confirmedMsg.text,
+            createdAt: confirmedMsg.createdAt,
+            replacesId: pendingMessage.id,
+          });
+        }
+
         setRoom(data.room);
 
         if (/^@bot\b/i.test(text)) {
