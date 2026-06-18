@@ -252,6 +252,7 @@ export interface SnakeLadderGameProps {
   onRollDice: () => void;
   onRequestStart: (difficulty: Difficulty, withBot: boolean, board: SLBoard, arena: SLArena) => void;
   onShuffle: (board: SLBoard, difficulty: Difficulty) => void;
+  onDismissInvite?: () => void;
   onStopGame: () => void;
   onPlayAgain: () => void;
   onExit: () => void;
@@ -417,7 +418,7 @@ export function SnakeLadderGame({
   theme, connected, players, gameStarted, gameEnded, winner,
   currentTurnIndex, mySocketId, lastRoll, waitingForPlayers, gameInvite,
   startError, serverDifficulty, serverArena, serverBoard, boardShuffleKey,
-  onRollDice, onRequestStart, onShuffle, onStopGame, onPlayAgain, onExit,
+  onRollDice, onRequestStart, onShuffle, onDismissInvite, onStopGame, onPlayAgain, onExit,
 }: SnakeLadderGameProps) {
   // ── Difficulty / bot ────────────────────────────────────────────────────────
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
@@ -810,11 +811,31 @@ export function SnakeLadderGame({
       {waitingForPlayers ? (
         <p className="animate-pulse text-sm font-semibold opacity-60">Waiting for another player…</p>
       ) : gameInvite ? (
-        <div className="flex flex-col items-center gap-2">
-          <p className="text-sm opacity-70">{gameInvite.requestedByName} wants to play!</p>
-          <button className={cn("rounded-lg px-5 py-2 text-sm font-bold active:scale-95", theme.button)} onClick={() => prepareAndStart(false)}>
-            Join &amp; Start
-          </button>
+        <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 shadow-xl backdrop-blur-sm">
+          {/* Avatar / icon */}
+          <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-purple-400/40 bg-purple-500/20 text-xl">
+            🎮
+          </div>
+          {/* Text */}
+          <div className="text-center">
+            <p className="text-sm font-bold text-white">{gameInvite.requestedByName}</p>
+            <p className="mt-0.5 text-xs text-white/55">is inviting you for a match</p>
+          </div>
+          {/* Action buttons */}
+          <div className="flex w-full gap-2">
+            <button
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/35 active:scale-95 border border-emerald-500/25"
+              onClick={() => prepareAndStart(false)}
+            >
+              ✓ Join
+            </button>
+            <button
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500/15 py-2 text-xs font-bold text-red-300 transition hover:bg-red-500/30 active:scale-95 border border-red-500/20"
+              onClick={onDismissInvite}
+            >
+              ✕ Ignore
+            </button>
+          </div>
         </div>
       ) : (
         <button className={cn("rounded-lg px-6 py-2.5 text-sm font-bold active:scale-95 disabled:opacity-40", theme.button)}

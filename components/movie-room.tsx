@@ -272,6 +272,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, [syncLatency]);
   const [chatCollapsed, setChatCollapsed] = useLocalStorage("party-time:chat-collapsed", false);
   const [playlistCollapsed, setPlaylistCollapsed] = useLocalStorage("party-time:playlist-collapsed", false);
+  const [nightModeType] = useLocalStorage<"dark" | "background" | null>("party-time:night-light", null);
   const [gameMode, setGameMode] = useState(false);
   const [gameJoined, setGameJoined] = useState(false);
   const [gameBannerDismissed, setGameBannerDismissed] = useState(false);
@@ -337,6 +338,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const suppressPlayerEventsRef = useRef(false);
   const pendingPlayRef = useRef(false);
   const lastYTStateRef = useRef(-1); // tracks previous YouTube player state to detect buffering-induced PAUSED
+  const ytSeekDetectRef = useRef<{ time: number; ts: number } | null>(null); // for polling-based YouTube UI seek detection
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const roomRef = useRef(initialRoom);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
@@ -559,7 +561,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       if (!knownUsersRef.current.has(u.id) && u.id !== viewer?.id) {
         const name = u.name || "Someone";
         notices.push({
-          id: `local-notice-join-${u.id}-${Date.now()}`,
+          id: makeLocalId(`local-notice-join-${u.id}`),
           authorName: "Room",
           authorEmail: null,
           text: `${name} joined the room`,
@@ -573,7 +575,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     for (const [prevId, prevName] of knownUsersRef.current) {
       if (!currentMap.has(prevId) && prevId !== viewer?.id) {
         notices.push({
-          id: `local-notice-leave-${prevId}-${Date.now()}`,
+          id: makeLocalId(`local-notice-leave-${prevId}`),
           authorName: "Room",
           authorEmail: null,
           text: `${prevName || "Someone"} left the room`,
@@ -601,7 +603,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setLocalNotices((prev) => [
       ...prev,
       {
-        id: `local-notice-game-start-${Date.now()}`,
+        id: makeLocalId("local-notice-game-start"),
         authorName: "Room",
         authorEmail: null,
         text: "A drawing game has started! Tap \"Join game\" to play.",
@@ -1298,9 +1300,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
 
         suppressPlayerEventsRef.current = true;
 
-        // Re-seek when drift exceeds 1.5s and the player isn't mid-buffer
-        // (re-seeking while buffering causes an infinite rebuffer loop)
-        if (currentState !== 3 && drift >= 1.5) {
+        if (drift >= 1.5) {
           player.seekTo(startSeconds, true);
         }
 
@@ -1416,6 +1416,45 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     },
     [sendRoomSync]
   );
+
+  // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+  // DO NOT TOUCH THIS BLOCK — NOT YOU, NOT AI, NOT ANYONE.
+  // This is the ONLY reliable way to detect seeks made via YouTube's built-in
+  // progress bar. The YouTube IFrame API has NO onSeek event. We poll
+  // getCurrentTime() every 500ms and detect position jumps > 2.5s as user seeks.
+  // suppressPlayerEventsRef prevents false positives from our own programmatic seeks.
+  // This took a long time to get right. If you change anything here, seek sync WILL break.
+  // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (videoRef.current || !playerRef.current) { ytSeekDetectRef.current = null; return; }
+      if (suppressPlayerEventsRef.current) { ytSeekDetectRef.current = null; return; }
+
+      let currentTime: number;
+      try {
+        const t = playerRef.current.getCurrentTime();
+        if (typeof t !== "number" || !isFinite(t) || t < 0) return;
+        currentTime = t;
+      } catch { return; }
+
+      const prev = ytSeekDetectRef.current;
+      const now = Date.now();
+
+      if (prev !== null) {
+        const elapsed = (now - prev.ts) / 1000;
+        const expectedTime = prev.time + (roomRef.current.isPlaying ? elapsed : 0);
+        if (Math.abs(currentTime - expectedTime) > 2.5) {
+          handleSeekTo(Math.round(currentTime));
+          ytSeekDetectRef.current = null;
+          return;
+        }
+      }
+
+      ytSeekDetectRef.current = { time: currentTime, ts: now };
+    }, 500);
+
+    return () => clearInterval(id);
+  }, [handleSeekTo]);
 
   const handleForceSync = useCallback(() => {
     // Request live state from server via socket â€" instant vs 800ms HTTP fetch
@@ -2706,7 +2745,15 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
         </div>
       )}
 
-      <div className="mx-auto flex min-h-[calc(100vh-18px)] w-full max-w-none flex-col gap-1.5 sm:gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0">
+      <div
+        className="mx-auto flex min-h-[calc(100vh-18px)] w-full max-w-none flex-col gap-1.5 sm:gap-2 lg:h-[calc(100vh-24px)] lg:min-h-0"
+        style={{
+          transition: "transform 0.5s ease-in-out, opacity 0.4s ease-in-out",
+          transform: nightModeType === "background" ? "scale(0.92)" : "scale(1)",
+          opacity: nightModeType === "background" ? 0 : 1,
+          pointerEvents: nightModeType === "background" ? "none" : undefined,
+        }}
+      >
         <RoomHeader
           room={room}
           theme={theme}
@@ -2919,6 +2966,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onLoadAndPlay={handleLoadAndPlay}
             onSeekTo={handleSeekTo}
             onForceSync={handleForceSync}
+            backgroundUrl={resolvedBgUrl ?? room.activeBackgroundUrl ?? undefined}
             youtubeSearchResults={youtubeSearchResults}
             youtubeSearchOpen={youtubeSearchOpen}
             youtubeSearchLoading={youtubeSearchLoading}

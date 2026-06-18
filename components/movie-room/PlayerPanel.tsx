@@ -68,6 +68,7 @@ interface PlayerPanelProps {
   snakeLadderPanelConfig?: SnakeLadderPanelConfig;
   localScreenStream?: MediaStream | null;
   remoteScreenStream?: MediaStream | null;
+  backgroundUrl?: string | null;
 }
 
 export interface YouTubeSearchResult {
@@ -133,6 +134,7 @@ export function PlayerPanel({
   snakeLadderPanelConfig,
   localScreenStream,
   remoteScreenStream,
+  backgroundUrl,
 }: PlayerPanelProps) {
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeScreenStream = remoteScreenStream ?? localScreenStream ?? null;
@@ -384,6 +386,7 @@ export function PlayerPanel({
             onLoadAndPlay={onLoadAndPlay}
             onSeekTo={onSeekTo}
             onForceSync={onForceSync}
+            backgroundUrl={backgroundUrl}
           />
 
           <div className="mx-3 h-px bg-white/10" />

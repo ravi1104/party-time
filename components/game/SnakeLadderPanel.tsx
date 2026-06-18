@@ -35,6 +35,7 @@ export function SnakeLadderPanel({ roomId, viewerName, viewerAvatar, viewerId, t
       onRollDice={sl.rollDice}
       onRequestStart={(d, b, board, a) => sl.requestStart(d, b, board, a)}
       onShuffle={sl.shuffleBoard}
+      onDismissInvite={sl.dismissInvite}
       onStopGame={sl.stopGame}
       onPlayAgain={sl.playAgain}
       onExit={onExit}
