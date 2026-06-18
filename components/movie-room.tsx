@@ -35,7 +35,8 @@ const PlaylistSidebar = dynamic(
 );
 import { cn, getTheme, resolveAccentColor } from "@/components/movie-room/theme";
 import { DropdownMenu } from "@/components/movie-room/DropdownMenu";
-import { Trash2 } from "lucide-react";
+import { Paintbrush, Trash2, X as XIcon } from "lucide-react";
+import { createPortal } from "react-dom";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
 import { extractYouTubeVideoId, getStoredEmbedUrl, getStoredStreamUrl, getYouTubeWatchUrl, normalizeEmbedUrl, resolveStreamUrl, toStoredEmbedUrl, toStoredStreamUrl } from "@/lib/youtube";
@@ -279,10 +280,9 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const [snakeLadderMode, setSnakeLadderMode] = useState(false);
   const gameStartNotifiedRef = useRef(false);
   const gameViewerName = userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Player";
-  // Defer game socket 1s after mount so critical path (video/chat) loads first.
-  // Still enables quickly enough to receive game invites from other users.
+  // Only connect the game socket when there are 2+ people in the room (eligible to play).
+  // This avoids loading game server resources when a user is alone.
   const [gameSocketReady, setGameSocketReady] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setGameSocketReady(true), 1000); return () => clearTimeout(t); }, []);
   const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: gameSocketReady || gameMode || gameJoined, joined: gameJoined });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
@@ -366,6 +366,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   // position overrides from SSE for 3 seconds after any local playback action.
   const seekSuppressUntilRef = useRef(0);
   const voiceSignalHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
+  // Forward ref so handleRoomSync (defined before sendRoomSync) can respond to sync-request
+  const sendRoomSyncRef = useRef<(syncType: string, payload: Record<string, unknown>) => void>(() => {});
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
     // Chat message from another client — show instantly.
@@ -436,6 +438,31 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return;
     }
+    // Non-admin requesting sync from admin — admin reads position and broadcasts admin-sync-push
+    if (syncType === "sync-request") {
+      if (viewer?.id && viewer.id === roomRef.current.ownerId) {
+        const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
+        sendRoomSyncRef.current("admin-sync-push", {
+          positionSeconds,
+          isPlaying: roomRef.current.isPlaying,
+          sentAtMs: Date.now(),
+        });
+      }
+      return;
+    }
+    // Admin's authoritative position pushed to all — seekTo with latency compensation, no play/pause
+    if (syncType === "admin-sync-push" && typeof payload.positionSeconds === "number") {
+      const sentAtMs = typeof payload.sentAtMs === "number" ? payload.sentAtMs : Date.now();
+      const compensatedPos = payload.positionSeconds + (Date.now() - sentAtMs) / 1000;
+      seekSuppressUntilRef.current = Date.now() + 3000;
+      suppressPlayerEventsRef.current = true;
+      try { playerRef.current?.seekTo(compensatedPos, true); } catch {}
+      if (videoRef.current) videoRef.current.currentTime = compensatedPos;
+      window.setTimeout(() => { suppressPlayerEventsRef.current = false; }, 800);
+      setPlayerCurrentTime(compensatedPos);
+      setRoom(prev => ({ ...prev, positionSeconds: compensatedPos, updatedAt: new Date().toISOString() }));
+      return;
+    }
     // Playback sync — suppress SSE position overrides for 3s after any position change
     // so a stale Firebase snapshot can't snap back a position we just set.
     if (syncType === "play" || syncType === "pause" || syncType === "seek" || syncType === "join-state") {
@@ -476,7 +503,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
       }
       return prev;
     });
-  }, [viewer?.email]);
+  }, [viewer?.email, viewer?.id]);
 
   const handleRoomJoinState = useCallback((state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number }) => {
     const elapsedSec = state.isPlaying ? (Date.now() - state.updatedAtMs) / 1000 : 0;
@@ -494,6 +521,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     onRoomJoinState: handleRoomJoinState,
     onVoiceSignal: (payload) => voiceSignalHandlerRef.current(payload),
   });
+  sendRoomSyncRef.current = sendRoomSync;
 
   const effectiveOnlineUsers: PresenceUser[] = useMemo(() => {
     const mapped = wsOnlineUsers.map((u) => {
@@ -542,6 +570,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     voiceSignalHandlerRef.current = voiceChat.handleVoiceSignal;
   }, [voiceChat.handleVoiceSignal]);
+
+  // Enable game socket only once a second player joins — avoids loading game
+  // server resources when the user is alone in the room.
+  useEffect(() => {
+    if (effectiveOnlineUsers.length < 2) return;
+    const t = setTimeout(() => setGameSocketReady(true), 1000);
+    return () => clearTimeout(t);
+  }, [effectiveOnlineUsers.length]);
 
   const knownUsersRef = useRef<Map<string, string> | null>(null); // userId -> name
   useEffect(() => {
@@ -1457,9 +1493,19 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   }, [handleSeekTo]);
 
   const handleForceSync = useCallback(() => {
-    // Request live state from server via socket â€" instant vs 800ms HTTP fetch
-    sendRoomSync("request-sync", {});
-  }, [sendRoomSync]);
+    if (viewer?.id && viewer.id === roomRef.current.ownerId) {
+      // Admin: push current position to all other players — admin's own player untouched
+      const positionSeconds = safePlayerTime(playerRef.current, roomRef.current.positionSeconds);
+      sendRoomSync("admin-sync-push", {
+        positionSeconds,
+        isPlaying: roomRef.current.isPlaying,
+        sentAtMs: Date.now(),
+      });
+    } else {
+      // Non-admin: ask admin to broadcast their current position
+      sendRoomSync("sync-request", { requestedAtMs: Date.now() });
+    }
+  }, [sendRoomSync, viewer?.id]);
 
   const handleSeek = useCallback(
     (deltaSeconds: number) => {
@@ -2850,40 +2896,68 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           </div>
         ) : null}
 
-        {(game.gameInvite || (game.gameStarted && !gameBannerDismissed)) && !gameMode ? (
+        {/* Drawing game invite — phone-call-style full-screen overlay */}
+        {game.gameInvite && !gameMode && typeof document !== "undefined" && createPortal(
+          <div className="fixed inset-0 z-99997 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <div className="relative flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-slate-900/95 px-10 py-8 shadow-2xl">
+              <div className="relative flex h-20 w-20 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-violet-500 opacity-20" />
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-violet-500/20">
+                  <Paintbrush size={28} className="text-violet-400" />
+                </span>
+              </div>
+              <div className="text-center">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-white/50">Game Invite</p>
+                <p className="mt-1 text-2xl font-black text-white">{game.gameInvite.requestedByName}</p>
+                <p className="mt-0.5 text-sm text-white/50">wants to play the drawing game</p>
+              </div>
+              <div className="flex gap-6">
+                <button
+                  type="button"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition hover:bg-emerald-400 active:scale-95"
+                  onClick={() => { setGameJoined(true); setGameMode(true); game.dismissInvite(); setGameBannerDismissed(false); }}
+                  title="Join game"
+                >
+                  <Paintbrush size={22} />
+                </button>
+                <button
+                  type="button"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-400 active:scale-95"
+                  onClick={() => { game.dismissInvite(); setGameBannerDismissed(true); }}
+                  title="Decline"
+                >
+                  <XIcon size={22} />
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {/* Game-in-progress banner (not an invite — shown when game is running but user isn't in it) */}
+        {!game.gameInvite && (game.gameStarted && !gameBannerDismissed) && !gameMode ? (
           <div className={cn("flex flex-col gap-1 rounded-2xl border px-3 py-1.5 text-xs font-semibold sm:flex-row sm:items-center sm:justify-between", theme.panelStrong)}>
             <span>
-              {game.gameInvite
-                ? `${game.gameInvite.requestedByName} wants to play the drawing game.`
-                : gameJoined
-                  ? "Drawing game is still running in the background."
-                  : "A drawing game is in progress!"}
+              {gameJoined ? "Drawing game is still running in the background." : "A drawing game is in progress!"}
             </span>
             <div className="flex gap-2">
               <button
                 className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold transition active:scale-95", theme.button)}
                 type="button"
-                onClick={() => {
-                  setGameJoined(true);
-                  setGameMode(true);
-                  game.dismissInvite();
-                  setGameBannerDismissed(false);
-                }}
+                onClick={() => { setGameJoined(true); setGameMode(true); setGameBannerDismissed(false); }}
               >
-                {game.gameInvite ? "Join game" : gameJoined ? "Resume game" : "Join game"}
+                {gameJoined ? "Resume game" : "Join game"}
               </button>
-              {(game.gameInvite || (!gameJoined && game.gameStarted)) ? (
+              {!gameJoined && (
                 <button
                   className={cn("rounded-xl border px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/10", theme.softButton)}
                   type="button"
-                  onClick={() => {
-                    game.dismissInvite();
-                    setGameBannerDismissed(true);
-                  }}
+                  onClick={() => setGameBannerDismissed(true)}
                 >
                   Not now
                 </button>
-              ) : null}
+              )}
             </div>
           </div>
         ) : null}
