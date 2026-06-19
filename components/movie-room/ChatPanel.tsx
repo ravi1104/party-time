@@ -871,7 +871,7 @@ export function ChatPanel({
                     <img src={avatarUrl} alt={message.authorName} className="h-7 w-7 rounded-full object-cover ring-1 ring-white/20" />
                   ) : (
                     <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[10px] font-black text-white ring-1 ring-white/20">
-                      {initials}
+                      {message.authorName === "PartyBot" ? "🤖" : initials}
                     </div>
                   ))}
                 </div>

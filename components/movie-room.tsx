@@ -2457,7 +2457,25 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text }),
-          }).catch(() => {});
+          })
+          .then(r => r.json().catch(() => ({})))
+          .then((data: { room?: RoomDetails }) => {
+            if (!data.room) return;
+            // Merge bot reply + playlist changes into local state
+            acceptRoom(data.room);
+            // Broadcast bot message so all other clients see it instantly
+            const botMsg = data.room.messages[data.room.messages.length - 1];
+            if (botMsg && botMsg.authorName === "PartyBot") {
+              sendRoomSync("chat-message", {
+                id: botMsg.id,
+                authorName: botMsg.authorName,
+                authorEmail: botMsg.authorEmail,
+                text: botMsg.text,
+                createdAt: botMsg.createdAt,
+              });
+            }
+          })
+          .catch(() => {});
         }
       } catch (caughtError) {
         setPendingChatMessages((currentMessages) =>

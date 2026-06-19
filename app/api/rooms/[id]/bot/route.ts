@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const BOT_PLAYLIST_ID = "partybot-mix";
-const SONGS_PER_REQUEST = 10;
+const SONGS_PER_REQUEST = 20;
 
 const TIPS = [
   "▶ @bot play hindi party songs\n➕ @bot add more punjabi songs\n🎵 @bot what's playing",
@@ -27,6 +27,41 @@ function maybeAppendTip(reply: string): string {
   if (Math.floor(Math.random() * 10) >= 3) return reply;
   const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
   return `${reply}\n\n${tip}`;
+}
+
+// Calls the local Ollama chatbot to extract a clean YouTube search query.
+// Falls back to keyword extraction if the server is slow or unavailable.
+async function llmExtractQuery(rawCommand: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(process.env.OLLAMA_URL ?? "http://161.118.176.235/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": process.env.OLLAMA_API_KEY ?? "" },
+      body: JSON.stringify({
+        stream: false,
+        messages: [
+          { role: "system", content: "Extract a YouTube music search query. Reply with ONLY the query, nothing else." },
+          { role: "user", content: rawCommand },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timerId);
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!data) return null;
+    // Handle standard Ollama format and OpenAI-compatible wrappers
+    const raw =
+      (data.message as { content?: string } | undefined)?.content ??
+      (data.choices as Array<{ message?: { content?: string } }> | undefined)?.[0]?.message?.content ??
+      (typeof data.content === "string" ? data.content : "") ??
+      (typeof data.reply === "string" ? data.reply : "");
+    const query = (raw as string).split("\n")[0].trim().replace(/^["']+|["']+$/g, "");
+    return query.length >= 2 ? query : null;
+  } catch {
+    return null;
+  }
 }
 
 // Words stripped from the front of the message after @bot
@@ -96,7 +131,10 @@ export async function POST(request: Request, context: BotRouteContext) {
 
     // ── play / add ──────────────────────────────────────────────────────────
     } else {
-      const { query, append } = extractQuery(userText);
+      const { query: kwQuery, append } = extractQuery(userText);
+      // LLM understands natural language better; keyword extraction is the fallback
+      const rawCommand = userText.replace(/^@bot\s*/i, "").trim();
+      const query = rawCommand ? ((await llmExtractQuery(rawCommand)) ?? kwQuery) : kwQuery;
 
       if (!query) {
         reply = [
