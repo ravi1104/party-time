@@ -53,19 +53,32 @@ const iceServers: RTCIceServer[] = [
   { urls: "stun:global.stun.twilio.com:3478" },
 ];
 
-function getIceServers(): RTCIceServer[] {
-  const turnUrls = process.env.NEXT_PUBLIC_TURN_URLS?.split(",").map((url) => url.trim()).filter(Boolean) ?? [];
-  if (!turnUrls.length) return iceServers;
+// Backend utility function (e.g., in a server action or API route)
+export function getIceServers() {
+  // Define your base STUN server (safe to be public)
+  const baseServers = [
+    { urls: "stun:161.118.176.235:3478" }
+  ];
+
+  // Read the secure server-side environment variables
+  const turnUrls = process.env.TURN_URLS?.split(",").map((url) => url.trim()).filter(Boolean) ?? [];
+  const username = process.env.TURN_USERNAME;
+  const credential = process.env.TURN_CREDENTIAL;
+
+  if (!turnUrls.length || !username || !credential) {
+    return baseServers;
+  }
+
+  // Combine STUN and TURN
   return [
-    ...iceServers,
+    ...baseServers,
     {
       urls: turnUrls,
-      username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-      credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL,
+      username: username,
+      credential: credential,
     },
   ];
 }
-
 function normalizeIceServers(value: unknown): RTCIceServer[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is RTCIceServer => {
