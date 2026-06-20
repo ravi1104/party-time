@@ -95,7 +95,7 @@ export function AuthForm() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [themeId, setThemeId] = useState<ThemeId>("violet");
-  const [form, setForm] = useState({ username: "", password: "", name: "", email: "" });
+  const [form, setForm] = useState({ password: "", name: "", email: "" });
 
   useEffect(() => {
     const saved = localStorage.getItem("auth-theme") as ThemeId | null;
@@ -122,8 +122,8 @@ export function AuthForm() {
     setPending(true);
     setError("");
     try {
-      const result = await signIn("credentials", { username: form.username, password: form.password, redirect: false });
-      if (result?.error) throw new Error("Username or password is incorrect.");
+      const result = await signIn("credentials", { email: form.email, password: form.password, redirect: false });
+      if (result?.error) throw new Error("Email or password is incorrect.");
       router.push("/rooms");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -140,11 +140,11 @@ export function AuthForm() {
       const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: form.username, password: form.password, name: form.name, email: form.email }),
+        body: JSON.stringify({ password: form.password, name: form.name, email: form.email }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? "Registration failed.");
-      const result = await signIn("credentials", { username: form.username, password: form.password, redirect: false });
+      const result = await signIn("credentials", { email: form.email, password: form.password, redirect: false });
       if (result?.error) throw new Error("Account created but sign-in failed. Please sign in manually.");
       router.push("/rooms");
     } catch (err) {
@@ -374,24 +374,15 @@ export function AuthForm() {
                   </>
                 )}
 
-                <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">
-                    Username
-                  </span>
-                  <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
-                    <UserRound size={14} className="shrink-0 text-white/25" aria-hidden="true" />
-                    <input
-                      required
-                      value={form.username}
-                      onChange={(e) => updateField("username", e.target.value)}
-                      placeholder="your_username"
-                      autoComplete="username"
-                      minLength={2}
-                      maxLength={32}
-                      className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none"
-                    />
-                  </div>
-                </label>
+                {isSignIn && (
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">Email</span>
+                    <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
+                      <Mail size={14} className="shrink-0 text-white/25" aria-hidden="true" />
+                      <input required type="email" value={form.email} onChange={(e) => updateField("email", e.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none" />
+                    </div>
+                  </label>
+                )}
 
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">

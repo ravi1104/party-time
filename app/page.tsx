@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AuthForm } from "@/components/auth-form";
+import DonateSection from "@/components/DonateSection";
 
 export const runtime = "nodejs";
 
@@ -80,7 +81,10 @@ export default async function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <AuthForm />
+      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-8 lg:px-10 lg:py-10">
+        <DonateSection />
+        <AuthForm />
+      </div>
     </>
   );
 }

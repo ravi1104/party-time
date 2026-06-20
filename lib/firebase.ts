@@ -52,11 +52,11 @@ export function getFirebaseStorage() {
 }
 
 // Verifies a user's password via the Firebase Auth REST API.
-// Returns the Firebase UID on success, null if credentials are wrong.
+// Returns the essential Firebase identity on success, null if credentials are wrong.
 export async function verifyFirebasePassword(
   email: string,
   password: string
-): Promise<string | null> {
+): Promise<{ uid: string; email: string; name: string } | null> {
   const apiKey = process.env.FIREBASE_WEB_API_KEY;
   if (!apiKey) {
     throw new Error("Missing FIREBASE_WEB_API_KEY for password verification.");
@@ -72,6 +72,10 @@ export async function verifyFirebasePassword(
   );
 
   if (!res.ok) return null;
-  const data = (await res.json()) as { localId: string };
-  return data.localId;
+  const data = (await res.json()) as { localId: string; email: string; displayName?: string };
+  return {
+    uid: data.localId,
+    email: data.email,
+    name: data.displayName?.trim() || data.email.split("@")[0] || "Party Time member",
+  };
 }

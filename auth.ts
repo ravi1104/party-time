@@ -47,13 +47,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Credentials({
       name: "Credentials",
       credentials: {
-        username: { label: "Username", type: "text" },
+        email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
         try {
           const parsed = signInSchema.safeParse({
-            username: credentials?.username,
+            email: credentials?.email,
             password: credentials?.password,
           });
 
@@ -61,7 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             return null;
           }
 
-          const user = await verifyUserCredentials(parsed.data.username, parsed.data.password);
+          const user = await verifyUserCredentials(parsed.data.email, parsed.data.password);
 
           if (!user) {
             return null;

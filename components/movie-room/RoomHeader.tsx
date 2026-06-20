@@ -6,8 +6,9 @@ import React, { type FormEvent, useRef, useState } from "react";
 import { DropdownMenu } from "./DropdownMenu";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Save, Settings, SlidersHorizontal, Upload, X } from "lucide-react";
+import { Check, Copy, Dices, ListMusic, Loader2, LogOut, MoreHorizontal, Paintbrush, Save, Settings, SlidersHorizontal, Upload, X, Heart } from "lucide-react";
 import RandomLoader from "@/components/RandomLoader";
+import DonateSection from "@/components/DonateSection";
 import type { RoomButtonColor, RoomDetails, RoomTheme } from "@/lib/room-schema";
 import brandLogo from "@/app/brand.png";
 import { buttonColors, cn, resolveAccentColor, type MovieRoomTheme, roomThemes } from "./theme";
@@ -409,6 +410,9 @@ export function RoomHeader({
   const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const [settingsPos, setSettingsPos] = useState({ top: 0, right: 0 });
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [donateOpen, setDonateOpen] = useState(false);
+  const [donatePos, setDonatePos] = useState({ top: 0, right: 0 });
+  const donateButtonRef = useRef<HTMLButtonElement | null>(null);
   const [eqOpen, setEqOpen] = useState(false);
   const [eqPos, setEqPos] = useState({ top: 0, right: 0 });
   const eqButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -575,6 +579,22 @@ export function RoomHeader({
             >
               {signOutPending ? <RandomLoader size={18} label="Signing out" /> : <LogOut size={17} />}
             </button>
+            
+            <button
+              ref={donateButtonRef}
+              className={cn(iconButtonClass, "px-3 py-2")}
+              title="Donate"
+              type="button"
+              onClick={() => {
+                if (donateButtonRef.current) {
+                  const r = donateButtonRef.current.getBoundingClientRect();
+                  setDonatePos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+                }
+                setDonateOpen((o) => !o);
+              }}
+            >
+              <Heart size={16} />
+            </button>
           </div>
 
           {/* ── Mobile dropdown menu ── */}
@@ -647,6 +667,18 @@ export function RoomHeader({
                 </span>
               )}
             </button>
+            <button
+              className={mobileItem}
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setDonatePos({ top: 64, right: 8 });
+                setDonateOpen(true);
+              }}
+            >
+              <Heart size={15} />
+              <span className="truncate">Donate</span>
+            </button>
             <Link className={mobileItem} href="/rooms">
               <ListMusic size={15} />
               <span className="truncate">Rooms</span>
@@ -674,6 +706,21 @@ export function RoomHeader({
             showCloseButton
           >
             {settingsForm}
+          </DropdownMenu>
+
+          <DropdownMenu
+            id="modal-donate"
+            open={donateOpen}
+            onClose={() => setDonateOpen(false)}
+            position={donatePos}
+            panelClass={theme.modalTranslucent}
+            label="Donate"
+            labelClass={theme.textMuted}
+            showCloseButton
+          >
+            <div style={{ width: "min(96vw, 320px)" }}>
+              <DonateSection />
+            </div>
           </DropdownMenu>
 
           {/* ── Equalizer panel ── */}
