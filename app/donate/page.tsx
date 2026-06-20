@@ -157,7 +157,7 @@ export default function DonatePage() {
                 aria-label={`Donate ${amt} rupees`}
                 className={`inline-flex items-center gap-3 rounded-2xl px-6 py-3 text-sm font-semibold transition focus:outline-none ${
                   isBig
-                    ? "h-14 bg-gradient-to-r from-pink-500 to-violet-500 text-white shadow-lg hover:from-pink-600 hover:to-violet-600"
+                    ? "h-14 bg-linear-to-r from-pink-500 to-violet-500 text-white shadow-lg hover:from-pink-600 hover:to-violet-600"
                     : "h-12 bg-violet-700/70 text-white hover:bg-violet-600"
                 } disabled:cursor-not-allowed disabled:opacity-60`}
               >

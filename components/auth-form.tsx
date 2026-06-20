@@ -165,15 +165,15 @@ export function AuthForm() {
       {/* ── Ambient background glows ── */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div
-          className="absolute -left-48 -top-48 h-[700px] w-[700px] rounded-full blur-[140px] transition-all duration-1000"
+          className="absolute -left-48 -top-48 h-175 w-175 rounded-full blur-[140px] transition-all duration-1000"
           style={{ background: theme.glow1, opacity: 0.55 }}
         />
         <div
-          className="absolute -bottom-40 -right-40 h-[600px] w-[600px] rounded-full blur-[120px] transition-all duration-1000"
+          className="absolute -bottom-40 -right-40 h-150 w-150 rounded-full blur-[120px] transition-all duration-1000"
           style={{ background: theme.glow2, opacity: 0.45 }}
         />
         <div
-          className="absolute left-1/2 top-1/2 h-[400px] w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[100px] opacity-[0.07] transition-all duration-1000"
+          className="absolute left-1/2 top-1/2 h-100 w-100 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[100px] opacity-[0.07] transition-all duration-1000"
           style={{ background: theme.accent }}
         />
       </div>
@@ -241,11 +241,11 @@ export function AuthForm() {
 
           {/* Feature cards */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="list" aria-label="Features">
-            {FEATURES.map((f) => (
+              {FEATURES.map((f) => (
               <article
                 key={f.title}
                 role="listitem"
-                className={`flex items-start gap-3.5 rounded-2xl border bg-gradient-to-br p-4 transition-all duration-300 hover:scale-[1.025] hover:brightness-110 ${f.colorClass}`}
+                className={`flex items-start gap-3.5 rounded-2xl border bg-linear-to-br p-4 transition-all duration-300 hover:scale-[1.025] hover:brightness-110 ${f.colorClass}`}
               >
                 <span className="mt-0.5 shrink-0 text-2xl leading-none" aria-hidden="true">
                   {f.icon}
@@ -266,7 +266,7 @@ export function AuthForm() {
             {AUDIENCE_PILLS.map((pill) => (
               <span
                 key={pill}
-                className="rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-xs font-semibold text-white/45 backdrop-blur-sm"
+                className="rounded-full border border-white/8 bg-white/4 px-3 py-1 text-xs font-semibold text-white/45 backdrop-blur-sm"
               >
                 {pill}
               </span>
@@ -293,7 +293,7 @@ export function AuthForm() {
 
             {/* Mode toggle */}
             <div
-              className="mb-4 flex rounded-2xl border border-white/[0.08] bg-white/[0.04] p-1 backdrop-blur-sm"
+              className="mb-4 flex rounded-2xl border border-white/8 bg-white/4 p-1 backdrop-blur-sm"
               role="tablist"
               aria-label="Authentication mode"
             >
@@ -316,7 +316,7 @@ export function AuthForm() {
             </div>
 
             {/* Auth card */}
-            <div className="rounded-3xl border border-white/[0.08] bg-white/[0.04] p-5 shadow-2xl backdrop-blur-2xl lg:p-6">
+            <div className="rounded-3xl border border-white/8 bg-white/4 p-5 shadow-2xl backdrop-blur-2xl lg:p-6">
               <header className="mb-4">
                 <h2 className="text-xl font-black text-white">
                   {isSignIn ? "Welcome back 👋" : "Join the party 🎉"}
@@ -339,7 +339,7 @@ export function AuthForm() {
                       <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">
                         Full name
                       </span>
-                      <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
+                      <div className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/5 px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/8">
                         <UserRound size={14} className="shrink-0 text-white/25" aria-hidden="true" />
                         <input
                           required
@@ -349,7 +349,7 @@ export function AuthForm() {
                           autoComplete="name"
                           minLength={2}
                           maxLength={60}
-                          className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none"
+                          className="w-full bg-transparent text-sm text-white placeholder-white/20 outline-none"
                         />
                       </div>
                     </label>
@@ -358,7 +358,7 @@ export function AuthForm() {
                       <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">
                         Email
                       </span>
-                      <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
+                      <div className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/5 px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/8">
                         <Mail size={14} className="shrink-0 text-white/25" aria-hidden="true" />
                         <input
                           required
@@ -367,7 +367,7 @@ export function AuthForm() {
                           onChange={(e) => updateField("email", e.target.value)}
                           placeholder="you@example.com"
                           autoComplete="email"
-                          className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none"
+                          className="w-full bg-transparent text-sm text-white placeholder-white/20 outline-none"
                         />
                       </div>
                     </label>
@@ -377,9 +377,9 @@ export function AuthForm() {
                 {isSignIn && (
                   <label className="block">
                     <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">Email</span>
-                    <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
+                    <div className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/5 px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/8">
                       <Mail size={14} className="shrink-0 text-white/25" aria-hidden="true" />
-                      <input required type="email" value={form.email} onChange={(e) => updateField("email", e.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none" />
+                      <input required type="email" value={form.email} onChange={(e) => updateField("email", e.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full bg-transparent text-sm text-white placeholder-white/20 outline-none" />
                     </div>
                   </label>
                 )}
@@ -388,26 +388,26 @@ export function AuthForm() {
                   <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-white/45">
                     Password
                   </span>
-                  <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/[0.08]">
+                  <div className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/5 px-3 py-2.5 transition-all duration-150 focus-within:border-white/20 focus-within:bg-white/8">
                     <KeyRound size={14} className="shrink-0 text-white/25" aria-hidden="true" />
-                    <input
-                      required
-                      type="password"
-                      value={form.password}
-                      onChange={(e) => updateField("password", e.target.value)}
-                      placeholder={isSignIn ? "Enter your password" : "Choose a strong password"}
-                      autoComplete={isSignIn ? "current-password" : "new-password"}
-                      minLength={6}
-                      maxLength={72}
-                      className="w-full bg-transparent text-sm text-white placeholder-white/[0.2] outline-none"
-                    />
+                      <input
+                        required
+                        type="password"
+                        value={form.password}
+                        onChange={(e) => updateField("password", e.target.value)}
+                        placeholder={isSignIn ? "Enter your password" : "Choose a strong password"}
+                        autoComplete={isSignIn ? "current-password" : "new-password"}
+                        minLength={6}
+                        maxLength={72}
+                        className="w-full bg-transparent text-sm text-white placeholder-white/20 outline-none"
+                      />
                   </div>
                 </label>
 
                 {error ? (
                   <p
                     role="alert"
-                    className="rounded-xl border border-red-500/20 bg-red-500/[0.1] px-3 py-2 text-xs font-semibold text-red-300"
+                    className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300"
                   >
                     {error}
                   </p>
@@ -464,7 +464,7 @@ export function AuthForm() {
                   title={t.label}
                   aria-label={`${t.label} theme`}
                   aria-pressed={themeId === t.id}
-                  className="h-[18px] w-[18px] rounded-full transition-all duration-200"
+                  className="h-4.5 w-4.5 rounded-full transition-all duration-200"
                   style={{
                     background: t.accent,
                     boxShadow:

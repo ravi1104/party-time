@@ -41,11 +41,12 @@ export async function POST(request: Request) {
   const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
 
   try {
+    // Razorpay expects payment_capture as 1/0 in some SDK/runtime environments.
     const order = (await razorpay.orders.create({
       amount,
       currency,
       receipt,
-      payment_capture: true,
+      payment_capture: 1,
       notes: { purpose: "donation" },
     })) as unknown as RazorpayOrderResponse;
 

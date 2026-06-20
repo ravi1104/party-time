@@ -32,7 +32,14 @@ export async function POST(request: Request) {
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest("hex");
 
-  if (expectedSignature !== razorpaySignature) {
+  // Constant-time comparison to avoid timing attacks
+  const expectedBuffer = Buffer.from(expectedSignature, "utf8");
+  const actualBuffer = Buffer.from(razorpaySignature, "utf8");
+  const match =
+    expectedBuffer.length === actualBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, actualBuffer);
+
+  if (!match) {
     return NextResponse.json({ error: "Signature mismatch. Payment is not verified." }, { status: 400 });
   }
 
