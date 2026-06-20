@@ -71,8 +71,30 @@ export async function verifyFirebasePassword(
     }
   );
 
-  if (!res.ok) return null;
-  const data = (await res.json()) as { localId: string; email: string; displayName?: string };
+  const data = (await res.json()) as {
+    localId?: string;
+    email?: string;
+    displayName?: string;
+    error?: { code?: number; message?: string };
+  };
+
+  if (!res.ok) {
+    // Auth.js deliberately turns a null Credentials result into CredentialsSignin.
+    // Log Firebase's reason on the server so production configuration failures are
+    // distinguishable from an invalid email/password, without logging credentials.
+    console.error("[firebase-auth] Password sign-in failed", {
+      status: res.status,
+      code: data.error?.code,
+      message: data.error?.message,
+    });
+    return null;
+  }
+
+  if (!data.localId || !data.email) {
+    console.error("[firebase-auth] Password sign-in returned an incomplete identity.");
+    return null;
+  }
+
   return {
     uid: data.localId,
     email: data.email,

@@ -60,6 +60,14 @@ async function getAuthUsersStore() {
         getFirebaseAuth();
         return { mode: "firebase" } as const;
       } catch (error) {
+        // A serverless production instance has no shared in-memory users. Falling
+        // back here turns a Firebase configuration problem into CredentialsSignin,
+        // which is both misleading and impossible for the user to resolve.
+        if (process.env.NODE_ENV === "production") {
+          console.error("[auth-store] Firebase Admin initialization failed in production.", error);
+          throw new Error("Firebase Admin is not configured correctly in production.");
+        }
+
         console.warn("Firebase unavailable, using in-memory auth store for local development.", error);
         return { mode: "memory", usersByEmail: inMemoryAuthUsersByEmail } as const;
       }
