@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AuthForm } from "@/components/auth-form";
 import DonateSection from "@/components/DonateSection";
+import { generateMetadata as generateSEOMetadata, generateJsonLd } from "@/lib/seo";
 
 export const runtime = "nodejs";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = generateSEOMetadata({
   title: "Party Time — Watch, Listen & Play Together | Private Entertainment Rooms",
   description:
     "Create private rooms to watch movies, listen to music, play games, and chat in real time with family and friends. Synchronized YouTube playback, live reactions, multiplayer games, voice & video calls — free for all ages.",
@@ -24,52 +25,16 @@ export const metadata: Metadata = {
     "private chat room",
     "all ages entertainment",
   ],
-  openGraph: {
-    title: "Party Time — Your Private Entertainment Universe",
-    description:
-      "Sync movies, music & games with the people who matter most. Real-time chat, emoji reactions, voice & video calls — all in private rooms. Free, no ads, all ages.",
-    type: "website",
-    siteName: "Party Time",
-    locale: "en_US",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Party Time — Watch, Listen & Play Together",
-    description:
-      "Private entertainment rooms for families, friends & couples. Synchronized movies, music, multiplayer games, and live chat — for all ages.",
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true },
-  },
-};
+  type: "website",
+  canonical: "/",
+});
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
+const jsonLd = generateJsonLd({
   name: "Party Time",
   description:
     "Private entertainment rooms for synchronized movies, music, games, and chat. Perfect for families, friends, and couples of all ages.",
-  applicationCategory: "EntertainmentApplication",
-  operatingSystem: "Any",
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "USD",
-  },
-  featureList: [
-    "Synchronized YouTube playback",
-    "Shared music playlists",
-    "Multiplayer drawing game",
-    "Snake & Ladder board game",
-    "Real-time chat with reactions",
-    "GIF sharing",
-    "Voice and video calls",
-    "Private rooms",
-    "Free for all ages",
-  ],
-};
+  type: "WebApplication",
+});
 
 export default async function Home() {
   const session = await auth();

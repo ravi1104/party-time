@@ -18,9 +18,15 @@ function badRequest(message: string) {
 }
 
 export async function POST(request: Request) {
-  if (!keyId || !keySecret) {
+  if (!keyId) {
     return NextResponse.json(
-      { error: "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET." },
+      { error: "Razorpay is not configured. Set RAZORPAY_KEY_ID in your environment variables." },
+      { status: 500 }
+    );
+  }
+  if (!keySecret) {
+    return NextResponse.json(
+      { error: "Razorpay secret is not configured. Set RAZORPAY_KEY_SECRET in your environment variables." },
       { status: 500 }
     );
   }
@@ -56,8 +62,21 @@ export async function POST(request: Request) {
       currency: order.currency,
     });
   } catch (error: unknown) {
-    const err = error as { statusCode?: number; error_description?: string; error?: string };
+    const err = error as { statusCode?: number; error_description?: string; error?: string; code?: string };
     const status = err.statusCode === 401 ? 401 : 500;
+
+    console.error("[razorpay] Error details:", {
+      statusCode: err.statusCode,
+      code: err.code,
+      error: err.error,
+      error_description: err.error_description,
+      fullError: JSON.stringify(error),
+    });
+
+    if (err.statusCode === 401) {
+      console.error("[razorpay] 401 Auth failed. Check: RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in env vars");
+    }
+
     return NextResponse.json(
       { error: err.error_description ?? err.error ?? "Unable to create Razorpay order." },
       { status }

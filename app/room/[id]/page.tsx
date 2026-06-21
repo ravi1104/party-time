@@ -3,6 +3,10 @@ import { auth } from "@/auth";
 import MovieRoom from "@/components/movie-room";
 import { getRoomDetails, normalizeRoomId } from "@/lib/room-store";
 
+export const metadata = {
+  robots: { index: false, follow: false },
+};
+
 export const runtime = "nodejs";
 
 interface RoomPageProps {

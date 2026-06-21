@@ -17,12 +17,16 @@ const bodyFont = DM_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: process.env.NEXT_PUBLIC_SITE_URL || process.env.AUTH_URL || process.env.NEXTAUTH_URL
+    ? new URL(process.env.NEXT_PUBLIC_SITE_URL || process.env.AUTH_URL || process.env.NEXTAUTH_URL!)
+    : undefined,
   title: {
     default: "Party Time — Watch, Listen & Play Together",
     template: "%s | Party Time",
   },
   description:
     "Private entertainment rooms for synchronized movies, music, games, and live chat. Perfect for families, friends, and couples of all ages.",
+  robots: { index: true, follow: true },
   appleWebApp: {
     capable: true,
     title: "Party Time",
