@@ -22,9 +22,9 @@ const PANEL_MARGIN = 8;
 
 const QUALITY_LABELS: Record<string, string> = {
   balanced: "Auto",
-  hd: "HD",
-  saver: "Saver",
-  "super-saver": "Super",
+  hd: "Hight",
+  saver: "Medium",
+  "super-saver": "Low",
 };
 
 function clamp(value: number, min: number, max: number) {

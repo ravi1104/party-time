@@ -125,7 +125,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
   const [micSensitivity, setMicSensitivity] = useState(100);
   const [voiceVolume, setVoiceVolume] = useState(85);
   const [speakerMuted, setSpeakerMuted] = useState(false);
-  const [quality, setQuality] = useState<MediaQuality>("super-saver");
+  const [quality, setQuality] = useState<MediaQuality>("hd");
   const [permissionError, setPermissionError] = useState("");
   const [remoteMedia, setRemoteMedia] = useState<RemoteMediaState[]>([]);
   const [localPreviewStream, setLocalPreviewStream] = useState<MediaStream | null>(null);
