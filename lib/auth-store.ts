@@ -123,10 +123,32 @@ export async function verifyUserCredentials(email: string, password: string): Pr
       return valid ? sanitizeUser(user) : null;
     }
 
-    // Firebase Auth is the login source of truth. Avoid a Firestore lookup here
-    // so login completes after one network request.
-    const identity = await verifyFirebasePassword(normalizeEmail(email), password);
+    // Firebase Auth is the login source of truth.
+    const normalizedEmail = normalizeEmail(email);
+    const identity = await verifyFirebasePassword(normalizedEmail, password);
     if (!identity) return null;
+
+    // Try to find existing Firestore profile and merge with Firebase identity
+    let firestoreUser: StoredUser | null = null;
+    try {
+      const snap = await getFirestoreDb()
+        .collection(usersCollection)
+        .where("id", "==", identity.uid)
+        .limit(1)
+        .get();
+      if (!snap.empty) {
+        firestoreUser = userStoreSchema.parse({ users: [snap.docs[0].data()] }).users[0];
+      }
+    } catch (err) {
+      console.warn("[auth-store] Failed to lookup Firestore profile, will use Firebase identity only", err);
+    }
+
+    // If we have Firestore profile, use it (with Firebase data as fallback)
+    if (firestoreUser) {
+      return sanitizeUser(firestoreUser);
+    }
+
+    // Otherwise, return Firebase identity (create a basic profile from Firebase)
     return {
       id: identity.uid,
       name: identity.name,

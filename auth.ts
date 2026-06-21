@@ -58,15 +58,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           });
 
           if (!parsed.success) {
+            console.warn("[auth] Validation failed:", parsed.error.issues[0]?.message);
             return null;
           }
 
           const user = await verifyUserCredentials(parsed.data.email, parsed.data.password);
 
           if (!user) {
+            console.warn("[auth] User verification failed for email:", parsed.data.email);
             return null;
           }
 
+          console.log("[auth] Login successful for user:", user.id, user.email);
           return {
             id: user.id,
             name: user.name,

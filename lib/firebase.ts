@@ -59,6 +59,7 @@ export async function verifyFirebasePassword(
 ): Promise<{ uid: string; email: string; name: string } | null> {
   const apiKey = process.env.FIREBASE_WEB_API_KEY;
   if (!apiKey) {
+    console.error("[firebase-auth] Missing FIREBASE_WEB_API_KEY. Check environment variables.");
     throw new Error("Missing FIREBASE_WEB_API_KEY for password verification.");
   }
 
@@ -79,25 +80,27 @@ export async function verifyFirebasePassword(
   };
 
   if (!res.ok) {
-    // Auth.js deliberately turns a null Credentials result into CredentialsSignin.
-    // Log Firebase's reason on the server so production configuration failures are
-    // distinguishable from an invalid email/password, without logging credentials.
     console.error("[firebase-auth] Password sign-in failed", {
       status: res.status,
       code: data.error?.code,
       message: data.error?.message,
+      email: email,
     });
     return null;
   }
 
-  if (!data.localId || !data.email) {
-    console.error("[firebase-auth] Password sign-in returned an incomplete identity.");
+  const uid = data.localId;
+  const returnedEmail = data.email || email;
+  const displayName = data.displayName?.trim() || returnedEmail.split("@")[0] || "Party Time member";
+
+  if (!uid) {
+    console.error("[firebase-auth] Password sign-in returned missing uid.");
     return null;
   }
 
   return {
-    uid: data.localId,
-    email: data.email,
-    name: data.displayName?.trim() || data.email.split("@")[0] || "Party Time member",
+    uid,
+    email: returnedEmail,
+    name: displayName,
   };
 }
