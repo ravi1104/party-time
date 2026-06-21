@@ -35,7 +35,7 @@ interface SEOMetadataOptions {
   description?: string;
   keywords?: string[];
   ogImage?: string;
-  type?: "website" | "article" | "app";
+  type?: "website" | "article";
   locale?: string;
   twitterHandle?: string;
   canonical?: string;

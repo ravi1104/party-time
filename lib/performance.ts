@@ -10,8 +10,8 @@ export interface PerformanceMetric {
 }
 
 export interface PerformanceThresholds {
-  slow: number; // milliseconds
-  critical: number; // milliseconds
+  slow: number;
+  critical: number;
 }
 
 const DEFAULT_THRESHOLDS: PerformanceThresholds = {
@@ -19,18 +19,35 @@ const DEFAULT_THRESHOLDS: PerformanceThresholds = {
   critical: 3000,
 };
 
+interface LargestContentfulPaint extends PerformanceEntry {
+  renderTime: number;
+  loadTime: number;
+}
+
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+  hadRecentInput: boolean;
+}
+
 class PerformanceMonitor {
   private metrics: PerformanceMetric[] = [];
   private thresholds = DEFAULT_THRESHOLDS;
 
   constructor(thresholds: Partial<PerformanceThresholds> = {}) {
-    this.thresholds = { ...DEFAULT_THRESHOLDS, ...thresholds };
+    this.thresholds = {
+      ...DEFAULT_THRESHOLDS,
+      ...thresholds,
+    };
   }
 
   /**
    * Record a performance metric
    */
-  record(name: string, duration: number, tags?: Record<string, string>): void {
+  record(
+    name: string,
+    duration: number,
+    tags?: Record<string, string>
+  ): void {
     const metric: PerformanceMetric = {
       name,
       duration,
@@ -40,7 +57,6 @@ class PerformanceMonitor {
 
     this.metrics.push(metric);
 
-    // Log if it exceeds thresholds
     if (duration > this.thresholds.critical) {
       console.error(
         JSON.stringify({
@@ -70,17 +86,17 @@ class PerformanceMonitor {
   getSummary() {
     if (this.metrics.length === 0) return null;
 
-    const totalDuration = this.metrics.reduce((sum, m) => sum + m.duration, 0);
-    const avgDuration = totalDuration / this.metrics.length;
-    const maxDuration = Math.max(...this.metrics.map((m) => m.duration));
-    const minDuration = Math.min(...this.metrics.map((m) => m.duration));
+    const totalDuration = this.metrics.reduce(
+      (sum, m) => sum + m.duration,
+      0
+    );
 
     return {
       count: this.metrics.length,
       total: totalDuration,
-      average: avgDuration,
-      max: maxDuration,
-      min: minDuration,
+      average: totalDuration / this.metrics.length,
+      max: Math.max(...this.metrics.map((m) => m.duration)),
+      min: Math.min(...this.metrics.map((m) => m.duration)),
     };
   }
 
@@ -99,13 +115,10 @@ class PerformanceMonitor {
   }
 }
 
-/**
- * Global performance monitor instance
- */
 export const globalPerformanceMonitor = new PerformanceMonitor();
 
 /**
- * Measure execution time of a function
+ * Measure async function
  */
 export async function measureAsync<T>(
   name: string,
@@ -113,6 +126,7 @@ export async function measureAsync<T>(
   tags?: Record<string, string>
 ): Promise<T> {
   const startTime = performance.now();
+
   try {
     return await fn();
   } finally {
@@ -122,7 +136,7 @@ export async function measureAsync<T>(
 }
 
 /**
- * Measure execution time of a synchronous function
+ * Measure sync function
  */
 export function measureSync<T>(
   name: string,
@@ -130,6 +144,7 @@ export function measureSync<T>(
   tags?: Record<string, string>
 ): T {
   const startTime = performance.now();
+
   try {
     return fn();
   } finally {
@@ -139,74 +154,103 @@ export function measureSync<T>(
 }
 
 /**
- * Web Vitals tracking
+ * Web Vitals
  */
 export interface WebVitals {
-  fcp?: number; // First Contentful Paint
-  lcp?: number; // Largest Contentful Paint
-  fid?: number; // First Input Delay
-  cls?: number; // Cumulative Layout Shift
-  ttfb?: number; // Time to First Byte
+  fcp?: number;
+  lcp?: number;
+  fid?: number;
+  cls?: number;
+  ttfb?: number;
 }
 
-export function trackWebVitals(callback: (vitals: WebVitals) => void): void {
+export function trackWebVitals(
+  callback: (vitals: WebVitals) => void
+): void {
   if (typeof window === "undefined") return;
 
   const vitals: WebVitals = {};
 
-  // Track LCP (Largest Contentful Paint)
   if ("PerformanceObserver" in window) {
+    // LCP
     try {
       const observer = new PerformanceObserver((list) => {
         const entries = list.getEntries();
-        const lastEntry = entries[entries.length - 1];
-        vitals.lcp = Math.round(lastEntry.renderTime || lastEntry.loadTime);
-        callback(vitals);
+
+        if (entries.length > 0) {
+          const lastEntry =
+            entries[entries.length - 1] as LargestContentfulPaint;
+
+          vitals.lcp = Math.round(
+            lastEntry.renderTime || lastEntry.loadTime || 0
+          );
+
+          callback(vitals);
+        }
       });
-      observer.observe({ entryTypes: ["largest-contentful-paint"] });
+
+      observer.observe({
+        type: "largest-contentful-paint",
+        buffered: true,
+      });
     } catch {
-      // LCP not supported
+      // ignored
     }
 
-    // Track CLS (Cumulative Layout Shift)
+    // CLS
     try {
       const clsObserver = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          const layoutShift = entry as PerformanceEntry & {
-            hadRecentInput?: boolean;
-            value?: number;
-          };
+          const layoutShift = entry as LayoutShift;
+
           if (!layoutShift.hadRecentInput) {
-            vitals.cls = (vitals.cls || 0) + (layoutShift.value || 0);
+            vitals.cls =
+              (vitals.cls || 0) + (layoutShift.value || 0);
           }
         }
+
         callback(vitals);
       });
-      clsObserver.observe({ entryTypes: ["layout-shift"] });
+
+      clsObserver.observe({
+        type: "layout-shift",
+        buffered: true,
+      });
     } catch {
-      // CLS not supported
+      // ignored
     }
   }
 
-  // Track FCP (First Contentful Paint) via navigation timing
-  if ("navigation" in performance) {
-    const navTiming = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  // Navigation timing
+  try {
+    const navTiming = performance.getEntriesByType(
+      "navigation"
+    )[0] as PerformanceNavigationTiming | undefined;
+
     if (navTiming) {
       vitals.fcp = Math.round(navTiming.responseEnd);
       vitals.ttfb = Math.round(navTiming.responseStart);
+
       callback(vitals);
     }
+  } catch {
+    // ignored
   }
 }
 
 /**
- * Send metrics to an analytics service
+ * Send metrics to analytics endpoint
  */
-export async function sendMetrics(endpoint: string, metrics: PerformanceMetric[]): Promise<void> {
+export async function sendMetrics(
+  endpoint: string,
+  metrics: PerformanceMetric[]
+): Promise<void> {
   try {
     await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(metrics),
     });
   } catch (error) {
