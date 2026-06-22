@@ -35,7 +35,7 @@ interface RazorpayWindow extends Window {
 const CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
 export default function DonateSection() {
-  const [amount, setAmount] = useState("1.00");
+  const [amount, setAmount] = useState("10.00");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
