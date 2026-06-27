@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { useRoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
+import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
@@ -35,7 +36,7 @@ const PlaylistSidebar = dynamic(
 );
 import { cn, getTheme, resolveAccentColor } from "@/components/movie-room/theme";
 import { DropdownMenu } from "@/components/movie-room/DropdownMenu";
-import { Paintbrush, Trash2, X as XIcon } from "lucide-react";
+import { Dices, Paintbrush, Trash2, X as XIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { EphemeralMediaMessage, PendingRoomMessage, PresenceUser, ScreenEmoji } from "@/components/movie-room/types";
 import type { RoomButtonColor, RoomDetails, RoomHistoryItem, RoomMessage, RoomPlaylist, RoomPlaylistTrack, RoomTemporaryItem } from "@/lib/room-schema";
@@ -284,6 +285,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   // This avoids loading game server resources when a user is alone.
   const [gameSocketReady, setGameSocketReady] = useState(false);
   const game = useDrawingGame({ roomId: room.id, viewerName: gameViewerName, viewerAvatar: userProfile?.avatarUrl, enabled: gameSocketReady || gameMode || gameJoined, joined: gameJoined });
+  const snakeLadder = useSnakeLadderGame({
+    roomId: room.id,
+    viewerName: gameViewerName,
+    viewerAvatar: userProfile?.avatarUrl,
+    viewerId: viewer?.id,
+    enabled: gameSocketReady || snakeLadderMode,
+    joined: snakeLadderMode,
+  });
   const [, setPlayerReady] = useState(false);
   const [localVolume, setLocalVolume] = useState(() => {
     try {
@@ -2863,6 +2872,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           onSnakeLadderClick={() => {
             setSnakeLadderMode((m) => !m);
             if (!snakeLadderMode) setGameMode(false);
+            snakeLadder.dismissInvite();
           }}
         />
 
@@ -2913,6 +2923,45 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             {error}
           </div>
         ) : null}
+
+        {/* Snake & Ladder invite — phone-call-style full-screen overlay */}
+        {snakeLadder.gameInvite && !snakeLadderMode && typeof document !== "undefined" && createPortal(
+          <div className="fixed inset-0 z-99997 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <div className="relative flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-slate-900/95 px-10 py-8 shadow-2xl">
+              <div className="relative flex h-20 w-20 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-20" />
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/20">
+                  <Dices size={28} className="text-amber-300" />
+                </span>
+              </div>
+              <div className="text-center">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-white/50">Game Invite</p>
+                <p className="mt-1 text-2xl font-black text-white">{snakeLadder.gameInvite.requestedByName}</p>
+                <p className="mt-0.5 text-sm text-white/50">wants to play Snake &amp; Ladder</p>
+              </div>
+              <div className="flex gap-6">
+                <button
+                  type="button"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition hover:bg-emerald-400 active:scale-95"
+                  onClick={() => { setSnakeLadderMode(true); setGameMode(false); snakeLadder.dismissInvite(); }}
+                  title="Join game"
+                >
+                  <Dices size={22} />
+                </button>
+                <button
+                  type="button"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-400 active:scale-95"
+                  onClick={snakeLadder.dismissInvite}
+                  title="Decline"
+                >
+                  <XIcon size={22} />
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
         {/* Drawing game invite — phone-call-style full-screen overlay */}
         {game.gameInvite && !gameMode && typeof document !== "undefined" && createPortal(
@@ -3070,11 +3119,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             gameMode={gameMode}
             snakeLadderMode={snakeLadderMode}
             snakeLadderPanelConfig={{
-              roomId: room.id,
-              viewerName: gameViewerName,
-              viewerAvatar: userProfile?.avatarUrl,
-              viewerId: viewer?.id,
               theme,
+              game: snakeLadder,
               onExit: () => setSnakeLadderMode(false),
             }}
             drawingGameProps={{

@@ -1,19 +1,15 @@
 "use client";
-import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 import { SnakeLadderGame } from "./SnakeLadderGame";
 import type { MovieRoomTheme } from "@/components/movie-room/theme";
+import type { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 
 export interface SnakeLadderPanelConfig {
-  roomId: string;
-  viewerName: string;
-  viewerAvatar?: string | null;
-  viewerId?: string | null;
   theme: MovieRoomTheme;
+  game: ReturnType<typeof useSnakeLadderGame>;
   onExit: () => void;
 }
 
-export function SnakeLadderPanel({ roomId, viewerName, viewerAvatar, viewerId, theme, onExit }: SnakeLadderPanelConfig) {
-  const sl = useSnakeLadderGame({ roomId, viewerName, viewerAvatar, viewerId, enabled: true, joined: true });
+export function SnakeLadderPanel({ theme, game: sl, onExit }: SnakeLadderPanelConfig) {
   return (
     <SnakeLadderGame
       theme={theme}

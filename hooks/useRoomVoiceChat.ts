@@ -55,23 +55,18 @@ const iceServers: RTCIceServer[] = [
 
 // Backend utility function (e.g., in a server action or API route)
 export function getIceServers() {
-  // Define your base STUN server (safe to be public)
-  const baseServers = [
-    { urls: "stun:161.118.176.235:3478" }
-  ];
-
   // Read the secure server-side environment variables
   const turnUrls = process.env.TURN_URLS?.split(",").map((url) => url.trim()).filter(Boolean) ?? [];
   const username = process.env.TURN_USERNAME;
   const credential = process.env.TURN_CREDENTIAL;
 
   if (!turnUrls.length || !username || !credential) {
-    return baseServers;
+    return iceServers;
   }
 
   // Combine STUN and TURN
   return [
-    ...baseServers,
+    ...iceServers,
     {
       urls: turnUrls,
       username: username,
@@ -116,6 +111,14 @@ function getMediaDevices() {
     throw new Error("Media devices are not available in this browser.");
   }
   return navigator.mediaDevices;
+}
+
+function isNegotiationSignal(kind: unknown) {
+  return kind === "offer" || kind === "answer" || kind === "ice";
+}
+
+function hasActiveRemoteScreen(statuses: Map<string, PublishedState>) {
+  return Array.from(statuses.values()).some((status) => status.screen);
 }
 
 export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal }: UseRoomVoiceChatOptions) {
@@ -272,6 +275,9 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     remoteStatusRef.current.delete(userId);
     pendingIceCandidatesRef.current.delete(userId);
     makingOfferRef.current.delete(userId);
+    const anyScreen = hasActiveRemoteScreen(remoteStatusRef.current);
+    remoteScreenActiveRef.current = anyScreen;
+    setRemoteScreenActive(anyScreen);
     refreshRemoteMedia();
   }, [refreshRemoteMedia]);
 
@@ -287,8 +293,10 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
     remoteStatusRef.current.clear();
     pendingIceCandidatesRef.current.clear();
     makingOfferRef.current.clear();
+    remoteScreenActiveRef.current = false;
     setRemoteMedia([]);
     setRemoteScreenStream(null);
+    setRemoteScreenActive(false);
   }, []);
 
   useEffect(() => {
@@ -401,12 +409,12 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
 
   const renegotiateAll = useCallback(() => {
     if (!callActiveRef.current && !screenEnabledRef.current && !remoteScreenActiveRef.current) return;
+    emitStatus();
     for (const userId of remoteUserIds) {
       ensurePeer(userId);
       syncTracksToPeer(userId);
       void sendOffer(userId);
     }
-    emitStatus();
   }, [emitStatus, ensurePeer, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   useEffect(() => {
@@ -429,7 +437,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       if (hasAnyLocalMedia) void sendOffer(userId);
       emitStatus(userId);
     }
-  }, [callActive, screenEnabled, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
+  }, [callActive, screenEnabled, remoteScreenActive, closePeer, emitStatus, ensurePeer, hasAnyLocalMedia, iceServerVersion, remoteUserIds, sendOffer, syncTracksToPeer]);
 
   const flushPendingIceCandidates = useCallback(async (userId: string, pc: RTCPeerConnection) => {
     const pending = pendingIceCandidatesRef.current.get(userId);
@@ -616,7 +624,10 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
           screenStreamRef.current = null;
           setLocalScreenStream(null);
           updateLocalPreview();
-          renegotiateAll();
+          emitStatus();
+          if (callActiveRef.current || remoteScreenActiveRef.current) {
+            renegotiateAll();
+          }
         });
       } else {
         stopStream(screenStreamRef.current);
@@ -624,13 +635,21 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
         setLocalScreenStream(null);
       }
       updateLocalPreview();
-      renegotiateAll();
+      if (next) {
+        renegotiateAll();
+      } else {
+        emitStatus();
+        if (callActiveRef.current || remoteScreenActiveRef.current) {
+          renegotiateAll();
+        }
+      }
     } catch (error) {
       publishedRef.current = { ...publishedRef.current, screen: false };
       setScreenEnabled(false);
+      emitStatus();
       setPermissionError(error instanceof Error ? error.message : "Screen share failed.");
     }
-  }, [canShareScreen, quality, renegotiateAll, updateLocalPreview]);
+  }, [canShareScreen, emitStatus, renegotiateAll, updateLocalPreview]);
 
   const handleVoiceSignal = useCallback(async (payload: Record<string, unknown>) => {
     const signal = payload as Partial<VoiceSignal> & { fromUserId?: string; fromName?: string };
@@ -647,7 +666,7 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       });
       // When any remote user starts/stops screen share, update remoteScreenActive so
       // this client creates (or tears down) peer connections to receive the stream.
-      const anyScreen = Array.from(remoteStatusRef.current.values()).some((s) => s.screen);
+      const anyScreen = hasActiveRemoteScreen(remoteStatusRef.current);
       if (anyScreen !== remoteScreenActiveRef.current) {
         remoteScreenActiveRef.current = anyScreen;
         setRemoteScreenActive(anyScreen);
@@ -686,7 +705,18 @@ export function useRoomVoiceChat({ roomId, currentUserId, users, sendVoiceSignal
       return;
     }
 
-    if (!callActiveRef.current) return;
+    if (isNegotiationSignal(signal.kind) && !callActiveRef.current && !screenEnabledRef.current && !remoteScreenActiveRef.current) {
+      remoteStatusRef.current.set(fromUserId, {
+        mic: false,
+        camera: false,
+        screen: signal.kind === "offer",
+      });
+      remoteScreenActiveRef.current = true;
+      setRemoteScreenActive(true);
+      refreshRemoteMedia();
+    }
+
+    if (!callActiveRef.current && !screenEnabledRef.current && !remoteScreenActiveRef.current) return;
 
     const pc = ensurePeer(fromUserId);
     if (!pc) return;

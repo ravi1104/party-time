@@ -22,7 +22,7 @@ const PANEL_MARGIN = 8;
 
 const QUALITY_LABELS: Record<string, string> = {
   balanced: "Auto",
-  hd: "Hight",
+  hd: "High",
   saver: "Medium",
   "super-saver": "Low",
 };

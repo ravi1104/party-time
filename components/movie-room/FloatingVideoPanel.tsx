@@ -12,6 +12,7 @@ const MIN_W = 120;
 const MIN_H = 90;
 // Minimum px of panel that must remain visible before the tab appears
 const PEEK = 32;
+const FLOATING_VIDEO_Z = 100000;
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(Math.max(v, lo), hi);
@@ -202,8 +203,8 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
       {hiddenEdge && (
         <button
           type="button"
-          className="fixed z-10000 flex items-center justify-center bg-black/75 text-white backdrop-blur-sm cursor-grab active:cursor-grabbing active:bg-black/95 transition-colors"
-          style={{ ...tabStyle, touchAction: "none" }}
+          className="fixed flex items-center justify-center bg-black/75 text-white backdrop-blur-sm cursor-grab active:cursor-grabbing active:bg-black/95 transition-colors"
+          style={{ ...tabStyle, zIndex: FLOATING_VIDEO_Z + 1, touchAction: "none" }}
           onPointerDown={onTabPointerDown}
           onClick={onTabClick}
           title="Drag or tap to pull video back"
@@ -214,10 +215,11 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
 
       {/* Video panel — free drag, slides behind edges */}
       <div
-        className="fixed z-9999 select-none"
+        className="fixed select-none"
         style={{
           left: pos.left,
           top: pos.top,
+          zIndex: FLOATING_VIDEO_Z,
           transition: snapping ? "left 300ms cubic-bezier(0.34,1.56,0.64,1), top 300ms cubic-bezier(0.34,1.56,0.64,1)" : undefined,
         }}
       >
@@ -242,7 +244,7 @@ export function FloatingVideoPanel({ voice }: FloatingVideoPanelProps) {
         <div
           ref={panelRef}
           className="absolute top-0 left-0 cursor-grab overflow-hidden rounded-xl shadow-2xl active:cursor-grabbing"
-          style={{ width: size.width, height: size.height, touchAction: "none" }}
+          style={{ width: size.width, height: size.height, zIndex: 1, touchAction: "none", transform: "translateZ(0)" }}
           onPointerDown={startMove}
         >
           {remoteWithVideo ? (
