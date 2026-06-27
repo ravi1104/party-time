@@ -9,7 +9,7 @@ import { GiphyFetch } from "@giphy/js-fetch-api";
 import type { IGif } from "@giphy/js-types";
 
 const Grid = dynamic(() => import("@giphy/react-components").then((m) => m.Grid), { ssr: false, loading: () => <div className="flex h-20 items-center justify-center text-xs text-white/40">Loading GIFs…</div> });
-import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paintbrush, Paperclip, Play, Plus, Send, Settings, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Loader2, MessageCircle, Paintbrush, Paperclip, Play, Plus, Bot, Send, Settings, Trash2, Upload, X } from "lucide-react";
 import type { GameChatMessage } from "@/hooks/useDrawingGame";
 import type { RoomDetails, RoomMessage } from "@/lib/room-schema";
 import type { EphemeralMediaMessage, PendingRoomMessage, TypingUser } from "./types";
@@ -217,9 +217,12 @@ export function ChatPanel({
   const [deleteMenuOpen, setDeleteMenuOpen] = useState(false);
   const [deleteMenuPos, setDeleteMenuPos] = useState({ top: 0, right: 0 });
   const [settingsMenuPos, setSettingsMenuPos] = useState({ top: 0, right: 0 });
+  const [botMenuOpen, setBotMenuOpen] = useState(false);
+  const [botMenuPos, setBotMenuPos] = useState({ top: 0, right: 0 });
   const [pickerPos, setPickerPos] = useState({ top: 0, left: 0 });
   const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const botButtonRef = useRef<HTMLButtonElement | null>(null);
   const bottomBarRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const [nameDraft, setNameDraft] = useState(userProfile?.displayName ?? viewer?.name ?? "");
@@ -496,6 +499,22 @@ export function ChatPanel({
             <ChevronRight size={16} />
           </button>
           <button
+            ref={botButtonRef}
+            className={cn(iconButtonClass, botMenuOpen ? theme.button : "")}
+            title="Open PartyBot"
+            type="button"
+            onClick={() => {
+              if (!botMenuOpen && botButtonRef.current) {
+                const r = botButtonRef.current.getBoundingClientRect();
+                setBotMenuPos({ top: r.bottom + 8, right: window.innerWidth - r.right });
+              }
+              setBotMenuOpen((open) => !open);
+            }}
+            aria-expanded={botMenuOpen}
+          >
+            <Bot size={16} />
+          </button>
+          <button
             ref={settingsButtonRef}
             className={cn(iconButtonClass, chatSettingsOpen ? theme.button : "")}
             title="Chat settings"
@@ -562,6 +581,54 @@ export function ChatPanel({
               <X size={14} className="shrink-0" />
               Clear notifications
             </button>
+          </DropdownMenu>
+          <DropdownMenu
+            id="modal-bot-help"
+            open={botMenuOpen}
+            onClose={() => setBotMenuOpen(false)}
+            position={botMenuPos}
+            label="PartyBot"
+            labelClass={theme.textMuted}
+            className="w-72"
+            panelClass={theme.modalTranslucent}
+          >
+            <div className="grid gap-3 p-3">
+              <div>
+                <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>PartyBot</p>
+                <p className="mt-1 text-sm font-semibold text-white">Try @bot for music, room vibes, and instant playlists.</p>
+              </div>
+              <div className="grid gap-2">
+                {MOOD_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion.label}
+                    type="button"
+                    className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-left text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/10"
+                    onClick={() => {
+                      handleQuickBotSuggestion(suggestion.text);
+                      setBotMenuOpen(false);
+                    }}
+                  >
+                    <span className="mr-2">{suggestion.label}</span>
+                    <span className="text-[11px] text-white/60">{suggestion.text}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-2">
+                {BOT_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-left text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/10"
+                    onClick={() => {
+                      handleQuickBotSuggestion(suggestion);
+                      setBotMenuOpen(false);
+                    }}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
           </DropdownMenu>
         </div>
       </div>
@@ -923,7 +990,7 @@ export function ChatPanel({
                       event.preventDefault();
                       openReactionMenu(message.id, event.currentTarget.getBoundingClientRect());
                     }}
-                    style={{ touchAction: "manipulation", userSelect: "none", WebkitTouchCallout: "none" } as CSSProperties}
+                    style={{ touchAction: "manipulation", WebkitTouchCallout: "none" } as CSSProperties}
                   >
                     <p className="wrap-break-word text-sm leading-relaxed">
                       {parseTextParts(message.text).map((part, i) =>
@@ -1193,33 +1260,6 @@ export function ChatPanel({
             <Send size={13} />
           </button>
         </form>
-        <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-          {MOOD_SUGGESTIONS.map((suggestion) => (
-            <button
-              key={suggestion.label}
-              type="button"
-              onClick={() => handleQuickBotSuggestion(suggestion.text)}
-              className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200 transition hover:border-amber-300/50 hover:bg-amber-400/20 hover:text-amber-100"
-            >
-              {suggestion.label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-          {BOT_SUGGESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              onClick={() => handleQuickBotSuggestion(suggestion)}
-              className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300 transition hover:border-amber-400/40 hover:bg-amber-400/15 hover:text-amber-200"
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1.5 text-center text-[10px] font-semibold text-amber-400/80 leading-snug">
-          Try <span className="font-black text-amber-400">@bot</span> for music, room vibes, and instant playlists
-        </p>
       </div>
 
       {activeReactionMessageId ? createPortal(

@@ -8,7 +8,7 @@ import { useRoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
 import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
 import { useLocalMedia } from "@/hooks/useLocalMedia";
-import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
+import { PlayerPanel, type SubtitleLibraryItem } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
@@ -350,6 +350,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const lastYTStateRef = useRef(-1); // tracks previous YouTube player state to detect buffering-induced PAUSED
   const ytSeekDetectRef = useRef<{ time: number; ts: number } | null>(null); // for polling-based YouTube UI seek detection
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [subtitleLibrary, setSubtitleLibrary] = useState<SubtitleLibraryItem[]>([]);
   const roomRef = useRef(initialRoom);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -384,6 +385,13 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
     if (syncType.startsWith("media:")) {
       localMediaSyncHandlerRef.current(syncType, payload);
+      return;
+    }
+    if (syncType === "subtitle-library" && Array.isArray(payload.items)) {
+      const nextItems = (payload.items as SubtitleLibraryItem[]).filter(
+        (item): item is SubtitleLibraryItem => Boolean(item && typeof item === "object" && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.cues))
+      );
+      setSubtitleLibrary(nextItems);
       return;
     }
     // Chat message from another client — show instantly.
@@ -540,6 +548,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   });
   sendRoomSyncRef.current = sendRoomSync;
 
+  const handleSubtitleLibraryChange = useCallback(
+    (items: SubtitleLibraryItem[]) => {
+      setSubtitleLibrary(items);
+      sendRoomSync("subtitle-library", { items });
+    },
+    [sendRoomSync]
+  );
+
   const effectiveOnlineUsers: PresenceUser[] = useMemo(() => {
     const mapped = wsOnlineUsers.map((u) => {
       if (viewer?.id && u.userId === viewer.id) {
@@ -578,7 +594,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [effectiveOnlineUsers]
   );
   const onlineCount = effectiveOnlineUsers.length;
-  const isOwner = !!viewer?.id && room.ownerId === viewer.id;
+  const isRoomOwner = !!viewer?.id && room.ownerId === viewer.id;
   const voiceChat = useRoomVoiceChat({
     roomId,
     currentUserId: viewer?.id ?? null,
@@ -593,7 +609,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     currentUserId: viewer?.id ?? null,
     currentUserName: userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Host",
     users: effectiveOnlineUsers,
-    canHost: isOwner,
+    canHost: isRoomOwner,
     sendSignal: sendLocalMediaSignal,
     sendSync: sendRoomSync,
   });
@@ -2415,6 +2431,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     }
   }
 
+  const BOT_NOW_PLAYING_RE = /^@bot\s+(?:what(?:'s|\s+is)\s+(?:playing|on)|now\s+playing|current(?:\s+song)?)/i;
+
   async function sendChatText(nextText: string) {
     const text = nextText.trim();
     if (!text) return;
@@ -2458,12 +2476,14 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           throw new Error(data.error ?? "Message failed.");
         }
 
+        const confirmedRoom = data.room;
+
         setPendingChatMessages((currentMessages) => currentMessages.filter((message) => message.id !== pendingMessage.id));
 
         // Find the confirmed message in the DB response and add it to chatMessages
         // (with the real DB id). Also broadcast the real id to other clients so they
         // can swap out their local:xxx optimistic copy.
-        const confirmedMsg = data.room.messages.find(
+        const confirmedMsg = confirmedRoom.messages.find(
           (m) => m.text === text && m.authorEmail === authorEmail && !m.id.startsWith("local:")
         );
         if (confirmedMsg) {
@@ -2478,7 +2498,12 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           });
         }
 
-        setRoom(data.room);
+        setRoom((prevRoom) => ({
+          ...confirmedRoom,
+          isPlaying: prevRoom.isPlaying,
+          positionSeconds: prevRoom.positionSeconds,
+          updatedAt: prevRoom.updatedAt,
+        }));
 
         if (/^@bot\b/i.test(text)) {
           const playCmd = /^@bot\s+(?:play|queue|start|put\s+on|load)\s+(.+)/i.exec(text);
@@ -2486,10 +2511,28 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             try { localStorage.setItem("party-time:bot-query", playCmd[1].trim()); } catch {}
             botRefillFiredRef.current = false;
           }
+
+          const isNowPlayingQuery = BOT_NOW_PLAYING_RE.test(text);
+          const botRequestBody: Record<string, unknown> = { text };
+          if (isNowPlayingQuery) {
+            botRequestBody.roomState = {
+              activePlaylistId: room.activePlaylistId,
+              activeTrackIndex: room.activeTrackIndex,
+              playlists: room.playlists,
+              youtubeHistory: room.youtubeHistory,
+              youtubeUrl: room.youtubeUrl,
+              youtubeVideoId: room.youtubeVideoId,
+              isPlaying: room.isPlaying,
+              positionSeconds: room.positionSeconds,
+              updatedAt: room.updatedAt,
+              name: room.name,
+            };
+          }
+
           fetch(`/api/rooms/${encodeURIComponent(roomId)}/bot`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text }),
+            body: JSON.stringify(botRequestBody),
           })
           .then(r => r.json().catch(() => ({})))
           .then((data: { room?: RoomDetails }) => {
@@ -2858,7 +2901,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
           roomNameDraft={roomNameDraft}
           settingsOpen={settingsOpen}
           saving={saving}
-          isOwner={isOwner}
+          isOwner={isRoomOwner}
           onRoomNameDraftChange={setRoomNameDraft}
           onSettingsOpenChange={handleSettingsOpenChange}
           onRoomNameSubmit={handleRoomNameSubmit}
@@ -3120,7 +3163,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             onlineUsers={effectiveOnlineUsers}
             currentUserId={viewer?.id ?? null}
             voiceChat={voiceChat}
-            canControl={isOwner}
+            canControl={isRoomOwner}
             currentTime={playerCurrentTime}
             duration={playerDuration}
             onPlayPause={() => handleSetPlaying(!room.isPlaying)}
@@ -3180,6 +3223,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             localScreenStream={voiceChat.localScreenStream}
             remoteScreenStream={voiceChat.remoteScreenStream}
             localMediaController={localMedia}
+            subtitleLibrary={subtitleLibrary}
+            onSubtitleLibraryChange={handleSubtitleLibraryChange}
           />
 
           <ChatPanel

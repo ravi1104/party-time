@@ -95,6 +95,9 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
               if (data.roomSync && typeof data.roomSync === "object") {
                 optionsRef.current.onRoomJoinState?.(data.roomSync as Parameters<NonNullable<Options["onRoomJoinState"]>>[0]);
               }
+              if (Array.isArray(data.subtitleLibrary)) {
+                optionsRef.current.onRoomSync?.("subtitle-library", { items: data.subtitleLibrary as Record<string, unknown>[] });
+              }
               break;
             case "presence":
               if (Array.isArray(data.users)) setOnlineUsers(data.users as RealtimeUser[]);

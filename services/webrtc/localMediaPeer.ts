@@ -30,21 +30,24 @@ export function createLocalMediaPeer(iceServers: RTCIceServer[]) {
 
 export async function getCandidateRoute(pc: RTCPeerConnection): Promise<"p2p" | "turn" | "unknown"> {
   const stats = await pc.getStats();
-  let selectedPair: { localCandidateId?: string } | undefined;
+  let selectedPairId: string | undefined;
   const candidates = new Map<string, { candidateType?: string }>();
 
   stats.forEach((report) => {
     const entry = report as Record<string, unknown>;
     if (entry.type === "candidate-pair" && (entry.selected === true || entry.nominated === true)) {
-      selectedPair = entry as { localCandidateId?: string };
+      const pair = entry as { localCandidateId?: unknown };
+      if (typeof pair.localCandidateId === "string") {
+        selectedPairId = pair.localCandidateId;
+      }
     }
     if (entry.type === "local-candidate") {
       candidates.set(String(report.id), entry as { candidateType?: string });
     }
   });
 
-  if (!selectedPair?.localCandidateId) return "unknown";
-  const local = candidates.get(selectedPair.localCandidateId);
+  if (!selectedPairId) return "unknown";
+  const local = candidates.get(selectedPairId);
   if (!local) return "unknown";
   return local.candidateType === "relay" ? "turn" : "p2p";
 }

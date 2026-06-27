@@ -47,6 +47,10 @@ export function MusicProgressBar({
     onSeekTo(val);
   }
 
+  function beginDrag() {
+    isDraggingRef.current = true;
+  }
+
   return (
     <div className={`flex items-center gap-2${className ? ` ${className}` : ""}`}>
       <span className="w-7 shrink-0 text-right font-mono text-[10px] tabular-nums opacity-50">
@@ -66,9 +70,12 @@ export function MusicProgressBar({
           step={1}
           disabled={!canSeek || !hasDuration}
           onChange={handleChange}
+          onPointerDown={beginDrag}
+          onPointerUp={commitSeek}
           onMouseUp={commitSeek}
           onTouchEnd={commitSeek}
           onKeyUp={commitSeek}
+          onBlur={commitSeek}
           aria-label="Seek"
         />
         <div className="seek-bar__track">

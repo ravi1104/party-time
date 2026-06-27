@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import type { RoomDetails } from "@/lib/room-schema";
 import {
   addRoomMessage,
   getRoomAccess,
@@ -173,6 +174,41 @@ const NOW_RE = /^@bot\s+(?:what(?:'s|\s+is)\s+(?:playing|on)|now\s+playing|curre
 
 type BotRouteContext = { params: Promise<{ id: string }> };
 
+type NowPlayingPayload = {
+  activePlaylistId: string | null;
+  activeTrackIndex: number | null;
+  playlists: Array<{ id: string; name: string; tracks: Array<{ title: string }> }>;
+  youtubeHistory: Array<{ title: string }>;
+  youtubeUrl: string;
+  youtubeVideoId: string;
+  isPlaying: boolean;
+  positionSeconds: number;
+  updatedAt: string;
+  name: string;
+};
+
+function resolveNowPlayingTitle(roomState?: NowPlayingPayload | null, room?: RoomDetails) {
+  const state = roomState;
+
+  if (state?.activePlaylistId && typeof state.activeTrackIndex === "number" && state.activeTrackIndex >= 0) {
+    const playlist = state.playlists.find((item) => item.id === state.activePlaylistId);
+    const track = playlist?.tracks[state.activeTrackIndex];
+    if (track?.title) return track.title;
+  }
+
+  if (state?.youtubeHistory?.[0]?.title) {
+    return state.youtubeHistory[0].title;
+  }
+
+  if (room?.activePlaylistId && room.activeTrackIndex !== null) {
+    const playlist = room.playlists.find((item) => item.id === room.activePlaylistId);
+    const track = playlist?.tracks[room.activeTrackIndex];
+    if (track?.title) return track.title;
+  }
+
+  return room?.youtubeHistory[0]?.title ?? null;
+}
+
 export async function POST(request: Request, context: BotRouteContext) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -184,17 +220,18 @@ export async function POST(request: Request, context: BotRouteContext) {
     return NextResponse.json({ error: "Access denied." }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => ({}))) as { text?: string };
+  const body = (await request.json().catch(() => ({}))) as { text?: string; roomState?: NowPlayingPayload };
   const userText = (body.text ?? "").trim();
   if (!userText) return NextResponse.json({ error: "No message." }, { status: 400 });
 
   try {
     const room = await getRoomDetails(roomId);
+    const { roomState } = body;
     let reply = "";
 
     // ── what's playing ──────────────────────────────────────────────────────
     if (NOW_RE.test(userText)) {
-      const title = room.youtubeHistory[0]?.title;
+      const title = resolveNowPlayingTitle(roomState, room);
       reply = title ? `Now playing: ${title}` : "Nothing is playing right now.";
 
     // ── play / add ──────────────────────────────────────────────────────────
@@ -206,7 +243,7 @@ export async function POST(request: Request, context: BotRouteContext) {
         : getFallbackDecision(rawCommand);
 
       if (decision.intent === "now_playing") {
-        const title = room.youtubeHistory[0]?.title;
+        const title = resolveNowPlayingTitle(roomState, room);
         reply = title ? `Now playing: ${title}` : "Nothing is playing right now.";
       } else if (decision.intent === "play_music" && decision.query) {
         const query = normalizeMoodQuery(decision.query);

@@ -187,12 +187,12 @@ export function useLocalMedia({
   const sendSignalRef = useRef(sendSignal);
   const sendSyncRef = useRef(sendSync);
   const usersRef = useRef(users);
-  const isHostRef = useRef(isHost);
 
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<LocalMediaMetadata | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [isHost, setIsHost] = useState(false);
+  const isHostRef = useRef(false);
   const [active, setActive] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);

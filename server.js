@@ -720,9 +720,21 @@ app.prepare().then(() => {
     slNsp.to(roomId).emit("game-end", { winner, players: room.players });
   }
 
-  httpServer
-    .once("error", (err) => { console.error(err); process.exit(1); })
-    .listen(port, () => {
-      console.log(`> Ready on http://localhost:${port}`);
-    });
+  const tryListen = (listenPort) => {
+    httpServer
+      .once("error", (err) => {
+        if (err.code === "EADDRINUSE") {
+          console.warn(`Port ${listenPort} is in use, trying ${listenPort + 1}...`);
+          tryListen(listenPort + 1);
+          return;
+        }
+        console.error(err);
+        process.exit(1);
+      })
+      .listen(listenPort, () => {
+        console.log(`> Ready on http://localhost:${listenPort}`);
+      });
+  };
+
+  tryListen(port);
 });

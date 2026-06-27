@@ -1,0 +1,25 @@
+﻿   Ôû▓ Next.js 15.5.18
+   - Environments: .env.local, .env
+   - Experiments (use with caution):
+     ┬À optimizePackageImports
+
+   Creating an optimized production build ...
+ Ô£ô Compiled successfully in 5.1s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/15) ...
+node.exe : Error occurred prerendering page "/app/signout". Read more: 
+https://nextjs.org/docs/messages/prerender-error
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Error occurred ...prerender-error 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[Error [PageNotFoundError]: Cannot find module for page: /app/signout/route] {
+  code: 'ENOENT'
+}
+Export encountered an error on /app/signout/route: /app/signout, exiting the 
+build.
+ Ô¿» Next.js build worker exited with code: 1 and signal: null

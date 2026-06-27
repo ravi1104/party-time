@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { useLocalStorage } from "@/lib/use-local-storage";
 import { createPortal } from "react-dom";
-import { Layers, Moon, Pause, Play, RefreshCw, SkipBack, SkipForward, X } from "lucide-react";
+import { Layers, Moon, Pause, Play, RefreshCw, SkipBack, SkipForward, X, Maximize2, Minimize2 } from "lucide-react";
 import { cn, getSwatchColor, type MovieRoomTheme } from "./theme";
+import { MusicProgressBar } from "./MusicProgressBar";
 
 type NightModeType = "dark" | "background" | null;
 
@@ -22,12 +23,15 @@ interface MusicPlayerCardProps {
   currentTime: number;
   duration: number;
   backgroundUrl?: string | null;
+  canUsePlaybackControls: boolean;
+  isFullscreen: boolean;
   onPlayPause: () => void;
   onSkipNext: () => void;
   onSkipPrev: () => void;
   onLoadAndPlay: () => void;
   onSeekTo: (seconds: number) => void;
   onForceSync?: () => void;
+  onToggleFullscreen: () => void;
   onNightModeChange?: (mode: NightModeType) => void;
 }
 
@@ -61,12 +65,18 @@ export function MusicPlayerCard({
   theme,
   cardClassName,
   iconButtonClass: iconBtnCls,
+  currentTime,
+  duration,
   backgroundUrl,
+  canUsePlaybackControls,
+  isFullscreen,
   onPlayPause,
   onSkipNext,
   onSkipPrev,
   onLoadAndPlay,
+  onSeekTo,
   onForceSync,
+  onToggleFullscreen,
   onNightModeChange,
 }: MusicPlayerCardProps) {
   const [nightMode, setNightMode] = useLocalStorage<NightModeType>("party-time:night-light", null);
@@ -272,7 +282,7 @@ export function MusicPlayerCard({
       {/* ── Main player card ── */}
       <div id="music-player" className="w-full select-none">
         <div className={cn(
-          "z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1.5 px-3 py-2 sm:h-16 sm:flex-nowrap sm:py-0 max-sm:justify-center",
+          "z-30 flex flex-wrap items-center w-full gap-x-2 gap-y-1 px-2 py-1 sm:h-14 sm:flex-nowrap sm:py-0 max-sm:justify-center",
           cardClassName ?? cn("rounded-2xl border shadow-md shadow-black/20", theme.modal)
         )}>
 
@@ -299,7 +309,7 @@ export function MusicPlayerCard({
             <button
               id="vinyl-disk"
               type="button"
-              className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
               onClick={hasMedia ? onPlayPause : canLoadAndPlay ? onLoadAndPlay : undefined}
               disabled={!hasMedia && !canLoadAndPlay}
               title={hasMedia ? (isPlaying ? "Pause" : "Play") : canLoadAndPlay ? "Load & play" : "No track"}
@@ -332,6 +342,16 @@ export function MusicPlayerCard({
 
             <button
               type="button"
+              className={ctrlBtn}
+              onClick={onToggleFullscreen}
+              disabled={!hasMedia}
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            >
+              {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+
+            <button
+              type="button"
               className={cn(ctrlBtn, nightMode && "border-yellow-400 text-yellow-400")}
               onClick={handleMoonClick}
               title={nightMode ? "Exit night mode" : "Night mode"}
@@ -355,6 +375,18 @@ export function MusicPlayerCard({
           </div>
 
         </div>
+        {hasMedia ? (
+          <div className="mt-3 px-3 sm:px-0">
+            <MusicProgressBar
+              currentTime={currentTime}
+              duration={duration}
+              canSeek={canUsePlaybackControls}
+              onSeekTo={onSeekTo}
+              accentColor={accent}
+              className="w-full"
+            />
+          </div>
+        ) : null}
       </div>
     </>
   );

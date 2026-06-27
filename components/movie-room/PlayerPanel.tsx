@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import dynamic from "next/dynamic";
-import { Info, Link as LinkIcon, Loader2, MonitorUp, Music, Pause, Play, Radio, Upload, Users, X } from "lucide-react";
+import { Captions, Link as LinkIcon, Loader2, Minus, MonitorUp, Music, Plus, Radio, Upload, Users, X } from "lucide-react";
 import type { DrawingGameProps } from "@/components/game/DrawingGame";
 import type { SnakeLadderPanelConfig } from "@/components/game/SnakeLadderPanel";
 import type { RoomVoiceChat } from "@/hooks/useRoomVoiceChat";
@@ -23,6 +23,15 @@ import type { PresenceUser } from "./types";
 import { MusicPlayerCard } from "./MusicPlayerCard";
 import { CapybaraLoader } from "./CapybaraLoader";
 import { MediaPresencePanel } from "./MediaPresencePanel";
+import { getSubtitleForTime, parseSubtitleFile, type SubtitleCue } from "@/lib/subtitles";
+
+export interface SubtitleLibraryItem {
+  id: string;
+  name: string;
+  cues: SubtitleCue[];
+  uploadedBy?: string | null;
+  createdAt?: string;
+}
 
 interface PlayerPanelProps {
   room: RoomDetails;
@@ -71,6 +80,8 @@ interface PlayerPanelProps {
   remoteScreenStream?: MediaStream | null;
   backgroundUrl?: string | null;
   localMediaController?: LocalMediaController | null;
+  subtitleLibrary?: SubtitleLibraryItem[];
+  onSubtitleLibraryChange?: (items: SubtitleLibraryItem[]) => void;
 }
 
 const ACCEPT = [
@@ -159,11 +170,57 @@ export function PlayerPanel({
   remoteScreenStream,
   backgroundUrl,
   localMediaController,
+  subtitleLibrary = [],
+  onSubtitleLibraryChange,
 }: PlayerPanelProps) {
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showSubtitleModal, setShowSubtitleModal] = useState(false);
+  const [subtitleFileName, setSubtitleFileName] = useState<string | null>(null);
+  const [subtitleOffsetSeconds, setSubtitleOffsetSeconds] = useState(0);
+  const [subtitleError, setSubtitleError] = useState("");
+  const [subtitleOverlayPosition, setSubtitleOverlayPosition] = useState({ x: 0, y: 0 });
+  const [activeSubtitleId, setActiveSubtitleId] = useState<string | null>(null);
+  const [uploadingSubtitle, setUploadingSubtitle] = useState(false);
+  const [subtitleUploadProgress, setSubtitleUploadProgress] = useState(0);
+  const [isDraggingSubtitleOverlay, setIsDraggingSubtitleOverlay] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const subtitleOverlayRef = useRef<HTMLDivElement | null>(null);
+  const subtitleOverlayPositionInitializedRef = useRef(false);
+  const subtitleOverlayDragOriginRef = useRef({ x: 0, y: 0, pointerX: 0, pointerY: 0 });
+  const playerSurfaceRef = useRef<HTMLDivElement | null>(null);
   const activeScreenStream = remoteScreenStream ?? localScreenStream ?? null;
+  const activeSubtitle = useMemo(() => {
+    if (!subtitleLibrary.length) return null;
+    return subtitleLibrary.find((item) => item.id === activeSubtitleId) ?? subtitleLibrary[0] ?? null;
+  }, [activeSubtitleId, subtitleLibrary]);
+
+  useEffect(() => {
+    if (subtitleLibrary.length === 0) {
+      setSubtitleFileName(null);
+      setActiveSubtitleId(null);
+      return;
+    }
+    if (!activeSubtitleId || !subtitleLibrary.some((item) => item.id === activeSubtitleId)) {
+      setActiveSubtitleId(subtitleLibrary[0].id);
+    }
+  }, [activeSubtitleId, subtitleLibrary]);
+
+  useEffect(() => {
+    setSubtitleFileName(activeSubtitle?.name ?? null);
+  }, [activeSubtitle]);
+
+  const playbackCurrentTime = localMediaController?.active ? localMediaController.currentTime : currentTime;
+  const playbackDuration = localMediaController?.active ? localMediaController.duration : duration;
+  const playbackIsPlaying = localMediaController?.active ? localMediaController.isPlaying : room.isPlaying;
+  const canUsePlaybackControls = canControl && (!localMediaController?.active || localMediaController.isHost);
+
+  const currentSubtitle = useMemo(
+    () => getSubtitleForTime(activeSubtitle?.cues ?? [], playbackCurrentTime, subtitleOffsetSeconds),
+    [activeSubtitle, playbackCurrentTime, subtitleOffsetSeconds]
+  );
 
   useEffect(() => {
     const el = screenVideoRef.current;
@@ -180,12 +237,102 @@ export function PlayerPanel({
       el.srcObject = null;
     };
   }, [activeScreenStream]);
+
+  useEffect(() => {
+    if (!currentSubtitle) return;
+    if (subtitleOverlayPositionInitializedRef.current) return;
+    const container = playerSurfaceRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setSubtitleOverlayPosition({ x: rect.width / 2, y: rect.height - 72 });
+    subtitleOverlayPositionInitializedRef.current = true;
+  }, [currentSubtitle]);
+
+  useEffect(() => {
+    if (!isDraggingSubtitleOverlay) return;
+    const handlePointerMove = (event: PointerEvent) => {
+      const overlay = subtitleOverlayRef.current;
+      const container = playerSurfaceRef.current;
+      if (!overlay || !container) return;
+      const overlayRect = overlay.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const nextX = subtitleOverlayDragOriginRef.current.x + event.clientX - subtitleOverlayDragOriginRef.current.pointerX;
+      const nextY = subtitleOverlayDragOriginRef.current.y + event.clientY - subtitleOverlayDragOriginRef.current.pointerY;
+      const width = overlayRect.width || 220;
+      const height = overlayRect.height || 56;
+      setSubtitleOverlayPosition({
+        x: Math.min(Math.max(width / 2 + 12, nextX), Math.max(width / 2 + 12, containerRect.width - width / 2 - 12)),
+        y: Math.min(Math.max(height / 2 + 12, nextY), Math.max(height / 2 + 12, containerRect.height - height / 2 - 12)),
+      });
+    };
+    const handlePointerUp = () => {
+      setIsDraggingSubtitleOverlay(false);
+      document.body.style.userSelect = "";
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      document.body.style.userSelect = "";
+    };
+  }, [isDraggingSubtitleOverlay]);
+
+  useEffect(() => {
+    const updateFullscreen = () => {
+      const fullscreenElement = document.fullscreenElement;
+      setIsFullscreen(Boolean(fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    updateFullscreen();
+    return () => {
+      document.removeEventListener("fullscreenchange", updateFullscreen);
+    };
+  }, []);
+
+  const requestElementFullscreen = async (element: HTMLElement) => {
+    const request = element.requestFullscreen?.bind(element);
+    if (request) {
+      await request().catch(() => undefined);
+    }
+  };
+
+  const exitFullscreen = async () => {
+    const exit = document.exitFullscreen?.bind(document);
+    if (exit) {
+      await exit().catch(() => undefined);
+    }
+  };
+
+  const handleToggleFullscreen = async () => {
+    if (document.fullscreenElement) {
+      await exitFullscreen();
+      return;
+    }
+    const container = playerSurfaceRef.current ?? document.documentElement;
+    await requestElementFullscreen(container);
+  };
+
+  const handleSubtitleOverlayPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    subtitleOverlayDragOriginRef.current = {
+      x: subtitleOverlayPosition.x,
+      y: subtitleOverlayPosition.y,
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+    };
+    setIsDraggingSubtitleOverlay(true);
+  };
+
+  useEffect(() => {
+    if (isDraggingSubtitleOverlay) {
+      subtitleOverlayPositionInitializedRef.current = true;
+    }
+  }, [isDraggingSubtitleOverlay]);
+
   const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || Boolean(activeMediaItem) || Boolean(localMediaController?.active) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
-  const playbackCurrentTime = localMediaController?.active ? localMediaController.currentTime : currentTime;
-  const playbackDuration = localMediaController?.active ? localMediaController.duration : duration;
-  const playbackIsPlaying = localMediaController?.active ? localMediaController.isPlaying : room.isPlaying;
-  const canUsePlaybackControls = canControl && (!localMediaController?.active || localMediaController.isHost);
   const detailTitle = room.youtubeVideoId || embedUrl || streamVideoUrl || streamExternalUrl || activeMediaItem || localMediaController?.active
     ? (room.youtubeHistory[0]?.title || room.playlists.find((p) => p.id === room.activePlaylistId)?.tracks[room.activeTrackIndex ?? -1]?.title || "Current media")
     : "No media loaded";
@@ -228,6 +375,40 @@ export function PlayerPanel({
     return Array.from(map.entries()).map(([key, user]) => ({ user, count: counts.get(key) ?? 1 }));
   }, [onlineUsers]);
 
+  const handleSubtitleUpload = async (file: File) => {
+    if (!file) return;
+    setSubtitleError("");
+    setUploadingSubtitle(true);
+    setSubtitleUploadProgress(0);
+    const progressTimer = window.setInterval(() => {
+      setSubtitleUploadProgress((value) => (value >= 90 ? 90 : value + 10));
+    }, 140);
+
+    try {
+      const cues = await parseSubtitleFile(file);
+      const nextItem: SubtitleLibraryItem = {
+        id: `${file.name}-${Date.now()}`,
+        name: file.name,
+        cues,
+        uploadedBy: currentUserId ?? "you",
+        createdAt: new Date().toISOString(),
+      };
+      const nextItems = [nextItem, ...subtitleLibrary.filter((item) => item.id !== nextItem.id)];
+      onSubtitleLibraryChange?.(nextItems);
+      setActiveSubtitleId(nextItem.id);
+      setSubtitleFileName(nextItem.name);
+      setSubtitleError(cues.length ? "" : "No subtitle cues were found in that file.");
+      setSubtitleUploadProgress(100);
+    } catch (caught) {
+      setSubtitleFileName(null);
+      setSubtitleError(caught instanceof Error ? caught.message : "Could not load subtitles.");
+    } finally {
+      window.clearInterval(progressTimer);
+      window.setTimeout(() => setUploadingSubtitle(false), 400);
+      window.setTimeout(() => setSubtitleUploadProgress(0), 700);
+    }
+  };
+
   const gamePanel = snakeLadderMode && snakeLadderPanelConfig ? (
     <div className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col bg-slate-950 p-2 sm:p-3">
       <SnakeLadderPanel {...snakeLadderPanelConfig} />
@@ -261,6 +442,18 @@ export function PlayerPanel({
           />
           <LinkIcon className={cn("pointer-events-none absolute left-3 z-10", theme.textMuted)} size={15} />
           <input
+            ref={subtitleInputRef}
+            className="hidden"
+            type="file"
+            accept=".srt,.vtt,.ass,.ssa,.json,.txt"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void handleSubtitleUpload(file);
+            }}
+          />
+          <input
             id="media-url"
             className={cn(inputClass, "w-full rounded-xl py-1.5 pl-9 pr-44 text-sm")}
             value={linkInput}
@@ -288,12 +481,21 @@ export function PlayerPanel({
             <button
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
               type="button"
+              onClick={() => setShowSubtitleModal(true)}
+              aria-label="Manage subtitles"
+              title="Subtitles"
+            >
+              <Captions size={13} />
+            </button>
+            {/* <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
+              type="button"
               onClick={() => setShowDetailsModal(true)}
               aria-label="Open media details"
               title="Media details"
             >
               <Info size={13} />
-            </button>
+            </button> */}
             <button
               className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 text-[11px] font-black text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               type="submit"
@@ -346,7 +548,15 @@ export function PlayerPanel({
       </form>
 
       <div className={cn("mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-3 sm:gap-3", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")}>
-        <div id="video-player-container" className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1">
+        <div
+          ref={playerSurfaceRef}
+          id="video-player-container"
+          className="relative flex h-[38svh] min-h-36 overflow-hidden rounded-lg border border-black/20 bg-black shadow-2xl shadow-black/40 sm:h-[46svh] sm:min-h-44 md:h-[52svh] lg:h-auto lg:min-h-0 lg:flex-1"
+          onDoubleClick={(event) => {
+            if (subtitleOverlayRef.current?.contains(event.target as Node)) return;
+            void handleToggleFullscreen();
+          }}
+        >
           <div id="screenshare-overlay" className="absolute inset-0 z-30 bg-black" style={{ display: activeScreenStream ? undefined : "none" }} aria-hidden={!activeScreenStream}>
             <video
               id="screenshare-video"
@@ -406,6 +616,18 @@ export function PlayerPanel({
                 </div>
               </div>
             )
+          ) : null}
+          {currentSubtitle ? (
+            <div className="absolute inset-0 z-20">
+              <div
+                ref={subtitleOverlayRef}
+                className="absolute max-w-[92%] cursor-grab rounded-2xl border border-white/10 bg-black/65 px-4 py-3 text-center text-sm font-semibold leading-tight text-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-sm sm:text-base"
+                style={{ left: subtitleOverlayPosition.x, top: subtitleOverlayPosition.y, transform: "translate(-50%, -50%)", touchAction: "none" }}
+                onPointerDown={handleSubtitleOverlayPointerDown}
+              >
+                <div className="whitespace-pre-wrap wrap-break-word">{currentSubtitle.text}</div>
+              </div>
+            </div>
           ) : null}
           {activeMediaItem ? (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
@@ -486,50 +708,106 @@ export function PlayerPanel({
           ) : null}
         </div>
 
-        {hasMedia ? (
-          <div className="rounded-2xl border border-white/10 bg-black/20 p-3 backdrop-blur-sm">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
-                type="button"
-                onClick={() => {
-                  if (localMediaController?.active) {
-                    if (playbackIsPlaying) {
-                      localMediaController.pause();
-                    } else {
-                      localMediaController.play();
-                    }
-                  } else {
-                    onPlayPause();
-                  }
-                }}
-                disabled={!canUsePlaybackControls}
-                aria-label={playbackIsPlaying ? "Pause media" : "Play media"}
-              >
-                {playbackIsPlaying ? <Pause size={15} /> : <Play size={15} />}
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-white/55">
-                  <span>{Math.floor(playbackCurrentTime)}s</span>
-                  <span>{Math.max(1, Math.floor(playbackDuration))}s</span>
+
+        {showSubtitleModal ? (
+          <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/70 px-3 py-4 backdrop-blur-sm sm:px-4">
+            <div
+              className="w-full max-w-xl overflow-hidden rounded-[28px] border border-white/15 bg-slate-950/90 shadow-2xl shadow-black/40"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Subtitle controls"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Captions</p>
+                  <p className="text-sm font-semibold text-white">Upload a subtitle file and fine-tune timing</p>
                 </div>
-                <input
-                  className="h-1.5 w-full cursor-pointer accent-white"
-                  type="range"
-                  min={0}
-                  max={Math.max(1, Math.floor(playbackDuration))}
-                  step={1}
-                  value={Math.min(Math.max(0, Math.floor(playbackCurrentTime)), Math.max(1, Math.floor(playbackDuration)))}
-                  onChange={(event) => {
-                    const nextTime = Number(event.target.value);
-                    if (localMediaController?.active) {
-                      localMediaController.seek(nextTime);
-                    } else {
-                      onSeekTo(nextTime);
-                    }
-                  }}
-                  disabled={!canUsePlaybackControls}
-                />
+                <button
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20"
+                  type="button"
+                  onClick={() => setShowSubtitleModal(false)}
+                  aria-label="Close subtitle controls"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="grid gap-3 p-4 text-sm text-white/80 sm:p-5">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Upload subtitle file</p>
+                      <p className="mt-1 text-sm font-semibold text-white">Supports SRT, VTT, ASS, SSA, JSON, and TXT</p>
+                    </div>
+                    <button
+                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-[11px] font-black text-white transition hover:bg-white/20"
+                      type="button"
+                      onClick={() => subtitleInputRef.current?.click()}
+                    >
+                      <Upload size={13} />
+                      Load
+                    </button>
+                  </div>
+                  {uploadingSubtitle ? (
+                    <div className="mt-3 rounded-xl border border-white/10 bg-black/40 p-3">
+                      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-white/70">
+                        <span>Uploading subtitle…</span>
+                        <span>{subtitleUploadProgress}%</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${subtitleUploadProgress}%` }} />
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="mt-3">
+                    <label className="mb-1 block text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Choose subtitle for this device</label>
+                    <select
+                      className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm font-semibold text-white outline-none"
+                      value={activeSubtitleId ?? ""}
+                      onChange={(event) => setActiveSubtitleId(event.target.value || null)}
+                    >
+                      {subtitleLibrary.length ? subtitleLibrary.map((item) => (
+                        <option key={item.id} value={item.id} className="bg-slate-950">
+                          {item.name}
+                        </option>
+                      )) : <option value="">No subtitles uploaded yet</option>}
+                    </select>
+                  </div>
+                  {subtitleFileName ? (
+                    <p className="mt-2 text-xs text-white/60">Active: {subtitleFileName}</p>
+                  ) : null}
+                  {subtitleError ? <p className="mt-2 text-xs text-rose-300">{subtitleError}</p> : null}
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Sync timing</p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20"
+                        type="button"
+                        onClick={() => setSubtitleOffsetSeconds((value) => value - 0.5)}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="min-w-16 text-center text-sm font-semibold text-white">{subtitleOffsetSeconds.toFixed(1)}s</span>
+                      <button
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20"
+                        type="button"
+                        onClick={() => setSubtitleOffsetSeconds((value) => value + 0.5)}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Preview</p>
+                  <div className="mt-2 rounded-2xl border border-white/10 bg-black/55 px-3 py-3 text-center text-sm font-semibold text-white">
+                    {currentSubtitle ? currentSubtitle.text : "Loaded subtitles will appear here while the video plays."}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -563,52 +841,6 @@ export function PlayerPanel({
                   <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Source</p>
                   <p className="mt-1 text-sm font-semibold text-white">{detailSubtitle}</p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
-                      type="button"
-                      onClick={() => {
-                        if (localMediaController?.active) {
-                          if (playbackIsPlaying) {
-                            localMediaController.pause();
-                          } else {
-                            localMediaController.play();
-                          }
-                        } else {
-                          onPlayPause();
-                        }
-                      }}
-                      disabled={!canUsePlaybackControls}
-                      aria-label={playbackIsPlaying ? "Pause media" : "Play media"}
-                    >
-                      {playbackIsPlaying ? <Pause size={16} /> : <Play size={16} />}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-white/55">
-                        <span>{Math.floor(currentTime)}s</span>
-                        <span>{Math.max(1, Math.floor(duration))}s</span>
-                      </div>
-                      <input
-                        className="h-1.5 w-full cursor-pointer accent-white"
-                        type="range"
-                        min={0}
-                        max={Math.max(1, Math.floor(playbackDuration))}
-                        step={1}
-                        value={Math.min(Math.max(0, Math.floor(playbackCurrentTime)), Math.max(1, Math.floor(playbackDuration)))}
-                        onChange={(event) => {
-                          const nextTime = Number(event.target.value);
-                          if (localMediaController?.active) {
-                            localMediaController.seek(nextTime);
-                          } else {
-                            onSeekTo(nextTime);
-                          }
-                        }}
-                        disabled={!canUsePlaybackControls}
-                      />
-                    </div>
-                  </div>
-                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
                     <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Status</p>
@@ -626,8 +858,8 @@ export function PlayerPanel({
 
         <div id="music-player-section" className={cn("flex flex-col rounded-2xl border shadow-xl backdrop-blur-xl", theme.panel)}>
           <MusicPlayerCard
-            isPlaying={room.isPlaying}
-            trackTitle={getTrackTitle(room)}
+            isPlaying={playbackIsPlaying}
+            trackTitle={localMediaController?.active ? localMediaController.metadata?.name ?? getTrackTitle(room) : getTrackTitle(room)}
             playlistName={room.playlists.find((p) => p.id === room.activePlaylistId)?.name}
             canControl={canControl}
             hasMedia={hasMedia}
@@ -636,15 +868,18 @@ export function PlayerPanel({
             theme={theme}
             cardClassName="rounded-t-2xl"
             iconButtonClass={iconButtonClass}
-            currentTime={currentTime}
-            duration={duration}
-            onPlayPause={onPlayPause}
+            currentTime={playbackCurrentTime}
+            duration={playbackDuration}
+            onPlayPause={localMediaController?.active ? (localMediaController.isPlaying ? localMediaController.pause : localMediaController.play) : onPlayPause}
             onSkipNext={onSkipNext}
             onSkipPrev={onSkipPrev}
             onLoadAndPlay={onLoadAndPlay}
-            onSeekTo={onSeekTo}
+            onSeekTo={localMediaController?.active ? localMediaController.seek : onSeekTo}
             onForceSync={onForceSync}
             backgroundUrl={backgroundUrl}
+            canUsePlaybackControls={canUsePlaybackControls}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
           />
 
           <div className="mx-3 h-px bg-white/10" />

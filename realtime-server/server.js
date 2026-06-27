@@ -33,6 +33,9 @@ const typingState = new Map();
  */
 const roomSyncState = new Map();
 
+/** roomId -> subtitle library shared in-memory while the room is online */
+const roomSubtitleLibraries = new Map();
+
 function applyRoomSync(roomId, syncType, payload) {
   const cur = roomSyncState.get(roomId) ?? {};
   const now = Date.now();
@@ -49,6 +52,11 @@ function applyRoomSync(roomId, syncType, payload) {
   } else if (syncType === "admin-sync-push") {
     roomSyncState.set(roomId, { ...cur, positionAtUpdate: payload.positionSeconds ?? cur.positionAtUpdate ?? 0, updatedAtMs: payload.sentAtMs ?? now, isPlaying: payload.isPlaying ?? cur.isPlaying ?? false });
   }
+}
+
+function applySubtitleLibrary(roomId, payload) {
+  if (!payload || !Array.isArray(payload.items)) return;
+  roomSubtitleLibraries.set(roomId, payload.items);
 }
 
 /** Socket.IO drawing game room state */
@@ -231,12 +239,14 @@ function joinRoom(ws, { roomId, userId, name, email, avatarUrl }) {
 
   // Tell the joiner the current room state
   const syncState = roomSyncState.get(roomId);
+  const subtitleLibrary = roomSubtitleLibraries.get(roomId);
   send(ws, {
     type: "joined",
     roomId,
     users: getPresence(roomId),
     typing: getTyping(roomId),
     ...(syncState ? { roomSync: syncState } : {}),
+    ...(subtitleLibrary ? { subtitleLibrary } : {}),
   });
 
   // Tell everyone else someone joined
@@ -250,7 +260,10 @@ function leaveRoom(ws, roomId, deleteMetadata = true) {
   const clients = roomClients.get(roomId);
   if (clients) {
     clients.delete(ws);
-    if (clients.size === 0) roomClients.delete(roomId);
+    if (clients.size === 0) {
+      roomClients.delete(roomId);
+      roomSubtitleLibraries.delete(roomId);
+    }
   }
 
   if (deleteMetadata) connMeta.delete(ws);
@@ -337,8 +350,14 @@ wss.on("connection", (ws) => {
             // Respond only to the requester with current live state
             const sync = roomSyncState.get(meta.roomId);
             if (sync) send(ws, { type: "room-sync", syncType: "join-state", payload: sync });
+            const subtitleLibrary = roomSubtitleLibraries.get(meta.roomId);
+            if (subtitleLibrary) send(ws, { type: "joined", roomId: meta.roomId, users: getPresence(meta.roomId), typing: getTyping(meta.roomId), subtitleLibrary });
           } else {
-            applyRoomSync(meta.roomId, data.syncType, data.payload ?? {});
+            if (data.syncType === "subtitle-library") {
+              applySubtitleLibrary(meta.roomId, data.payload ?? {});
+            } else {
+              applyRoomSync(meta.roomId, data.syncType, data.payload ?? {});
+            }
             broadcast(meta.roomId, { type: "room-sync", syncType: data.syncType, payload: data.payload ?? {} }, ws);
           }
         }
