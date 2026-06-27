@@ -187,6 +187,7 @@ export function useLocalMedia({
   const sendSignalRef = useRef(sendSignal);
   const sendSyncRef = useRef(sendSync);
   const usersRef = useRef(users);
+  const isHostRef = useRef(isHost);
 
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<LocalMediaMetadata | null>(null);
@@ -211,7 +212,8 @@ export function useLocalMedia({
     sendSyncRef.current = sendSync;
     usersRef.current = users;
     metadataRef.current = metadata;
-  }, [currentUserId, metadata, sendSignal, sendSync, users]);
+    isHostRef.current = isHost;
+  }, [currentUserId, isHost, metadata, sendSignal, sendSync, users]);
 
   const remoteUserIds = useMemo(
     () => users.map((user) => user.id).filter((id) => id && id !== currentUserId),
@@ -357,7 +359,7 @@ export function useLocalMedia({
   }, [closePeer, ensureHostPeer, isHost, publishSelected, remoteUserIds]);
 
   const startCaptureFromHostElement = useCallback(() => {
-    if (!isHost || !metadataRef.current) return;
+    if (!isHostRef.current || !metadataRef.current) return;
     const el = hostMediaRef.current;
     if (!el) return;
     const stream = getCaptureStream(el);
@@ -370,7 +372,12 @@ export function useLocalMedia({
     setDuration(Number.isFinite(el.duration) ? el.duration : metadataRef.current.duration);
     setStatus("ready");
     connectHostToPeers();
-  }, [connectHostToPeers, isHost]);
+    window.requestAnimationFrame(() => {
+      if (hostMediaRef.current && hostMediaRef.current.paused) {
+        void hostMediaRef.current.play().catch(() => undefined);
+      }
+    });
+  }, [connectHostToPeers]);
 
   const selectFile = useCallback(async (file: File) => {
     if (!canHost || !currentUserIdRef.current) {
@@ -389,12 +396,23 @@ export function useLocalMedia({
       setLocalUrl(url);
       setMetadata(item);
       setIsHost(true);
+      isHostRef.current = true;
       setActive(true);
       setCurrentTime(0);
       setDuration(item.duration);
       setIsPlaying(false);
       setStatus("ready");
       sendMediaSync("media:selected", item);
+      window.requestAnimationFrame(() => {
+        const el = hostMediaRef.current;
+        if (!el) return;
+        if (el.src !== url) el.src = url;
+        void el.play().then(() => {
+          setIsPlaying(true);
+          setStatus("streaming");
+          sendMediaSync("media:play", { currentTime: el.currentTime, duration: el.duration, isPlaying: true, playbackRate: el.playbackRate });
+        }).catch(() => undefined);
+      });
     } catch (caught) {
       URL.revokeObjectURL(url);
       setStatus("error");
@@ -404,29 +422,29 @@ export function useLocalMedia({
 
   const play = useCallback(() => {
     const el = hostMediaRef.current;
-    if (!isHost || !el) return;
+    if (!isHostRef.current || !el) return;
     void el.play().then(() => {
       setIsPlaying(true);
       setStatus("streaming");
       sendMediaSync("media:play", { currentTime: el.currentTime, duration: el.duration, isPlaying: true, playbackRate: el.playbackRate });
     }).catch((caught) => setError(caught instanceof Error ? caught.message : "Playback was blocked by the browser."));
-  }, [isHost, sendMediaSync]);
+  }, [sendMediaSync]);
 
   const pause = useCallback(() => {
     const el = hostMediaRef.current;
-    if (!isHost || !el) return;
+    if (!isHostRef.current || !el) return;
     el.pause();
     setIsPlaying(false);
     sendMediaSync("media:pause", { currentTime: el.currentTime, duration: el.duration, isPlaying: false, playbackRate: el.playbackRate });
-  }, [isHost, sendMediaSync]);
+  }, [sendMediaSync]);
 
   const seek = useCallback((time: number) => {
     const el = hostMediaRef.current;
-    if (!isHost || !el) return;
+    if (!isHostRef.current || !el) return;
     el.currentTime = Math.max(0, Math.min(time, Number.isFinite(el.duration) ? el.duration : time));
     setCurrentTime(el.currentTime);
     sendMediaSync("media:seek", { currentTime: el.currentTime, duration: el.duration, isPlaying: !el.paused, playbackRate: el.playbackRate });
-  }, [isHost, sendMediaSync]);
+  }, [sendMediaSync]);
 
   const setRate = useCallback((rate: number) => {
     const next = Math.max(0.25, Math.min(2, rate));
@@ -438,37 +456,37 @@ export function useLocalMedia({
   const setVolume = useCallback((nextVolume: number) => {
     const next = Math.max(0, Math.min(100, nextVolume));
     setVolumeState(next);
-    const el = isHost ? hostMediaRef.current : remoteMediaRef.current;
+    const el = isHostRef.current ? hostMediaRef.current : remoteMediaRef.current;
     if (el) el.volume = next / 100;
-  }, [isHost]);
+  }, []);
 
   const toggleMute = useCallback(() => {
     setMuted((value) => {
       const next = !value;
-      const el = isHost ? hostMediaRef.current : remoteMediaRef.current;
+      const el = isHostRef.current ? hostMediaRef.current : remoteMediaRef.current;
       if (el) el.muted = next;
       return next;
     });
-  }, [isHost]);
+  }, []);
 
   const toggleLoop = useCallback(() => {
-    if (!isHost) return;
+    if (!isHostRef.current) return;
     setLoop((value) => {
       const next = !value;
       if (hostMediaRef.current) hostMediaRef.current.loop = next;
       sendMediaSync("media:sync", { currentTime: hostMediaRef.current?.currentTime ?? currentTime, loop: next, isPlaying });
       return next;
     });
-  }, [currentTime, isHost, isPlaying, sendMediaSync]);
+  }, [currentTime, isPlaying, sendMediaSync]);
 
   const markBuffering = useCallback(() => {
-    if (!isHost) return;
+    if (!isHostRef.current) return;
     setBuffering(true);
     sendMediaSync("media:buffer", { currentTime: hostMediaRef.current?.currentTime ?? currentTime, isPlaying });
-  }, [currentTime, isHost, isPlaying, sendMediaSync]);
+  }, [currentTime, isPlaying, sendMediaSync]);
 
   const markPlaying = useCallback(() => {
-    if (!isHost) return;
+    if (!isHostRef.current) return;
     setBuffering(false);
     setIsPlaying(true);
     sendMediaSync("media:play", {
@@ -477,7 +495,7 @@ export function useLocalMedia({
       isPlaying: true,
       playbackRate,
     });
-  }, [currentTime, duration, isHost, playbackRate, sendMediaSync]);
+  }, [currentTime, duration, playbackRate, sendMediaSync]);
 
   const noteTimeUpdate = useCallback((time: number) => {
     setCurrentTime(time);

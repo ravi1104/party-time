@@ -19,6 +19,19 @@ import { CapybaraLoader } from "./CapybaraLoader";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
+const BOT_SUGGESTIONS = [
+  "@bot play punjabi party songs",
+  "@bot add old bollywood classics",
+  "@bot what's playing",
+];
+
+const MOOD_SUGGESTIONS = [
+  { label: "🎉 Party", text: "@bot play punjabi party songs" },
+  { label: "😌 Chill", text: "@bot play lo-fi chill beats" },
+  { label: "💖 Romantic", text: "@bot play romantic hindi songs" },
+  { label: "🕰️ Nostalgic", text: "@bot play nostalgic bollywood songs" },
+];
+
 const gf = new GiphyFetch(process.env.NEXT_PUBLIC_GIPHY_API_KEY ?? "");
 
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
@@ -242,6 +255,11 @@ export function ChatPanel({
     setEmojiSuggestions([]);
     setPendingCursor(before.length + emoji.length + 1);
     chatInputRef.current?.focus();
+  }
+
+  function handleQuickBotSuggestion(text: string) {
+    onChatInputChange(text);
+    requestAnimationFrame(() => chatInputRef.current?.focus());
   }
 
   function handleGifSelect(gif: IGif) {
@@ -1160,7 +1178,7 @@ export function ChatPanel({
                       : !isGameStarted ? "Waiting for game…"
                         : guessedWordInGame ? "You guessed it ✓"
                           : "Type your guess…"
-                  : "Message..."
+                  : "Try @bot play punjabi party songs"
               }
               disabled={gameMode && (isDrawingInGame || showWordsInGame || !isGameStarted || guessedWordInGame)}
               maxLength={500}
@@ -1175,8 +1193,32 @@ export function ChatPanel({
             <Send size={13} />
           </button>
         </form>
+        <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+          {MOOD_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion.label}
+              type="button"
+              onClick={() => handleQuickBotSuggestion(suggestion.text)}
+              className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200 transition hover:border-amber-300/50 hover:bg-amber-400/20 hover:text-amber-100"
+            >
+              {suggestion.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+          {BOT_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => handleQuickBotSuggestion(suggestion)}
+              className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300 transition hover:border-amber-400/40 hover:bg-amber-400/15 hover:text-amber-200"
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
         <p className="mt-1.5 text-center text-[10px] font-semibold text-amber-400/80 leading-snug">
-          Use <span className="font-black text-amber-400">@bot:</span> music type to play music
+          Try <span className="font-black text-amber-400">@bot</span> for music, room vibes, and instant playlists
         </p>
       </div>
 

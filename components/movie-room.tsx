@@ -13,7 +13,6 @@ import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { LottieBurstLayer, type LottieBurst } from "@/components/movie-room/LottieBurstLayer";
-import { LocalMediaPanel } from "@/components/local-media/LocalMediaPanel";
 
 function SectionLoader({ className }: { className: string }) {
   return (
@@ -579,6 +578,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     [effectiveOnlineUsers]
   );
   const onlineCount = effectiveOnlineUsers.length;
+  const isOwner = !!viewer?.id && room.ownerId === viewer.id;
   const voiceChat = useRoomVoiceChat({
     roomId,
     currentUserId: viewer?.id ?? null,
@@ -2791,8 +2791,6 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     else if (data.room) setRoom(data.room);
   }
 
-  const isOwner = !!viewer?.id && room.ownerId === viewer.id;
-
   return (
     <main
       data-room-theme={room.theme}
@@ -3181,9 +3179,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             }}
             localScreenStream={voiceChat.localScreenStream}
             remoteScreenStream={voiceChat.remoteScreenStream}
+            localMediaController={localMedia}
           />
-
-          <LocalMediaPanel controller={localMedia} canHost={isOwner} theme={theme} />
 
           <ChatPanel
             viewer={viewer}

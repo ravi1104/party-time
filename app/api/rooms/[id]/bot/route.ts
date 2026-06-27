@@ -15,6 +15,11 @@ export const dynamic = "force-dynamic";
 const BOT_PLAYLIST_ID = "partybot-mix";
 const SONGS_PER_REQUEST = 20;
 
+type BotDecision =
+  | { intent: "play_music"; query: string; append?: boolean }
+  | { intent: "now_playing" }
+  | { intent: "clarify"; reason?: string };
+
 const TIPS = [
   "▶ @bot play hindi party songs\n➕ @bot add more punjabi songs\n🎵 @bot what's playing",
   "Try: @bot play lo-fi beats\nOr: @bot add old bollywood classics",
@@ -29,9 +34,9 @@ function maybeAppendTip(reply: string): string {
   return `${reply}\n\n${tip}`;
 }
 
-// Calls the local Ollama chatbot to extract a clean YouTube search query.
-// Falls back to keyword extraction if the server is slow or unavailable.
-async function llmExtractQuery(rawCommand: string): Promise<string | null> {
+// Calls the local Ollama chatbot for lightweight intent extraction.
+// Falls back to deterministic parsing if the server is slow or unavailable.
+async function llmExtractCommand(rawCommand: string, recentMessages: string[]): Promise<BotDecision | null> {
   try {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), 8000);
@@ -41,8 +46,22 @@ async function llmExtractQuery(rawCommand: string): Promise<string | null> {
       body: JSON.stringify({
         stream: false,
         messages: [
-          { role: "system", content: "Extract a YouTube music search query. Reply with ONLY the query, nothing else." },
-          { role: "user", content: rawCommand },
+          {
+            role: "system",
+            content:
+              "You are PartyBot for a music chat room. Understand the user's request and return compact JSON only. " +
+              "If the user wants music, return {\"intent\":\"play_music\",\"query\":\"short search query\",\"append\":false}. " +
+              "If they want to add songs to the current mix, return append:true. " +
+              "If they ask what is playing, return {\"intent\":\"now_playing\"}. " +
+              "If unclear, return {\"intent\":\"clarify\",\"reason\":\"short reason\"}. " +
+              "Use recent chat context. Never invent songs or actions.",
+          },
+          {
+            role: "user",
+            content: recentMessages.length
+              ? `Recent chat:\n${recentMessages.join("\n")}\n\nUser request: ${rawCommand}`
+              : `User request: ${rawCommand}`,
+          },
         ],
       }),
       signal: controller.signal,
@@ -57,8 +76,37 @@ async function llmExtractQuery(rawCommand: string): Promise<string | null> {
       (data.choices as Array<{ message?: { content?: string } }> | undefined)?.[0]?.message?.content ??
       (typeof data.content === "string" ? data.content : "") ??
       (typeof data.reply === "string" ? data.reply : "");
-    const query = (raw as string).split("\n")[0].trim().replace(/^["']+|["']+$/g, "");
-    return query.length >= 2 ? query : null;
+
+    const cleaned = String(raw ?? "")
+      .replace(/^```(?:json)?/i, "")
+      .replace(/```$/i, "")
+      .trim();
+
+    if (!cleaned) return null;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return null;
+    }
+
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const candidate = parsed as { intent?: string; query?: unknown; append?: unknown; reason?: unknown };
+
+    if (candidate.intent === "play_music" && typeof candidate.query === "string" && candidate.query.trim()) {
+      return { intent: "play_music", query: candidate.query.trim(), append: candidate.append === true };
+    }
+    if (candidate.intent === "now_playing") return { intent: "now_playing" };
+    if (candidate.intent === "clarify") {
+      return {
+        intent: "clarify",
+        reason: typeof candidate.reason === "string" && candidate.reason.trim() ? candidate.reason.trim() : undefined,
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -100,6 +148,26 @@ function extractQuery(raw: string): { query: string; append: boolean } {
   return { query: words.join(" "), append };
 }
 
+function normalizeMoodQuery(query: string): string {
+  const lower = query.toLowerCase();
+  if (/(party|dance|bhangra)/.test(lower)) return "punjabi party songs";
+  if (/(chill|lofi|lo-fi|relax|calm)/.test(lower)) return "lo-fi chill beats";
+  if (/(romantic|love|soft|flirty)/.test(lower)) return "romantic hindi songs";
+  if (/(nostalgic|old|classic|90s|2000s)/.test(lower)) return "nostalgic bollywood songs";
+  if (/(sad|emotional|ghazal)/.test(lower)) return "sad hindi songs";
+  return query;
+}
+
+function getFallbackDecision(raw: string): BotDecision {
+  if (NOW_RE.test(raw)) return { intent: "now_playing" };
+
+  const { query, append } = extractQuery(raw);
+  const normalizedQuery = normalizeMoodQuery(query);
+  return normalizedQuery
+    ? { intent: "play_music", query: normalizedQuery, append }
+    : { intent: "clarify", reason: "Try a short music request." };
+}
+
 // "what's playing" variants
 const NOW_RE = /^@bot\s+(?:what(?:'s|\s+is)\s+(?:playing|on)|now\s+playing|current(?:\s+song)?)/i;
 
@@ -131,27 +199,18 @@ export async function POST(request: Request, context: BotRouteContext) {
 
     // ── play / add ──────────────────────────────────────────────────────────
     } else {
-      const { query: kwQuery, append } = extractQuery(userText);
-      // LLM understands natural language better; keyword extraction is the fallback
       const rawCommand = userText.replace(/^@bot\s*/i, "").trim();
-      const query = rawCommand ? ((await llmExtractQuery(rawCommand)) ?? kwQuery) : kwQuery;
+      const recentMessages = room.messages.slice(-10).map((message) => `${message.authorName}: ${message.text}`);
+      const decision = rawCommand
+        ? (await llmExtractCommand(rawCommand, recentMessages)) ?? getFallbackDecision(rawCommand)
+        : getFallbackDecision(rawCommand);
 
-      if (!query) {
-        reply = [
-          "Here's how to use me:",
-          "",
-          "▶ @bot play hindi party songs",
-          "▶ @bot play lo-fi beats",
-          "▶ @bot play arijit singh sad songs",
-          "▶ @bot play 90s bollywood",
-          "▶ @bot play english pop new",
-          "",
-          "➕ @bot add more punjabi songs  (adds to current playlist)",
-          "➕ @bot add old hindi classics",
-          "",
-          "🎵 @bot what's playing",
-        ].join("\n");
-      } else {
+      if (decision.intent === "now_playing") {
+        const title = room.youtubeHistory[0]?.title;
+        reply = title ? `Now playing: ${title}` : "Nothing is playing right now.";
+      } else if (decision.intent === "play_music" && decision.query) {
+        const query = normalizeMoodQuery(decision.query);
+        const append = decision.append ?? false;
         const results = await searchYouTube(query, SONGS_PER_REQUEST);
 
         if (results.length === 0) {
@@ -201,6 +260,21 @@ export async function POST(request: Request, context: BotRouteContext) {
               : `Playing ${fresh.length} results for "${query}".`;
           }
         }
+      } else {
+        reply = [
+          "Here's how to use me:",
+          "",
+          "▶ @bot play hindi party songs",
+          "▶ @bot play lo-fi beats",
+          "▶ @bot play arijit singh sad songs",
+          "▶ @bot play 90s bollywood",
+          "▶ @bot play english pop new",
+          "",
+          "➕ @bot add more punjabi songs  (adds to current playlist)",
+          "➕ @bot add old hindi classics",
+          "",
+          "🎵 @bot what's playing",
+        ].join("\n");
       }
     }
 

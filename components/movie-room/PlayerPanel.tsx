@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type FormEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import dynamic from "next/dynamic";
-import { Link as LinkIcon, Loader2, MonitorUp, Music, Radio, Users, X } from "lucide-react";
+import { Info, Link as LinkIcon, Loader2, MonitorUp, Music, Pause, Play, Radio, Upload, Users, X } from "lucide-react";
 import type { DrawingGameProps } from "@/components/game/DrawingGame";
 import type { SnakeLadderPanelConfig } from "@/components/game/SnakeLadderPanel";
 import type { RoomVoiceChat } from "@/hooks/useRoomVoiceChat";
+import type { LocalMediaController } from "@/hooks/useLocalMedia";
 
 const DrawingGame = dynamic(
   () => import("@/components/game/DrawingGame").then((m) => m.DrawingGame),
@@ -69,7 +70,29 @@ interface PlayerPanelProps {
   localScreenStream?: MediaStream | null;
   remoteScreenStream?: MediaStream | null;
   backgroundUrl?: string | null;
+  localMediaController?: LocalMediaController | null;
 }
+
+const ACCEPT = [
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/x-matroska",
+  "audio/mpeg",
+  "audio/wav",
+  "audio/mp4",
+  "audio/aac",
+  "audio/ogg",
+  ".mp4",
+  ".webm",
+  ".mov",
+  ".mkv",
+  ".mp3",
+  ".wav",
+  ".m4a",
+  ".aac",
+  ".ogg",
+].join(",");
 
 export interface YouTubeSearchResult {
   title: string;
@@ -135,8 +158,11 @@ export function PlayerPanel({
   localScreenStream,
   remoteScreenStream,
   backgroundUrl,
+  localMediaController,
 }: PlayerPanelProps) {
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
   const activeScreenStream = remoteScreenStream ?? localScreenStream ?? null;
 
   useEffect(() => {
@@ -154,8 +180,31 @@ export function PlayerPanel({
       el.srcObject = null;
     };
   }, [activeScreenStream]);
-  const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
+  const hasMedia = Boolean(room.youtubeVideoId) || Boolean(embedUrl) || Boolean(streamVideoUrl) || Boolean(streamExternalUrl) || Boolean(activeMediaItem) || Boolean(localMediaController?.active) || (room.activePlaylistId !== null && room.activeTrackIndex !== null);
   const canLoadAndPlay = canControl && !hasMedia && Boolean(linkInput.trim());
+  const playbackCurrentTime = localMediaController?.active ? localMediaController.currentTime : currentTime;
+  const playbackDuration = localMediaController?.active ? localMediaController.duration : duration;
+  const playbackIsPlaying = localMediaController?.active ? localMediaController.isPlaying : room.isPlaying;
+  const canUsePlaybackControls = canControl && (!localMediaController?.active || localMediaController.isHost);
+  const detailTitle = room.youtubeVideoId || embedUrl || streamVideoUrl || streamExternalUrl || activeMediaItem || localMediaController?.active
+    ? (room.youtubeHistory[0]?.title || room.playlists.find((p) => p.id === room.activePlaylistId)?.tracks[room.activeTrackIndex ?? -1]?.title || "Current media")
+    : "No media loaded";
+  const detailSubtitle = embedUrl
+    ? "Embedded media"
+    : room.youtubeVideoId
+    ? "YouTube player"
+    : streamVideoUrl
+    ? "Direct stream"
+    : streamExternalUrl
+    ? "External link"
+    : activeMediaItem
+    ? "Shared chat media"
+    : localMediaController?.active
+    ? "Local media stream"
+    : room.activePlaylistId
+    ? "Playlist item"
+    : "Waiting for a media source";
+  const detailStatus = room.isPlaying ? "Playing" : hasMedia ? "Paused" : "Idle";
 
   // Deduplicate online users by a canonical key (email if present, otherwise id),
   // preferring entries that have an avatar or a non-empty name. Track count per key
@@ -199,10 +248,21 @@ export function PlayerPanel({
       <form id="media-input-form" className={cn("flex w-full flex-col gap-2 sm:flex-row sm:items-center", (gameMode || snakeLadderMode) && "pointer-events-none opacity-0")} onSubmit={onLoadLink}>
         <label className="sr-only" htmlFor="media-url">Paste a link</label>
         <div className="relative flex w-full items-center">
+          <input
+            ref={localFileInputRef}
+            className="hidden"
+            type="file"
+            accept={ACCEPT}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void localMediaController?.selectFile(file);
+            }}
+          />
           <LinkIcon className={cn("pointer-events-none absolute left-3 z-10", theme.textMuted)} size={15} />
           <input
             id="media-url"
-            className={cn(inputClass, "w-full rounded-xl py-1.5 pl-9 pr-24")}
+            className={cn(inputClass, "w-full rounded-xl py-1.5 pl-9 pr-44 text-sm")}
             value={linkInput}
             onChange={(event) => {
               onLinkInputChange(event.target.value);
@@ -213,14 +273,36 @@ export function PlayerPanel({
             aria-label="Paste a link"
             autoComplete="off"
           />
-          <button
-            className="absolute right-1.5 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 text-xs font-black text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            type="submit"
-            disabled={saving || !linkInput.trim()}
-          >
-            {saving ? <Loader2 className="animate-spin" size={13} /> : <Radio size={13} />}
-            Load
-          </button>
+          <div className="absolute right-1.5 flex items-center gap-1.5">
+            {localMediaController && canControl ? (
+              <button
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
+                type="button"
+                onClick={() => localFileInputRef.current?.click()}
+                title="Load local media"
+                aria-label="Load local media"
+              >
+                <Upload size={13} />
+              </button>
+            ) : null}
+            <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
+              type="button"
+              onClick={() => setShowDetailsModal(true)}
+              aria-label="Open media details"
+              title="Media details"
+            >
+              <Info size={13} />
+            </button>
+            <button
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 text-[11px] font-black text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              type="submit"
+              disabled={saving || !linkInput.trim()}
+            >
+              {saving ? <Loader2 className="animate-spin" size={13} /> : <Radio size={13} />}
+              Load
+            </button>
+          </div>
           {youtubeSearchOpen && (youtubeSearchLoading || youtubeSearchResults.length > 0) ? (
             <div id="youtube-search-dropdown" className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-2xl backdrop-blur-xl", theme.panelStrong)}>
               {youtubeSearchLoading ? (
@@ -287,6 +369,44 @@ export function PlayerPanel({
             )}
             aria-hidden={!room.youtubeVideoId || Boolean(embedUrl)}
           />
+          {localMediaController?.active && localMediaController.metadata ? (
+            localMediaController.metadata.kind === "video" ? (
+              <video
+                ref={localMediaController.isHost ? (localMediaController.hostMediaRef as RefObject<HTMLVideoElement>) : (localMediaController.remoteMediaRef as RefObject<HTMLVideoElement>)}
+                className="absolute inset-0 h-full w-full object-contain bg-black"
+                src={localMediaController.isHost ? localMediaController.localUrl ?? undefined : undefined}
+                autoPlay={!localMediaController.isHost}
+                playsInline
+                muted={localMediaController.muted || !localMediaController.isHost}
+                loop={localMediaController.loop}
+                preload="metadata"
+                onLoadedMetadata={localMediaController.isHost ? localMediaController.startCaptureFromHostElement : undefined}
+                onTimeUpdate={(event) => localMediaController.noteTimeUpdate(event.currentTarget.currentTime)}
+                onWaiting={localMediaController.isHost ? localMediaController.markBuffering : undefined}
+                onPlaying={localMediaController.isHost ? localMediaController.markPlaying : undefined}
+                onEnded={localMediaController.isHost ? localMediaController.stop : undefined}
+              />
+            ) : (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-linear-to-br from-slate-950 to-zinc-900 px-4 text-center">
+                <audio
+                  ref={localMediaController.isHost ? (localMediaController.hostMediaRef as RefObject<HTMLAudioElement>) : (localMediaController.remoteMediaRef as RefObject<HTMLAudioElement>)}
+                  src={localMediaController.isHost ? localMediaController.localUrl ?? undefined : undefined}
+                  autoPlay={!localMediaController.isHost}
+                  muted={localMediaController.muted || !localMediaController.isHost}
+                  loop={localMediaController.loop}
+                  preload="metadata"
+                  onLoadedMetadata={localMediaController.isHost ? localMediaController.startCaptureFromHostElement : undefined}
+                  onTimeUpdate={(event) => localMediaController.noteTimeUpdate(event.currentTarget.currentTime)}
+                  onWaiting={localMediaController.isHost ? localMediaController.markBuffering : undefined}
+                  onPlaying={localMediaController.isHost ? localMediaController.markPlaying : undefined}
+                  onEnded={localMediaController.isHost ? localMediaController.stop : undefined}
+                />
+                <div className="absolute inset-x-0 bottom-3 text-center text-[11px] font-black uppercase tracking-[0.25em] text-white/55">
+                  Local audio stream
+                </div>
+              </div>
+            )
+          ) : null}
           {activeMediaItem ? (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
               {activeMediaItem.mimeType.startsWith("image/") ? (
@@ -349,7 +469,7 @@ export function PlayerPanel({
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
             />
-          ) : !room.youtubeVideoId && !embedUrl && !streamVideoUrl && !streamExternalUrl ? (
+          ) : !hasMedia ? (
             <div className="grid w-full place-items-center px-6 text-center text-white">
               {saving ? (
                 <CapybaraLoader />
@@ -365,6 +485,144 @@ export function PlayerPanel({
             </div>
           ) : null}
         </div>
+
+        {hasMedia ? (
+          <div className="rounded-2xl border border-white/10 bg-black/20 p-3 backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+                type="button"
+                onClick={() => {
+                  if (localMediaController?.active) {
+                    if (playbackIsPlaying) {
+                      localMediaController.pause();
+                    } else {
+                      localMediaController.play();
+                    }
+                  } else {
+                    onPlayPause();
+                  }
+                }}
+                disabled={!canUsePlaybackControls}
+                aria-label={playbackIsPlaying ? "Pause media" : "Play media"}
+              >
+                {playbackIsPlaying ? <Pause size={15} /> : <Play size={15} />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-white/55">
+                  <span>{Math.floor(playbackCurrentTime)}s</span>
+                  <span>{Math.max(1, Math.floor(playbackDuration))}s</span>
+                </div>
+                <input
+                  className="h-1.5 w-full cursor-pointer accent-white"
+                  type="range"
+                  min={0}
+                  max={Math.max(1, Math.floor(playbackDuration))}
+                  step={1}
+                  value={Math.min(Math.max(0, Math.floor(playbackCurrentTime)), Math.max(1, Math.floor(playbackDuration)))}
+                  onChange={(event) => {
+                    const nextTime = Number(event.target.value);
+                    if (localMediaController?.active) {
+                      localMediaController.seek(nextTime);
+                    } else {
+                      onSeekTo(nextTime);
+                    }
+                  }}
+                  disabled={!canUsePlaybackControls}
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {showDetailsModal ? (
+          <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/80 px-3 py-4 backdrop-blur-sm sm:px-4">
+            <div
+              className="w-full max-w-xl overflow-hidden rounded-[28px] border border-white/15 bg-slate-950/95 shadow-2xl shadow-black/40"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Media details"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Media details</p>
+                  <p className="text-sm font-semibold text-white">{detailTitle}</p>
+                </div>
+                <button
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20"
+                  type="button"
+                  onClick={() => setShowDetailsModal(false)}
+                  aria-label="Close details"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="grid gap-3 p-4 text-sm text-white/80 sm:p-5">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Source</p>
+                  <p className="mt-1 text-sm font-semibold text-white">{detailSubtitle}</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+                      type="button"
+                      onClick={() => {
+                        if (localMediaController?.active) {
+                          if (playbackIsPlaying) {
+                            localMediaController.pause();
+                          } else {
+                            localMediaController.play();
+                          }
+                        } else {
+                          onPlayPause();
+                        }
+                      }}
+                      disabled={!canUsePlaybackControls}
+                      aria-label={playbackIsPlaying ? "Pause media" : "Play media"}
+                    >
+                      {playbackIsPlaying ? <Pause size={16} /> : <Play size={16} />}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-white/55">
+                        <span>{Math.floor(currentTime)}s</span>
+                        <span>{Math.max(1, Math.floor(duration))}s</span>
+                      </div>
+                      <input
+                        className="h-1.5 w-full cursor-pointer accent-white"
+                        type="range"
+                        min={0}
+                        max={Math.max(1, Math.floor(playbackDuration))}
+                        step={1}
+                        value={Math.min(Math.max(0, Math.floor(playbackCurrentTime)), Math.max(1, Math.floor(playbackDuration)))}
+                        onChange={(event) => {
+                          const nextTime = Number(event.target.value);
+                          if (localMediaController?.active) {
+                            localMediaController.seek(nextTime);
+                          } else {
+                            onSeekTo(nextTime);
+                          }
+                        }}
+                        disabled={!canUsePlaybackControls}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                    <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Status</p>
+                    <p className="mt-1 text-sm font-semibold text-white">{detailStatus}</p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                    <p className="text-[10px] font-black uppercase tracking-[0.24em] text-white/45">Time</p>
+                    <p className="mt-1 text-sm font-semibold text-white">{Math.floor(currentTime)}s / {Math.max(1, Math.floor(duration))}s</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div id="music-player-section" className={cn("flex flex-col rounded-2xl border shadow-xl backdrop-blur-xl", theme.panel)}>
           <MusicPlayerCard
