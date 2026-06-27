@@ -26,13 +26,14 @@ interface Options {
   onRoomSync?: (syncType: string, payload: Record<string, unknown>) => void;
   onRoomJoinState?: (state: { isPlaying: boolean; positionAtUpdate: number; updatedAtMs: number; youtubeUrl?: string }) => void;
   onVoiceSignal?: (payload: Record<string, unknown>) => void;
+  onLocalMediaSignal?: (payload: Record<string, unknown>) => void;
 }
 
 const PING_INTERVAL = 15_000;
 const MAX_RECONNECT_DELAY = 30_000;
 const INITIAL_RECONNECT_DELAY = 500;
 
-export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal }: Options) {
+export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal, onLocalMediaSignal }: Options) {
   const [onlineUsers, setOnlineUsers] = useState<RealtimeUser[]>([]);
   const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
   const [connected, setConnected] = useState(false);
@@ -43,9 +44,9 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelay = useRef(INITIAL_RECONNECT_DELAY);
   const mountedRef = useRef(true);
-  const optionsRef = useRef({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal });
+  const optionsRef = useRef({ roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal, onLocalMediaSignal });
   useLayoutEffect(() => {
-    optionsRef.current = { roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal };
+    optionsRef.current = { roomId, userId, name, email, avatarUrl, onRoomSync, onRoomJoinState, onVoiceSignal, onLocalMediaSignal };
   });
 
   const clearPing = () => {
@@ -109,6 +110,11 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
             case "voice-signal":
               if (data.payload && typeof data.payload === "object") {
                 optionsRef.current.onVoiceSignal?.(data.payload as Record<string, unknown>);
+              }
+              break;
+            case "local-media-signal":
+              if (data.payload && typeof data.payload === "object") {
+                optionsRef.current.onLocalMediaSignal?.(data.payload as Record<string, unknown>);
               }
               break;
           }
@@ -202,5 +208,10 @@ export function useRealtimeServer({ roomId, userId, name, email, avatarUrl, onRo
     if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "voice-signal", payload }));
   }, []);
 
-  return { onlineUsers, typingUsers, connected, sendTyping, sendStopTyping, sendRoomSync, sendVoiceSignal };
+  const sendLocalMediaSignal = useCallback((payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "local-media-signal", payload }));
+  }, []);
+
+  return { onlineUsers, typingUsers, connected, sendTyping, sendStopTyping, sendRoomSync, sendVoiceSignal, sendLocalMediaSignal };
 }

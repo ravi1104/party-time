@@ -7,11 +7,13 @@ import { useRealtimeServer } from "@/hooks/useRealtimeServer";
 import { useRoomVoiceChat } from "@/hooks/useRoomVoiceChat";
 import { useDrawingGame } from "@/hooks/useDrawingGame";
 import { useSnakeLadderGame } from "@/hooks/useSnakeLadderGame";
+import { useLocalMedia } from "@/hooks/useLocalMedia";
 import { PlayerPanel } from "@/components/movie-room/PlayerPanel";
 import type { YouTubeSearchResult } from "@/components/movie-room/PlayerPanel";
 import { RoomHeader } from "@/components/movie-room/RoomHeader";
 import { ScreenEmojiLayer } from "@/components/movie-room/ScreenEmojiLayer";
 import { LottieBurstLayer, type LottieBurst } from "@/components/movie-room/LottieBurstLayer";
+import { LocalMediaPanel } from "@/components/local-media/LocalMediaPanel";
 
 function SectionLoader({ className }: { className: string }) {
   return (
@@ -375,10 +377,16 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   // position overrides from SSE for 3 seconds after any local playback action.
   const seekSuppressUntilRef = useRef(0);
   const voiceSignalHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
+  const localMediaSignalHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
+  const localMediaSyncHandlerRef = useRef<(syncType: string, payload: Record<string, unknown>) => void>(() => {});
   // Forward ref so handleRoomSync (defined before sendRoomSync) can respond to sync-request
   const sendRoomSyncRef = useRef<(syncType: string, payload: Record<string, unknown>) => void>(() => {});
 
   const handleRoomSync = useCallback((syncType: string, payload: Record<string, unknown>) => {
+    if (syncType.startsWith("media:")) {
+      localMediaSyncHandlerRef.current(syncType, payload);
+      return;
+    }
     // Chat message from another client — show instantly.
     // The sender broadcasts twice: first with a local:xxx id (instant), then with the real DB id
     // (+ replacesId hint) after the POST confirms. We swap the local copy for the real one.
@@ -520,7 +528,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     setRoom(prev => ({ ...prev, isPlaying: state.isPlaying, positionSeconds: livePos, updatedAt: new Date().toISOString() }));
   }, []);
 
-  const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping, sendRoomSync, sendVoiceSignal } = useRealtimeServer({
+  const { onlineUsers: wsOnlineUsers, typingUsers, sendTyping, sendStopTyping, sendRoomSync, sendVoiceSignal, sendLocalMediaSignal } = useRealtimeServer({
     roomId,
     userId: viewer?.id ?? null,
     name: userProfile?.displayName ?? viewer?.name ?? null,
@@ -529,6 +537,7 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
     onRoomSync: handleRoomSync,
     onRoomJoinState: handleRoomJoinState,
     onVoiceSignal: (payload) => voiceSignalHandlerRef.current(payload),
+    onLocalMediaSignal: (payload) => localMediaSignalHandlerRef.current(payload),
   });
   sendRoomSyncRef.current = sendRoomSync;
 
@@ -579,6 +588,21 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
   useEffect(() => {
     voiceSignalHandlerRef.current = voiceChat.handleVoiceSignal;
   }, [voiceChat.handleVoiceSignal]);
+
+  const localMedia = useLocalMedia({
+    currentUserId: viewer?.id ?? null,
+    currentUserName: userProfile?.displayName ?? viewer?.name ?? viewer?.email?.split("@")[0] ?? "Host",
+    users: effectiveOnlineUsers,
+    canHost: isOwner,
+    sendSignal: sendLocalMediaSignal,
+    sendSync: sendRoomSync,
+  });
+  useEffect(() => {
+    localMediaSignalHandlerRef.current = localMedia.handleSignal;
+  }, [localMedia.handleSignal]);
+  useEffect(() => {
+    localMediaSyncHandlerRef.current = localMedia.handleSync;
+  }, [localMedia.handleSync]);
 
   // Enable game socket only once a second player joins — avoids loading game
   // server resources when the user is alone in the room.
@@ -3158,6 +3182,8 @@ export function MovieRoom({ viewer, roomId, initialRoom }: MovieRoomProps) {
             localScreenStream={voiceChat.localScreenStream}
             remoteScreenStream={voiceChat.remoteScreenStream}
           />
+
+          <LocalMediaPanel controller={localMedia} canHost={isOwner} theme={theme} />
 
           <ChatPanel
             viewer={viewer}

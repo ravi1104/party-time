@@ -356,6 +356,19 @@ wss.on("connection", (ws) => {
           }, ws);
         }
         break;
+
+      case "local-media-signal":
+        if (meta?.roomId && data.payload && typeof data.payload === "object") {
+          broadcast(meta.roomId, {
+            type: "local-media-signal",
+            payload: {
+              ...data.payload,
+              fromUserId: meta.userId,
+              fromName: meta.name,
+            },
+          }, ws);
+        }
+        break;
     }
   });
 
