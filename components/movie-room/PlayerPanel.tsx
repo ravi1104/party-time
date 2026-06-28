@@ -174,6 +174,8 @@ export function PlayerPanel({
   onSubtitleLibraryChange,
 }: PlayerPanelProps) {
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const screenAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [screenAudioMuted, setScreenAudioMuted] = useState(true);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
@@ -223,20 +225,36 @@ export function PlayerPanel({
   );
 
   useEffect(() => {
-    const el = screenVideoRef.current;
-    if (!el) return;
-    el.srcObject = activeScreenStream;
-    if (!activeScreenStream) return;
-    const play = () => void el.play().catch(() => undefined);
+    const videoEl = screenVideoRef.current;
+    const audioEl = screenAudioRef.current;
+    if (videoEl) {
+      videoEl.srcObject = activeScreenStream;
+      videoEl.muted = true;
+    }
+    if (audioEl) {
+      audioEl.srcObject = activeScreenStream;
+      audioEl.muted = screenAudioMuted;
+      audioEl.volume = 1;
+    }
+    if (!activeScreenStream) return () => {
+      if (videoEl) videoEl.srcObject = null;
+      if (audioEl) audioEl.srcObject = null;
+    };
+
+    const play = () => {
+      void videoEl?.play().catch(() => undefined);
+      void audioEl?.play().catch(() => undefined);
+    };
     play();
     window.addEventListener("pointerdown", play);
     window.addEventListener("keydown", play);
     return () => {
       window.removeEventListener("pointerdown", play);
       window.removeEventListener("keydown", play);
-      el.srcObject = null;
+      if (videoEl) videoEl.srcObject = null;
+      if (audioEl) audioEl.srcObject = null;
     };
-  }, [activeScreenStream]);
+  }, [activeScreenStream, screenAudioMuted]);
 
   useEffect(() => {
     if (!currentSubtitle) return;
@@ -564,8 +582,27 @@ export function PlayerPanel({
               className="h-full w-full object-contain"
               autoPlay
               playsInline
-              muted={!remoteScreenStream}
+              muted
             />
+            <audio ref={screenAudioRef} autoPlay playsInline className="hidden" />
+            <div className="absolute right-2 top-2 flex items-center gap-2">
+              {activeScreenStream?.getAudioTracks().length ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScreenAudioMuted((value) => {
+                      const next = !value;
+                      if (screenAudioRef.current) screenAudioRef.current.muted = next;
+                      void screenAudioRef.current?.play().catch(() => undefined);
+                      return next;
+                    });
+                  }}
+                  className="rounded-full bg-black/60 px-3 py-1 text-[10px] font-bold text-white transition hover:bg-black/80"
+                >
+                  {screenAudioMuted ? "Unmute audio" : "Mute audio"}
+                </button>
+              ) : null}
+            </div>
             <div id="screenshare-badge" className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
               <MonitorUp size={11} />
               {remoteScreenStream ? "Screen sharing" : "Your screen"}

@@ -19,7 +19,8 @@ const SONGS_PER_REQUEST = 20;
 type BotDecision =
   | { intent: "play_music"; query: string; append?: boolean }
   | { intent: "now_playing" }
-  | { intent: "clarify"; reason?: string };
+  | { intent: "clarify"; reason?: string }
+  | { intent: "assistant"; reply: string };
 
 const TIPS = [
   "▶ @bot play hindi party songs\n➕ @bot add more punjabi songs\n🎵 @bot what's playing",
@@ -54,6 +55,7 @@ async function llmExtractCommand(rawCommand: string, recentMessages: string[]): 
               "If the user wants music, return {\"intent\":\"play_music\",\"query\":\"short search query\",\"append\":false}. " +
               "If they want to add songs to the current mix, return append:true. " +
               "If they ask what is playing, return {\"intent\":\"now_playing\"}. " +
+              "If they ask a party-related question or want a friendly room assistant response, return {\"intent\":\"assistant\",\"reply\":\"short assistant text\"}. " +
               "If unclear, return {\"intent\":\"clarify\",\"reason\":\"short reason\"}. " +
               "Use recent chat context. Never invent songs or actions.",
           },
@@ -94,12 +96,15 @@ async function llmExtractCommand(rawCommand: string, recentMessages: string[]): 
 
     if (!parsed || typeof parsed !== "object") return null;
 
-    const candidate = parsed as { intent?: string; query?: unknown; append?: unknown; reason?: unknown };
+    const candidate = parsed as { intent?: string; query?: unknown; append?: unknown; reason?: unknown; reply?: unknown };
 
     if (candidate.intent === "play_music" && typeof candidate.query === "string" && candidate.query.trim()) {
       return { intent: "play_music", query: candidate.query.trim(), append: candidate.append === true };
     }
     if (candidate.intent === "now_playing") return { intent: "now_playing" };
+    if (candidate.intent === "assistant" && typeof candidate.reply === "string" && candidate.reply.trim()) {
+      return { intent: "assistant", reply: candidate.reply.trim() };
+    }
     if (candidate.intent === "clarify") {
       return {
         intent: "clarify",
@@ -108,6 +113,57 @@ async function llmExtractCommand(rawCommand: string, recentMessages: string[]): 
     }
 
     return null;
+  } catch {
+    return null;
+  }
+}
+
+function extractAssistantContent(data: Record<string, unknown> | null): string | null {
+  if (!data) return null;
+  const rawContent =
+    (data.message as { content?: string } | undefined)?.content ??
+    (data.choices as Array<{ message?: { content?: string } }> | undefined)?.[0]?.message?.content ??
+    (typeof data.content === "string" ? data.content : "") ??
+    (typeof data.reply === "string" ? data.reply : "");
+  if (!rawContent || typeof rawContent !== "string") return null;
+  return String(rawContent)
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+}
+
+async function llmAnswerAssistant(rawCommand: string, recentMessages: string[]): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(process.env.OLLAMA_URL ?? "http://161.118.176.235/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": process.env.OLLAMA_API_KEY ?? "" },
+      body: JSON.stringify({
+        stream: false,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are PartyBot, an AI room assistant for a shared music party. Answer the user's request concisely and in a friendly tone. " +
+              "If the user asks about music, playlists, room vibes, or party ideas, provide a helpful response. " +
+              "If the user asks a question that isn't a direct music command, just answer naturally. " +
+              "Do not invent hidden commands or unrelated content.",
+          },
+          {
+            role: "user",
+            content: recentMessages.length
+              ? `Recent chat:\n${recentMessages.join("\n")}\n\nUser request: ${rawCommand}`
+              : `User request: ${rawCommand}`,
+          },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timerId);
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return extractAssistantContent(data);
   } catch {
     return null;
   }
@@ -238,13 +294,16 @@ export async function POST(request: Request, context: BotRouteContext) {
     } else {
       const rawCommand = userText.replace(/^@bot\s*/i, "").trim();
       const recentMessages = room.messages.slice(-10).map((message) => `${message.authorName}: ${message.text}`);
-      const decision = rawCommand
-        ? (await llmExtractCommand(rawCommand, recentMessages)) ?? getFallbackDecision(rawCommand)
-        : getFallbackDecision(rawCommand);
+      const parsedDecision = rawCommand
+        ? await llmExtractCommand(rawCommand, recentMessages)
+        : null;
+      const decision = parsedDecision ?? getFallbackDecision(rawCommand);
 
       if (decision.intent === "now_playing") {
         const title = resolveNowPlayingTitle(roomState, room);
         reply = title ? `Now playing: ${title}` : "Nothing is playing right now.";
+      } else if (decision.intent === "assistant") {
+        reply = decision.reply;
       } else if (decision.intent === "play_music" && decision.query) {
         const query = normalizeMoodQuery(decision.query);
         const append = decision.append ?? false;
@@ -298,7 +357,8 @@ export async function POST(request: Request, context: BotRouteContext) {
           }
         }
       } else {
-        reply = [
+        const assistantReply = await llmAnswerAssistant(rawCommand, recentMessages);
+        reply = assistantReply ?? [
           "Here's how to use me:",
           "",
           "▶ @bot play hindi party songs",
@@ -311,6 +371,8 @@ export async function POST(request: Request, context: BotRouteContext) {
           "➕ @bot add old hindi classics",
           "",
           "🎵 @bot what's playing",
+          "",
+          "Or ask me for party ideas, playlist recommendations, or room vibes.",
         ].join("\n");
       }
     }

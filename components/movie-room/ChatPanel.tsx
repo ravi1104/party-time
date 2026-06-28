@@ -23,6 +23,7 @@ const BOT_SUGGESTIONS = [
   "@bot play punjabi party songs",
   "@bot add old bollywood classics",
   "@bot what's playing",
+  "@bot suggest a party playlist",
 ];
 
 const MOOD_SUGGESTIONS = [
@@ -595,7 +596,7 @@ export function ChatPanel({
             <div className="grid gap-3 p-3">
               <div>
                 <p className={cn("text-[10px] font-semibold uppercase tracking-wide", theme.textMuted)}>PartyBot</p>
-                <p className="mt-1 text-sm font-semibold text-white">Try @bot for music, room vibes, and instant playlists.</p>
+                <p className="mt-1 text-sm font-semibold text-white">Try @bot for music, room vibes, party ideas, and instant playlists.</p>
               </div>
               <div className="grid gap-2">
                 {MOOD_SUGGESTIONS.map((suggestion) => (
@@ -865,7 +866,7 @@ export function ChatPanel({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img className={cn("w-auto max-w-full rounded-md object-contain", message.mimeType === "image/gif" ? "max-h-36" : "max-h-64")} src={message.dataUrl} alt={message.fileName} draggable={false} style={{ WebkitTouchCallout: "none", userSelect: "none" } as CSSProperties} />
                       ) : isVideo ? (
-                        <video className="max-h-64 max-w-full rounded-md" src={message.dataUrl} preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
+                        <video className="max-h-64 max-w-full rounded-md" controls playsInline src={message.dataUrl} preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
                       ) : isAudio ? (
                         <audio className="w-full min-w-56" src={message.dataUrl} controls preload="metadata" style={{ WebkitTouchCallout: "none" } as CSSProperties} />
                       ) : (

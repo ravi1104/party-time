@@ -12,7 +12,7 @@ const MIN_W = 120;
 const MIN_H = 90;
 // Minimum px of panel that must remain visible before the tab appears
 const PEEK = 32;
-const FLOATING_VIDEO_Z = 100000;
+const FLOATING_VIDEO_Z = 9990;
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(Math.max(v, lo), hi);
